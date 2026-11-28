@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Torre 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none}
+  #hud{position:absolute;top:18px;left:0;right:0;text-align:center;pointer-events:none}
+  #puntos{font-size:56px;font-weight:900;text-shadow:0 0 18px #0cf}
+  #combo{font-size:16px;font-weight:800;color:#ffd12e;min-height:22px;text-shadow:0 0 10px #ffd12e}
+  #ayuda{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#7a8597;font-size:13px;pointer-events:none}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.7)}
+  h1{font-size:42px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #0cf,0 0 40px #ff3bd4}
+  p{margin:14px 0 22px;color:#a8dcef;line-height:1.6;font-size:16px;max-width:440px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #0cf;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #0cf}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+</style>
+</head>
+<body>
+<div id="hud"><div id="puntos">0</div><div id="combo"></div></div>
+<div id="ayuda">toca, haz clic o aprieta ESPACIO para soltar el bloque</div>
+<div id="menu">
+  <h1>TORRE 3D</h1>
+  <p>Los bloques llegan deslizándose. Suéltalos justo encima del anterior: lo que sobra se corta y se cae. Si lo pones perfecto, no pierdes nada, y con varios perfectos seguidos el bloque vuelve a crecer.</p>
+  <button id="empezar">JUGAR</button>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">¡SE CAYÓ!</h1><p id="finP"></p><button id="otra">OTRA VEZ</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_torre3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+const ALTO=0.5;
+const render=new THREE.WebGLRenderer({antialias:true});
+render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.appendChild(render.domElement);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x02030a); escena.fog=new THREE.Fog(0x02030a,18,40);
+const cam=new THREE.PerspectiveCamera(40,1,0.1,100);
+escena.add(new THREE.AmbientLight(0x6070a0,0.7));
+const sol=new THREE.DirectionalLight(0xffffff,0.9); sol.position.set(6,12,4); escena.add(sol);
+// piso con cuadricula neon
+const grid=new THREE.GridHelper(40,40,0x0cf,0x0a2a3a); grid.position.y=-ALTO/2-0.01; escena.add(grid);
+
+let pila=[], movil=null, caidas=[], eje="x", dir=1, vel=0.07, puntos=0, combo=0, vivo=false, camY=4, hue=0.52;
+function color(n){ return new THREE.Color().setHSL((hue+n*0.035)%1,0.85,0.55); }
+function bloque(w,d,x,y,z,n){
+  const mat=new THREE.MeshStandardMaterial({color:color(n),emissive:color(n),emissiveIntensity:0.35,roughness:0.4,metalness:0.1});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,ALTO,d),mat); m.position.set(x,y,z);
+  const borde=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.5})); m.add(borde);
+  escena.add(m); return {m,w,d,x,z,y};
+}
+function limpiar(){ [...pila,...caidas].forEach(b=>escena.remove(b.m)); if(movil) escena.remove(movil.m); pila=[]; caidas=[]; movil=null; }
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  limpiar(); puntos=0; combo=0; vel=0.07; eje="x"; hue=Math.random();
+  pila.push(bloque(3,3,0,0,0,0)); nuevoMovil(); vivo=true; pintaHud();
+}
+function nuevoMovil(){
+  const ult=pila[pila.length-1]; eje=eje==="x"?"z":"x"; dir=1;
+  const y=ult.y+ALTO, n=pila.length;
+  movil=bloque(ult.w,ult.d,eje==="x"?-6:ult.x,y,eje==="z"?-6:ult.z,n);
+  movil.x=movil.m.position.x; movil.z=movil.m.position.z;
+}
+function pintaHud(){ $("puntos").textContent=puntos; }
+
+function soltar(){
+  if(!vivo||!movil) return;
+  const ult=pila[pila.length-1], b=movil;
+  const delta = eje==="x" ? b.x-ult.x : b.z-ult.z;
+  const tam = eje==="x" ? ult.w : ult.d;
+  const solapa = tam-Math.abs(delta);
+  if(solapa<=0){ // no toca: se cae entero y se acaba
+    caidas.push(Object.assign(b,{vy:0,rot:0.03})); movil=null; perder(); return; }
+  if(Math.abs(delta)<0.12){ // ¡perfecto!
+    combo++; b.x=ult.x; b.z=ult.z; b.m.position.set(b.x,b.y,b.z);
+    if(combo>=3 && (b.w<3||b.d<3)){ // crece un poco
+      escena.remove(b.m); const w=Math.min(3,b.w+(eje==="x"?0.25:0)), d=Math.min(3,b.d+(eje==="z"?0.25:0));
+      const nb=bloque(w,d,b.x,b.y,b.z,pila.length); Object.assign(b,nb); }
+    $("combo").textContent="¡PERFECTO!"+(combo>1?" x"+combo:""); tono(500+combo*80,0.15,"sine",0.08,1.5);
+    anillo(b);
+  } else {
+    combo=0; $("combo").textContent="";
+    // cortar: la parte que queda y la que se cae
+    escena.remove(b.m);
+    const n=pila.length;
+    let queda, sobra;
+    if(eje==="x"){ const nx=ult.x+delta/2; queda=bloque(solapa,b.d,nx,b.y,b.z,n);
+      const sw=Math.abs(delta), sx=nx+Math.sign(delta)*(solapa/2+sw/2); sobra=bloque(sw,b.d,sx,b.y,b.z,n); }
+    else { const nz=ult.z+delta/2; queda=bloque(b.w,solapa,b.x,b.y,nz,n);
+      const sd=Math.abs(delta), sz=nz+Math.sign(delta)*(solapa/2+sd/2); sobra=bloque(b.w,sd,b.x,b.y,sz,n); }
+    sobra.vy=0; sobra.rot=(Math.random()-0.5)*0.08; sobra.empuje=Math.sign(delta)*0.03; sobra.ejeCorte=eje; caidas.push(sobra);
+    Object.assign(b,queda);
+    tono(300,0.08,"triangle",0.06);
+  }
+  pila.push(b); movil=null; puntos++; pintaHud();
+  vel=Math.min(0.16,0.07+puntos*0.0025);
+  nuevoMovil();
+}
+function anillo(b){ // brillo cuando es perfecto
+  const geo=new THREE.RingGeometry(Math.max(b.w,b.d)*0.75,Math.max(b.w,b.d)*0.8,48);
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8,side:THREE.DoubleSide}));
+  m.rotation.x=-Math.PI/2; m.position.set(b.x,b.y-ALTO/2+0.01,b.z); escena.add(m); caidas.push({m,anillo:true,vida:30});
+}
+function perder(){
+  vivo=false; tono(140,0.6,"sawtooth",0.08,0.4);
+  const nuevo=puntos>leer(); if(nuevo) guardar(puntos);
+  setTimeout(()=>{ $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"¡SE CAYÓ!"; $("finP").textContent=puntos+" bloques · récord "+leer(); $("fin").style.display="flex"; },900);
+}
+
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle);
+  if(movil&&vivo){
+    const p=eje==="x"?"x":"z"; movil[p]+=vel*dir; if(movil[p]>6){ movil[p]=6; dir=-1; } if(movil[p]<-6){ movil[p]=-6; dir=1; }
+    movil.m.position.set(movil.x,movil.y,movil.z);
+  }
+  caidas.forEach(c=>{
+    if(c.anillo){ c.vida--; c.m.scale.multiplyScalar(1.03); c.m.material.opacity=c.vida/30; return; }
+    c.vy-=0.012; c.m.position.y+=c.vy; c.m.rotation.z+=c.rot; c.m.rotation.x+=c.rot*0.5; if(c.empuje) c.m.position[c.ejeCorte]+=c.empuje;   // la parte cortada sale hacia su lado
+  });
+  caidas=caidas.filter(c=>{ const fuera=c.anillo?c.vida<=0:c.m.position.y<-15; if(fuera) escena.remove(c.m); return !fuera; });
+  const meta=Math.max(4,pila.length*ALTO+3.5); camY+=(meta-camY)*0.06;
+  const t=performance.now()/9000;
+  cam.position.set(9*Math.cos(0.8+t*0.0),camY+2,9*Math.sin(0.8)); cam.lookAt(0,camY-3.2,0);
+  render.render(escena,cam);
+  if(++cuadros===20) window.__listo=true;
+}
+bucle();
+// torre de muestra detras del menu
+pila.push(bloque(3,3,0,0,0,0)); for(let i=1;i<6;i++) pila.push(bloque(3-i*0.2,3-i*0.15,0,i*ALTO,0,i));
+
+addEventListener("keydown",e=>{ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); if($("fin").style.display==="flex") empezar(); else soltar(); } });
+render.domElement.addEventListener("pointerdown",()=>soltar());
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: "+leer()+" bloques";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>

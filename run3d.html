@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Neón Run 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none}
+  #hud{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none;font-weight:900;font-size:20px}
+  #metros{text-shadow:0 0 12px #0cf} #monedas{color:#ffd12e;text-shadow:0 0 12px #ffd12e}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.72)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #ff3bd4,0 0 40px #0cf}
+  p{margin:14px 0 22px;color:#f0b4e6;line-height:1.6;font-size:16px;max-width:460px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #ff3bd4;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #ff3bd4}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<div id="hud"><span id="metros">0 m</span><span id="monedas">● 0</span></div>
+<div id="menu">
+  <h1>NEÓN RUN 3D</h1>
+  <p>Corre por la pista de luz. Cambia de carril para esquivar los muros, salta las barreras bajas y agáchate bajo las barras altas. Junta monedas: cada una vale 10 metros.</p>
+  <button id="empezar">CORRER</button>
+  <div class="teclas">◄ ► cambiar carril · ▲ o ESPACIO saltar · ▼ agacharse · en el celular, desliza el dedo</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">¡CHOCASTE!</h1><p id="finP"></p><button id="otra">OTRA VEZ</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_run3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+const CARRIL=[-2.2,0,2.2];
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.appendChild(render.domElement);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x03020c); escena.fog=new THREE.Fog(0x03020c,25,80);
+const cam=new THREE.PerspectiveCamera(65,1,0.1,200);
+escena.add(new THREE.AmbientLight(0x8080c0,0.6)); const luz=new THREE.DirectionalLight(0xffffff,0.7); luz.position.set(3,8,6); escena.add(luz);
+// pista
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(7.5,400),new THREE.MeshStandardMaterial({color:0x070818,roughness:0.9})); piso.rotation.x=-Math.PI/2; piso.position.z=-150; escena.add(piso);
+const lineas=[]; for(let i=0;i<60;i++){ const l=new THREE.Mesh(new THREE.BoxGeometry(7.5,0.02,0.06),new THREE.MeshBasicMaterial({color:0x2a1f5e})); l.position.set(0,0.01,-i*5); escena.add(l); lineas.push(l); }
+[-3.75,3.75].forEach(x=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,400),new THREE.MeshBasicMaterial({color:0xff3bd4})); r.position.set(x,0.06,-150); escena.add(r); });
+[-1.1,1.1].forEach(x=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.02,400),new THREE.MeshBasicMaterial({color:0x0cf,transparent:true,opacity:0.35})); r.position.set(x,0.02,-150); escena.add(r); });
+// edificios de fondo
+for(let i=0;i<70;i++){ const h=4+Math.random()*18, lado=Math.random()<0.5?-1:1; const b=new THREE.Mesh(new THREE.BoxGeometry(2+Math.random()*3,h,2+Math.random()*3),new THREE.MeshBasicMaterial({color:0x0a0a1e}));
+  b.position.set(lado*(9+Math.random()*14),h/2,-Math.random()*190); escena.add(b);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(b.geometry),new THREE.LineBasicMaterial({color:i%3?0x2244aa:0x8a2a8a})); b.add(e); }
+// jugador
+const jug=new THREE.Mesh(new THREE.SphereGeometry(0.45,24,16),new THREE.MeshStandardMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.6,roughness:0.3}));
+escena.add(jug); const halo=new THREE.PointLight(0x0cf,1.2,6); jug.add(halo);
+
+let obst=[], vel=0.35, dist=0, monedas=0, carril=1, x=0, y=0, vy=0, agacha=0, vivo=false, proxima=30, t=0;
+function caja(w,h,d,col){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.45,roughness:0.5}));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.6}))); return m; }
+function fila(z){
+  // cada fila deja SIEMPRE algo que se pueda hacer
+  const r=Math.random(), dif=Math.min(1,dist/1500);
+  if(r<0.18+dif*0.08){ const m=caja(7.4,0.7,0.5,0xffd12e); m.position.set(0,0.35,z); escena.add(m); obst.push({m,tipo:"baja",z}); }          // saltar
+  else if(r<0.34+dif*0.1){ const m=caja(7.4,0.35,0.5,0xff8a1a); m.position.set(0,1.55,z); escena.add(m);
+    [-3.6,3.6].forEach(px=>{ const p=caja(0.15,1.7,0.15,0xff8a1a); p.position.set(px,0.85,z); m.parent.add(p); obst.push({m:p,tipo:"adorno",z}); }); obst.push({m,tipo:"alta",z}); }  // agacharse
+  else { const muros=Math.random()<0.45+dif*0.3?2:1, libres=[0,1,2].sort(()=>Math.random()-0.5);
+    for(let i=0;i<muros;i++){ const c=libres[i], m=caja(1.9,2.4,0.8,0xff3b5c); m.position.set(CARRIL[c],1.2,z); escena.add(m); obst.push({m,tipo:"muro",z,c}); }
+    const libre=libres[muros]; for(let k=0;k<3;k++){ const mo=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.08,8,20),new THREE.MeshStandardMaterial({color:0xffd12e,emissive:0xffd12e,emissiveIntensity:0.8}));
+      mo.position.set(CARRIL[libre],0.7,z+3+k*2); escena.add(mo); obst.push({m:mo,tipo:"moneda",z:z+3+k*2,c:libre}); } }
+}
+function limpiar(){ obst.forEach(o=>escena.remove(o.m)); obst=[]; }
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  limpiar(); vel=0.35; dist=0; monedas=0; carril=1; x=0; y=0; vy=0; agacha=0; proxima=30; vivo=true;
+  for(let z=-30;z>-110;z-=18) fila(z);
+}
+function mover(d){ if(!vivo) return; const n=Math.max(0,Math.min(2,carril+d)); if(n!==carril){ carril=n; tono(420,0.04,"triangle",0.04); } }
+function saltar(){ if(!vivo||y>0.01) return; vy=0.26; agacha=0; tono(560,0.07,"square",0.04,1.5); }
+function agachar(){ if(!vivo) return; agacha=36; if(y>0.01) vy=-0.4; tono(300,0.05,"triangle",0.04); }
+
+function choque(){
+  vivo=false; tono(120,0.6,"sawtooth",0.09,0.3);
+  const total=Math.floor(dist)+monedas*10, nuevo=total>leer(); if(nuevo) guardar(total);
+  setTimeout(()=>{ $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"¡CHOCASTE!"; $("finP").textContent=Math.floor(dist)+" m + "+monedas+" monedas = "+total+" puntos · récord "+leer(); $("fin").style.display="flex"; },700);
+}
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?80:65; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  if(vivo){
+    vel=Math.min(1.05,0.35+dist/2500); dist+=vel*0.6;
+    x+=(CARRIL[carril]-x)*0.25;
+    vy-=0.014; y=Math.max(0,y+vy); if(y===0) vy=0;
+    if(agacha>0) agacha--;
+    obst.forEach(o=>{ o.m.position.z+=vel; o.z=o.m.position.z; if(o.tipo==="moneda") o.m.rotation.y+=0.08; });
+    // choques (el jugador esta en z=0)
+    for(const o of obst){
+      if(o.hecho||Math.abs(o.z)>0.55) continue;
+      if(o.tipo==="moneda"){ if(Math.abs(o.m.position.x-x)<0.9 && y<1.6){ o.hecho=true; escena.remove(o.m); monedas++; tono(990,0.06,"sine",0.05,1.4); } continue; }
+      if(o.tipo==="muro" && Math.abs(CARRIL[o.c]-x)<1.3){ choque(); break; }
+      if(o.tipo==="baja" && y<0.72){ choque(); break; }
+      if(o.tipo==="alta" && agacha<=0 && y<0.1){ choque(); break; }
+      if(o.tipo==="alta" && y>0.2 && y<1.8){ choque(); break; }   // saltando a media altura chocas con la barra
+    }
+    obst=obst.filter(o=>{ if(o.z>8){ escena.remove(o.m); return false; } return !o.hecho; });
+    proxima-=vel; if(proxima<=0){ const lejos=Math.min(...obst.map(o=>o.z),-20); fila(lejos-Math.max(11,20-dist/200)); proxima=Math.max(9,16-dist/300); }
+    $("metros").textContent=Math.floor(dist)+" m"; $("monedas").textContent="● "+monedas;
+  }
+  lineas.forEach(l=>{ if(vivo) l.position.z+=vel; if(l.position.z>5) l.position.z-=300; });
+  const enc=agacha>0?0.55:1;
+  jug.scale.set(1/Math.sqrt(enc),enc,1/Math.sqrt(enc)); jug.position.set(x,0.45*enc+y,0); jug.rotation.x-=vivo?vel*0.5:0;
+  cam.position.set(x*0.5,3.1,5.6); cam.lookAt(x*0.3,0.9,-6);
+  render.render(escena,cam);
+  if(++cuadros===20) window.__listo=true;
+}
+bucle();
+
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase();
+  if($("fin").style.display==="flex" && (k===" "||k==="enter")){ e.preventDefault(); empezar(); return; }
+  if(k==="arrowleft"||k==="a"){ e.preventDefault(); mover(-1); } else if(k==="arrowright"||k==="d"){ e.preventDefault(); mover(1); }
+  else if(k==="arrowup"||k==="w"||k===" "){ e.preventDefault(); saltar(); } else if(k==="arrowdown"||k==="s"){ e.preventDefault(); agachar(); } });
+let dedo=null;
+render.domElement.addEventListener("pointerdown",e=>{ dedo={x:e.clientX,y:e.clientY,hecho:false}; });
+render.domElement.addEventListener("pointermove",e=>{ if(!dedo||dedo.hecho) return; const dx=e.clientX-dedo.x, dy=e.clientY-dedo.y; if(Math.hypot(dx,dy)<30) return; dedo.hecho=true;
+  if(Math.abs(dx)>Math.abs(dy)) mover(dx>0?1:-1); else if(dy<0) saltar(); else agachar(); });
+render.domElement.addEventListener("pointerup",()=>{ if(dedo&&!dedo.hecho) saltar(); dedo=null; });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: "+leer()+" puntos";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>

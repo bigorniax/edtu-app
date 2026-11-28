@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Bolos 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none}
+  #tabla{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:2px;pointer-events:none}
+  .cuadro{width:50px;border:1px solid rgba(0,204,255,.45);background:rgba(2,3,10,.7);border-radius:4px;text-align:center}
+  .cuadro.on{border-color:#ffd12e;box-shadow:0 0 10px rgba(255,209,46,.5)}
+  .cuadro .n{font-size:10px;color:#7a8597}
+  .cuadro .t{font-size:13px;font-weight:800;height:18px;letter-spacing:2px}
+  .cuadro .s{font-size:15px;font-weight:900;height:20px;color:#ffd12e}
+  #aviso{position:absolute;top:32%;left:0;right:0;text-align:center;font-size:40px;font-weight:900;pointer-events:none;text-shadow:0 0 20px #ff3bd4}
+  #ayuda{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#8f9bb0;font-size:13px;pointer-events:none}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #ff3bd4,0 0 40px #ffd12e}
+  p{margin:14px 0 22px;color:#f0b4e6;line-height:1.6;font-size:16px;max-width:470px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #ff3bd4;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #ff3bd4}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  @media (max-width:560px){ .cuadro{width:31px} .cuadro .t{font-size:10px;letter-spacing:0} .cuadro .s{font-size:12px} }
+</style>
+</head>
+<body>
+<div id="tabla"></div>
+<div id="aviso"></div>
+<div id="ayuda">◄ ► mueve la bola · arrastra hacia arriba y suelta para tirar (o mantén ESPACIO y suelta) · A D apuntan</div>
+<div id="menu">
+  <h1>BOLOS 3D</h1>
+  <p>Una partida de 10 cuadros. Mueve la bola, apunta y tírala: mientras más largo el arrastre, más fuerte. Si botas los 10 pinos de una es <b>chuza</b> (X), y con dos tiros es <b>spare</b> (/).</p>
+  <button id="empezar">JUGAR</button>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">FIN DE LA PARTIDA</h1><p id="finP"></p><button id="otra">OTRA PARTIDA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_bolos3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* medidas reales en metros */
+let RCAIDO=0.12, UMBRAL=0.15;   // alcance de un pino que cae y golpe minimo para botar otro
+const ANCHO=1.05, LARGO=18.3, RB=0.108, RP=0.06, ESP=0.305, ZP=-16.6, CANAL=0.70;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x04030e); escena.fog=new THREE.Fog(0x04030e,12,30);
+const cam=new THREE.PerspectiveCamera(50,1,0.05,80);
+escena.add(new THREE.AmbientLight(0x8080b0,0.8)); const luz=new THREE.DirectionalLight(0xffffff,0.8); luz.position.set(1,6,2); escena.add(luz);
+const foco=new THREE.PointLight(0xff3bd4,0.7,4); foco.position.set(0,1.2,ZP-1.6); escena.add(foco);
+// pista de madera neon
+function texPista(){ const c=document.createElement("canvas"); c.width=64; c.height=512; const x=c.getContext("2d"); x.fillStyle="#1a1020"; x.fillRect(0,0,64,512);
+  for(let i=0;i<8;i++){ x.fillStyle=i%2?"#21142a":"#1c1124"; x.fillRect(i*8,0,8,512); } x.fillStyle="#ff3bd4"; for(let k=0;k<7;k++){ x.beginPath(); const px=8+k*8, py=470; x.moveTo(px,py); x.lineTo(px-3,py+12); x.lineTo(px+3,py+12); x.fill(); }
+  return new THREE.CanvasTexture(c); }
+const pista=new THREE.Mesh(new THREE.PlaneGeometry(ANCHO,LARGO+1),new THREE.MeshStandardMaterial({map:texPista(),roughness:0.8,metalness:0})); pista.rotation.x=-Math.PI/2; pista.position.set(0,0,-LARGO/2+0.5); escena.add(pista);
+[-1,1].forEach(s=>{ const c=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.02,LARGO+1),new THREE.MeshStandardMaterial({color:0x0a0a18})); c.position.set(s*(ANCHO/2+0.11),-0.04,-LARGO/2+0.5); escena.add(c);
+  const borde=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.08,LARGO+1),new THREE.MeshBasicMaterial({color:0x0cf})); borde.position.set(s*(ANCHO/2+0.24),0.02,-LARGO/2+0.5); escena.add(borde); });
+const fondo=new THREE.Mesh(new THREE.PlaneGeometry(4,2),new THREE.MeshBasicMaterial({color:0x0b0820})); fondo.position.set(0,1,-LARGO-0.6); escena.add(fondo);
+const letrero=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.06,0.04),new THREE.MeshBasicMaterial({color:0xff3bd4})); letrero.position.set(0,1.3,-LARGO-0.5); escena.add(letrero);
+// bola y pinos
+const bolaM=new THREE.Mesh(new THREE.SphereGeometry(RB,32,20),new THREE.MeshStandardMaterial({color:0x2a3cff,emissive:0x1a2aff,emissiveIntensity:0.5,roughness:0.15,metalness:0.4})); escena.add(bolaM);
+function pinoMalla(){ const pts=[]; const perfil=[[0,0],[0.026,0],[0.05,0.04],[0.06,0.1],[0.055,0.16],[0.035,0.23],[0.022,0.27],[0.03,0.31],[0.032,0.34],[0.022,0.37],[0,0.38]];
+  perfil.forEach(([r,h])=>pts.push(new THREE.Vector2(r,h)));
+  const g=new THREE.Group(); const m=new THREE.Mesh(new THREE.LatheGeometry(pts,20),new THREE.MeshStandardMaterial({color:0xf4f6ff,emissive:0x303040,roughness:0.3})); g.add(m);
+  const raya=new THREE.Mesh(new THREE.CylinderGeometry(0.0235,0.0235,0.025,20,1,true),new THREE.MeshBasicMaterial({color:0xff3b5c,side:THREE.DoubleSide})); raya.position.y=0.27; g.add(raya);
+  escena.add(g); return g; }
+const POS=[]; for(let fila=0;fila<4;fila++) for(let i=0;i<=fila;i++) POS.push([(i-fila/2)*ESP, ZP-fila*ESP*0.866]);
+const pinos=POS.map(()=>({m:pinoMalla()}));
+
+let bola={x:0,z:0,vx:0,vz:0,rueda:false}, apunte=0, posX=0, estado="menu", tiros=[], cuadro=0, tiro=0, enPie=[], esperar=0, potencia=0, cargando=false, arrastre=null, sonoPinos=false, t=0;
+function armarPinos(todos){ pinos.forEach((p,i)=>{ if(todos) p.de=true; p.x=POS[i][0]; p.z=POS[i][1]; p.vx=p.vz=0; p.caido=false; p.giro=0; p.dir=0; p.m.visible=p.de; p.m.rotation.set(0,0,0); p.m.position.set(p.x,0,p.z); }); }
+function nuevaBola(){ bola={x:posX,z:-0.3,vx:0,vz:0,rueda:false}; estado="apuntar"; }
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  tiros=[]; cuadro=0; tiro=0; posX=0; apunte=0; armarPinos(true); nuevaBola(); pintaTabla();
+}
+function lanzar(pot){
+  if(estado!=="apuntar") return;
+  const v=3.5+pot*5.5; bola.vx=Math.sin(apunte)*v; bola.vz=-Math.cos(apunte)*v; bola.rueda=true; estado="rodando"; sonoPinos=false; potencia=0;
+  tono(90,0.8,"triangle",0.05,1.4);
+}
+
+/* fisica en el plano de la pista (x, z) */
+function choqueCirculos(a,ra,ma,b,rb,mb,e){
+  const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz); if(d>=ra+rb||d===0) return 0;
+  const nx=dx/d, nz=dz/d, sobra=ra+rb-d; const ta=mb/(ma+mb), tb=ma/(ma+mb);
+  a.x-=nx*sobra*ta; a.z-=nz*sobra*ta; b.x+=nx*sobra*tb; b.z+=nz*sobra*tb;
+  const vr=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz; if(vr<=0) return 0;
+  const j=(1+e)*vr/(1/ma+1/mb); a.vx-=j/ma*nx; a.vz-=j/ma*nz; b.vx+=j/mb*nx; b.vz+=j/mb*nz; return vr;
+}
+function fisica(dt){
+  if(bola.rueda){
+    bola.x+=bola.vx*dt; bola.z+=bola.vz*dt; bola.vx*=0.9995; bola.vz*=0.9995;
+    if(Math.abs(bola.x)>ANCHO/2 && Math.abs(bola.x)<CANAL){ bola.x=Math.sign(bola.x)*CANAL; bola.vx=0; }   // al canal
+    if(Math.abs(bola.x)<ANCHO/2+0.01) pinos.forEach(p=>{ if(!p.de) return; const vr=choqueCirculos(bola,RB,7,p,RP,1.5,0.7); if(vr>0.2){ p.caido=true; if(!sonoPinos){ sonoPinos=true; tono(180,0.3,"square",0.06,0.5); } } });
+    if(bola.z<-LARGO-0.3){ bola.rueda=false; }
+  }
+  // un pino que cae alcanza con todo su cuerpo (radio mas grande)
+  for(let i=0;i<pinos.length;i++){ const a=pinos[i]; if(!a.de) continue;
+    for(let j=i+1;j<pinos.length;j++){ const b=pinos[j]; if(!b.de) continue; const vr=choqueCirculos(a,a.caido?RCAIDO:RP,1.5,b,b.caido?RCAIDO:RP,1.5,0.45+Math.random()*0.3); if(vr>UMBRAL){ a.caido=true; b.caido=true; tono(300+Math.random()*300,0.05,"square",0.03); } }
+    a.x+=a.vx*dt; a.z+=a.vz*dt; const fr=a.caido?0.975:0.985; a.vx*=fr; a.vz*=fr;
+    if(Math.hypot(a.x-POS[i][0],a.z-POS[i][1])>0.06) a.caido=true;
+    if(Math.abs(a.x)>ANCHO/2+0.05||a.z<-LARGO-0.2){ a.caido=true; a.vx*=0.5; a.vz*=0.5; }
+  }
+}
+function contarYSeguir(){
+  const caidosAhora=pinos.filter(p=>p.de&&p.caido);
+  const n=caidosAhora.length; caidosAhora.forEach(p=>p.de=false);
+  tiros.push({c:cuadro,n});
+  const primero=tiros.filter(x=>x.c===cuadro);
+  const quedan=pinos.filter(p=>p.de).length;
+  let siguienteCuadro=false, rearmar=false;
+  if(cuadro<9){
+    if(primero.length===1 && n===10){ aviso("¡CHUZA!","#ffd12e"); siguienteCuadro=true; }
+    else if(primero.length===2){ if(quedan===0) aviso("¡SPARE!","#0cf"); else aviso(primero[0].n+primero[1].n+" pinos","#fff"); siguienteCuadro=true; }
+    else aviso(n+(n===1?" pino":" pinos"),"#fff");
+  } else { // decimo cuadro: hasta 3 tiros
+    const r=primero.map(x=>x.n), k=r.length;
+    if(k===1){ if(n===10){ aviso("¡CHUZA!","#ffd12e"); rearmar=true; } else aviso(n+(n===1?" pino":" pinos"),"#fff"); }
+    else if(k===2){
+      if(r[0]===10){ if(n===10){ aviso("¡CHUZA!","#ffd12e"); rearmar=true; } else aviso(n+" pinos","#fff"); }   // ya gano el tercer tiro
+      else if(r[0]+r[1]===10){ aviso("¡SPARE!","#0cf"); rearmar=true; }                                           // spare: tercer tiro con pinos nuevos
+      else { aviso(r[0]+r[1]+" pinos","#fff"); siguienteCuadro=true; }                                           // sin tercer tiro
+    }
+    else { aviso(n===10?"¡CHUZA!":n+" pinos",n===10?"#ffd12e":"#fff"); siguienteCuadro=true; }
+  }
+  if(siguienteCuadro){ cuadro++; armarPinos(true); if(cuadro>=10){ pintaTabla(); terminar(); return; } }
+  else if(rearmar||pinos.every(p=>!p.de)) armarPinos(true);
+  else armarPinos(false);
+  pintaTabla(); nuevaBola();
+}
+let tAviso=0; function aviso(txt,col){ $("aviso").textContent=txt; $("aviso").style.color=col; tAviso=80; if(txt.includes("CHUZA")) [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,0.12,"triangle",0.07),i*80)); }
+
+/* puntaje oficial de bolos */
+function puntajes(){
+  const r=tiros.map(x=>x.n), res=[]; let i=0, total=0;
+  for(let c=0;c<10;c++){
+    if(i>=r.length) break;
+    if(r[i]===10){ if(i+2<r.length){ total+=10+r[i+1]+r[i+2]; res.push(total); } else break; i+=1; }
+    else if(i+1<r.length && r[i]+r[i+1]===10){ if(i+2<r.length){ total+=10+r[i+2]; res.push(total); } else break; i+=2; }
+    else if(i+1<r.length){ total+=r[i]+r[i+1]; res.push(total); i+=2; }
+    else break;
+  }
+  return res;
+}
+function marcas(c){
+  const t=tiros.filter(x=>x.c===c).map(x=>x.n); let s="";
+  if(c<9){ if(t[0]===10) return "X"; if(t.length>0) s+=t[0]||"-"; if(t.length>1) s+=" "+(t[0]+t[1]===10?"/":(t[1]||"-")); return s; }
+  const r=t, m=[];
+  if(r.length>0) m.push(r[0]===10?"X":(r[0]||"-"));
+  if(r.length>1) m.push(r[0]===10 ? (r[1]===10?"X":(r[1]||"-")) : (r[0]+r[1]===10?"/":(r[1]||"-")));
+  if(r.length>2){ const limpio=(r[0]===10&&r[1]===10)||(r[0]<10&&r[0]+r[1]===10); m.push(limpio ? (r[2]===10?"X":(r[2]||"-")) : (r[1]+r[2]===10?"/":(r[2]||"-"))); }
+  s=m.join(" ");
+  return s;
+}
+function pintaTabla(){
+  const p=puntajes(); let h="";
+  for(let c=0;c<10;c++) h+='<div class="cuadro'+(c===cuadro&&estado!=="fin"?" on":"")+'"><div class="n">'+(c+1)+'</div><div class="t">'+marcas(c)+'</div><div class="s">'+(p[c]!==undefined?p[c]:"")+'</div></div>';
+  $("tabla").innerHTML=h;
+}
+function terminar(){
+  estado="fin"; const total=puntajes()[9]||0, nuevo=total>leer(); if(nuevo) guardar(total);
+  $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"FIN DE LA PARTIDA"; $("finP").textContent=total+" puntos · récord "+leer(); setTimeout(()=>$("fin").style.display="flex",900);
+}
+
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?72:50; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0, ultimo=performance.now();
+const tecla={izq:false,der:false,a:false,d:false};
+const flecha=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.18,12),new THREE.MeshBasicMaterial({color:0xffd12e})); flecha.rotation.x=-Math.PI/2; escena.add(flecha);
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  const ahora=performance.now(), dt=Math.min(0.05,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="apuntar"){
+    if(tecla.izq) posX=Math.max(-ANCHO/2+RB,posX-0.012); if(tecla.der) posX=Math.min(ANCHO/2-RB,posX+0.012);
+    if(tecla.a) apunte=Math.max(-0.08,apunte-0.0015); if(tecla.d) apunte=Math.min(0.08,apunte+0.0015);
+    if(cargando) potencia=Math.min(1,potencia+dt*0.8);
+    bola.x=posX; bola.z=-0.3;
+  }
+  if(estado==="rodando"){
+    const pasos=8; for(let k=0;k<pasos;k++) fisica(dt/pasos);
+    const quietos=pinos.every(p=>!p.de||Math.hypot(p.vx,p.vz)<0.05);
+    if(!bola.rueda && quietos){ esperar+=dt; if(esperar>0.8){ esperar=0; estado="contando"; contarYSeguir(); } }
+    if(bola.rueda && Math.hypot(bola.vx,bola.vz)<0.3){ bola.rueda=false; }
+  }
+  // dibujo
+  bolaM.position.set(bola.x,RB,bola.z); if(bola.rueda) bolaM.rotation.x-=Math.hypot(bola.vx,bola.vz)*dt/RB; bolaM.visible=bola.z>-LARGO-0.2;
+  pinos.forEach(p=>{ if(!p.de&&!p.caido){ p.m.visible=false; return; } p.m.visible=p.de||p.caido&&estado==="rodando";
+    if(p.caido){ if(!p.dir) p.dir=Math.atan2(p.vx||0.001,-(p.vz||0.001)); p.giro=Math.min(Math.PI/2,p.giro+dt*7); }
+    p.m.position.set(p.x,p.caido?Math.sin(p.giro)*RP:0,p.z); p.m.rotation.set(0,0,0); p.m.rotateY(-p.dir); p.m.rotateX(-p.giro); });
+  flecha.visible=estado==="apuntar"; flecha.position.set(bola.x+Math.sin(apunte)*0.6,0.03,bola.z-0.6); flecha.rotation.set(-Math.PI/2,0,-apunte);
+  flecha.scale.setScalar(1+potencia*1.5);
+  if(estado==="rodando"&&bola.z>-12){ cam.position.set(bola.x*0.5,0.75,bola.z+2.2); cam.lookAt(0,0.1,bola.z-6); }
+  else if(estado==="rodando"||estado==="contando"){ cam.position.lerp(new THREE.Vector3(0,0.9,ZP+4.4),0.05); cam.lookAt(0,0.2,ZP-0.5); }
+  else { cam.position.set(bola.x*0.6,0.85,1.9); cam.lookAt(0,0.15,ZP+2); }
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso--; $("aviso").style.opacity=Math.min(1,tAviso/25); }
+  if(++cuadros===20) window.__listo=true;
+}
+armarPinos(true); bucle(); pintaTabla();
+
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase();
+  if($("fin").style.display==="flex"&&(k==="enter"||k===" ")){ e.preventDefault(); empezar(); return; }
+  if(k==="arrowleft"){ e.preventDefault(); tecla.izq=true; } else if(k==="arrowright"){ e.preventDefault(); tecla.der=true; }
+  else if(k==="a") tecla.a=true; else if(k==="d") tecla.d=true;
+  else if(k===" "&&!e.repeat){ e.preventDefault(); if(estado==="apuntar"){ cargando=true; potencia=0; } } });
+addEventListener("keyup",e=>{ const k=e.key.toLowerCase(); if(k==="arrowleft") tecla.izq=false; if(k==="arrowright") tecla.der=false; if(k==="a") tecla.a=false; if(k==="d") tecla.d=false;
+  if(k===" "&&cargando){ cargando=false; lanzar(Math.max(0.15,potencia)); } });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="apuntar") return; arrastre={x0:e.clientX,y0:e.clientY,px:posX,mueve:e.clientY>innerHeight*0.78}; });
+addEventListener("pointermove",e=>{ if(!arrastre||estado!=="apuntar") return;
+  if(arrastre.mueve){ posX=Math.max(-ANCHO/2+RB,Math.min(ANCHO/2-RB,arrastre.px+(e.clientX-arrastre.x0)*0.003)); return; }
+  const dy=arrastre.y0-e.clientY, dx=e.clientX-arrastre.x0; potencia=Math.max(0,Math.min(1,dy/(innerHeight*0.45))); apunte=Math.max(-0.08,Math.min(0.08,dx*0.0005)); });
+addEventListener("pointerup",()=>{ if(!arrastre) return; const a=arrastre; arrastre=null; if(!a.mueve && potencia>0.08) lanzar(potencia); else if(!a.mueve) potencia=0; });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: "+leer()+" puntos";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>

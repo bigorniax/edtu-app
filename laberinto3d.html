@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Laberinto 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:14px;font-weight:900;font-size:17px;pointer-events:none;text-shadow:0 0 10px #0cf;line-height:1.5}
+  #gemas{color:#ff3bd4;text-shadow:0 0 10px #ff3bd4}
+  #mapa{position:absolute;top:12px;right:12px;border:1px solid rgba(0,204,255,.4);border-radius:8px;background:rgba(2,3,10,.6)}
+  #aviso{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:28px;font-weight:900;pointer-events:none;text-shadow:0 0 16px #b6ff00}
+  #pad{position:absolute;bottom:16px;left:16px;display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(2,56px);gap:6px}
+  #pad button{border-radius:12px;border:1.5px solid rgba(0,204,255,.5);background:rgba(0,0,0,.45);color:#cfefff;font-size:20px;font-weight:900}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.9);text-align:center;padding:20px}
+  #fin{display:none}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #0cf,0 0 40px #b6ff00}
+  p{margin:14px 0 22px;color:#a8dcef;line-height:1.6;font-size:16px;max-width:460px}
+  .boton{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #0cf;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #0cf}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<div id="hud"><div id="nivelT">NIVEL 1</div><div id="gemas">◆ 0/3</div><div id="tiempoT">0:00</div></div>
+<canvas id="mapa" width="150" height="150"></canvas>
+<div id="aviso"></div>
+<div id="pad"><span></span><button data-k="arr">▲</button><span></span><button data-k="izq">◄</button><button data-k="aba">▼</button><button data-k="der">►</button></div>
+<div id="menu">
+  <h1>LABERINTO 3D</h1>
+  <p>Estás dentro de un laberinto de luz. Encuentra las 3 gemas rosadas para abrir el portal de salida (se pone verde). El mapa de la esquina solo muestra lo que ya recorriste. Cada nivel es más grande.</p>
+  <button class="boton" id="empezar">ENTRAR</button>
+  <div class="teclas">▲ ▼ o W S para caminar · ◄ ► o A D para girar · también puedes arrastrar el mouse para mirar</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1>¡SALISTE!</h1><p id="finP"></p><button class="boton" id="sigue">SIGUIENTE NIVEL</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_laberinto3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+const S=2, ALTO=2.4, RJ=0.32;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x02030a); escena.fog=new THREE.Fog(0x02030a,4,22);
+const cam=new THREE.PerspectiveCamera(70,1,0.05,60);
+escena.add(new THREE.AmbientLight(0x404060,0.9));
+const linterna=new THREE.PointLight(0x9fdcff,1.1,9); escena.add(linterna);
+// textura de pared: marco de neon
+function texturaPared(){ const c=document.createElement("canvas"); c.width=c.height=128; const x=c.getContext("2d");
+  x.fillStyle="#060a18"; x.fillRect(0,0,128,128); x.strokeStyle="#0cf"; x.lineWidth=4; x.shadowColor="#0cf"; x.shadowBlur=10; x.strokeRect(4,4,120,120);
+  x.strokeStyle="rgba(0,204,255,.25)"; x.lineWidth=2; x.beginPath(); x.moveTo(4,64); x.lineTo(124,64); x.stroke(); return new THREE.CanvasTexture(c); }
+function texturaPiso(){ const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d"); x.fillStyle="#04050c"; x.fillRect(0,0,64,64); x.strokeStyle="rgba(180,107,255,.45)"; x.lineWidth=2; x.strokeRect(0,0,64,64);
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
+const matPared=new THREE.MeshLambertMaterial({map:texturaPared(),emissive:0x0cf,emissiveMap:texturaPared(),emissiveIntensity:0.55});
+const texPiso=texturaPiso();
+
+let grilla=[], N=0, mundo=new THREE.Group(), gemas=[], portal=null, jug={x:0,z:0,ang:0}, nivel=1, juntadas=0, visto=new Set(), t0=0, jugando=false, t=0;
+escena.add(mundo);
+function laberinto(celdas){
+  N=celdas*2+1; grilla=Array.from({length:N},()=>Array(N).fill(1));
+  const pila=[[1,1]]; grilla[1][1]=0;
+  while(pila.length){ const [x,y]=pila[pila.length-1];
+    const vec=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>x+dx>0&&y+dy>0&&x+dx<N-1&&y+dy<N-1&&grilla[y+dy][x+dx]===1);
+    if(!vec.length){ pila.pop(); continue; } const [dx,dy]=vec[Math.floor(Math.random()*vec.length)]; grilla[y+dy/2][x+dx/2]=0; grilla[y+dy][x+dx]=0; pila.push([x+dx,y+dy]); }
+  // abrir algunos atajos para que no sea un solo camino
+  for(let k=0;k<celdas;k++){ const x=1+Math.floor(Math.random()*(N-2)), y=1+Math.floor(Math.random()*(N-2)); if(grilla[y][x]===1 && ((grilla[y][x-1]===0&&grilla[y][x+1]===0)||(grilla[y-1][x]===0&&grilla[y+1][x]===0))) grilla[y][x]=0; }
+}
+function distancias(sx,sy){ const d=Array.from({length:N},()=>Array(N).fill(-1)); const q=[[sx,sy]]; d[sy][sx]=0;
+  while(q.length){ const [x,y]=q.shift(); for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const a=x+dx,b=y+dy; if(grilla[b][a]===0&&d[b][a]<0){ d[b][a]=d[y][x]+1; q.push([a,b]); } } } return d; }
+function construir(){
+  escena.remove(mundo); mundo=new THREE.Group(); escena.add(mundo);
+  const celdas=4+nivel*2; laberinto(celdas);
+  let paredes=0; grilla.forEach(r=>r.forEach(v=>{ if(v) paredes++; }));
+  const geo=new THREE.BoxGeometry(S,ALTO,S), inst=new THREE.InstancedMesh(geo,matPared,paredes), m=new THREE.Matrix4(); let i=0;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(grilla[y][x]){ m.makeTranslation(x*S,ALTO/2,y*S); inst.setMatrixAt(i++,m); }
+  mundo.add(inst);
+  texPiso.repeat.set(N,N);
+  const piso=new THREE.Mesh(new THREE.PlaneGeometry(N*S,N*S),new THREE.MeshLambertMaterial({map:texPiso})); piso.rotation.x=-Math.PI/2; piso.position.set((N-1)*S/2,0,(N-1)*S/2); mundo.add(piso);
+  const techo=new THREE.Mesh(new THREE.PlaneGeometry(N*S,N*S),new THREE.MeshBasicMaterial({color:0x030410})); techo.rotation.x=Math.PI/2; techo.position.set((N-1)*S/2,ALTO,(N-1)*S/2); mundo.add(techo);
+  // salida en el punto mas lejano; gemas en los callejones mas lejos
+  const d=distancias(1,1); let lejos=[1,1], md=0; const callejones=[];
+  for(let y=1;y<N-1;y++) for(let x=1;x<N-1;x++){ if(grilla[y][x]) continue; if(d[y][x]>md){ md=d[y][x]; lejos=[x,y]; }
+    const vec=[[1,0],[-1,0],[0,1],[0,-1]].filter(([dx,dy])=>!grilla[y+dy][x+dx]).length; if(vec===1 && !(x===1&&y===1)) callejones.push([x,y,d[y][x]]); }
+  callejones.sort((a,b)=>b[2]-a[2]);
+  const usados=callejones.filter(([x,y])=>!(x===lejos[0]&&y===lejos[1]));
+  gemas=[];
+  for(let k=0;k<3;k++){ const c=usados[Math.floor(k*usados.length/3)]||[1+2*k,1]; const g=new THREE.Mesh(new THREE.OctahedronGeometry(0.3),new THREE.MeshStandardMaterial({color:0xff3bd4,emissive:0xff3bd4,emissiveIntensity:0.9}));
+    g.position.set(c[0]*S,1,c[1]*S); g.add(new THREE.PointLight(0xff3bd4,0.8,4)); mundo.add(g); gemas.push({m:g,x:c[0],y:c[1],ok:false}); }
+  portal=new THREE.Mesh(new THREE.TorusGeometry(0.7,0.09,12,40),new THREE.MeshStandardMaterial({color:0xff3b5c,emissive:0xff3b5c,emissiveIntensity:1}));
+  portal.position.set(lejos[0]*S,1.1,lejos[1]*S); portal.userData={x:lejos[0],y:lejos[1]}; const pl=new THREE.PointLight(0xff3b5c,1,5); portal.add(pl); mundo.add(portal);
+  // empezar mirando hacia un pasillo abierto
+  jug={x:S,z:S,ang:grilla[1][2]===0?-Math.PI/2:Math.PI};
+  juntadas=0; visto=new Set(); t0=performance.now();
+  $("nivelT").textContent="NIVEL "+nivel; $("gemas").textContent="◆ 0/3"; aviso("NIVEL "+nivel);
+}
+let tAviso=0; function aviso(txt){ $("aviso").textContent=txt; tAviso=120; }
+
+const tecla={arr:false,aba:false,izq:false,der:false};
+function libre(x,z){ // circulo del jugador contra las paredes
+  const cx0=Math.floor((x-RJ)/S+0.5), cx1=Math.floor((x+RJ)/S+0.5), cz0=Math.floor((z-RJ)/S+0.5), cz1=Math.floor((z+RJ)/S+0.5);
+  for(let a=cx0;a<=cx1;a++) for(let b=cz0;b<=cz1;b++){ if(b<0||a<0||b>=N||a>=N||grilla[b][a]){
+    const px=Math.max(a*S-S/2,Math.min(x,a*S+S/2)), pz=Math.max(b*S-S/2,Math.min(z,b*S+S/2)); if(Math.hypot(x-px,z-pz)<RJ) return false; } }
+  return true;
+}
+function paso(){
+  const giro=(tecla.izq?1:0)-(tecla.der?1:0); jug.ang+=giro*0.045;
+  const av=(tecla.arr?1:0)-(tecla.aba?1:0);
+  if(av){ const dx=-Math.sin(jug.ang)*0.075*av, dz=-Math.cos(jug.ang)*0.075*av;
+    if(libre(jug.x+dx,jug.z)) jug.x+=dx; if(libre(jug.x,jug.z+dz)) jug.z+=dz; }
+  const cx=Math.round(jug.x/S), cy=Math.round(jug.z/S);
+  for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) visto.add((cx+dx)+","+(cy+dy));
+  gemas.forEach(g=>{ if(!g.ok && Math.hypot(g.m.position.x-jug.x,g.m.position.z-jug.z)<0.8){ g.ok=true; mundo.remove(g.m); juntadas++; $("gemas").textContent="◆ "+juntadas+"/3"; tono(880,0.12,"sine",0.07,1.5);
+    if(juntadas===3){ portal.material.color.set(0xb6ff00); portal.material.emissive.set(0xb6ff00); portal.children[0].color.set(0xb6ff00); aviso("¡PORTAL ABIERTO!"); [660,880,1100].forEach((f,i)=>setTimeout(()=>tono(f,0.1,"triangle",0.06),i*90)); }
+    else aviso("◆ "+juntadas+"/3"); } });
+  if(juntadas===3 && Math.hypot(portal.position.x-jug.x,portal.position.z-jug.z)<0.8) ganar();
+  else if(juntadas<3 && Math.hypot(portal.position.x-jug.x,portal.position.z-jug.z)<0.8 && tAviso<40) aviso("Faltan gemas: "+(3-juntadas));
+}
+function ganar(){
+  jugando=false; if(nivel>leer()) guardar(nivel);
+  const seg=Math.floor((performance.now()-t0)/1000);
+  [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,0.14,"triangle",0.07),i*90));
+  $("finP").textContent="Nivel "+nivel+" en "+Math.floor(seg/60)+":"+String(seg%60).padStart(2,"0")+" · mejor nivel: "+leer(); $("fin").style.display="flex";
+}
+function mapa(){
+  const c=$("mapa"), x=c.getContext("2d"), k=150/N; x.clearRect(0,0,150,150);
+  for(let y=0;y<N;y++) for(let a=0;a<N;a++){ if(!visto.has(a+","+y)) continue; x.fillStyle=grilla[y][a]?"rgba(0,204,255,.55)":"rgba(255,255,255,.06)"; x.fillRect(a*k,y*k,k+0.5,k+0.5); }
+  gemas.forEach(g=>{ if(!g.ok&&visto.has(g.x+","+g.y)){ x.fillStyle="#ff3bd4"; x.fillRect(g.x*k,g.y*k,k,k); } });
+  if(portal && visto.has(portal.userData.x+","+portal.userData.y)){ x.fillStyle=juntadas===3?"#b6ff00":"#ff3b5c"; x.fillRect(portal.userData.x*k,portal.userData.y*k,k,k); }
+  const px=jug.x/S*k+k/2, py=jug.z/S*k+k/2; x.save(); x.translate(px,py); x.rotate(-jug.ang); x.fillStyle="#ffd12e"; x.beginPath(); x.moveTo(0,-k*0.9); x.lineTo(k*0.6,k*0.6); x.lineTo(-k*0.6,k*0.6); x.fill(); x.restore();
+}
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  if(jugando) paso();
+  gemas.forEach(g=>{ g.m.rotation.y+=0.03; g.m.position.y=1+Math.sin(t*0.05+g.x)*0.12; });
+  if(portal) portal.rotation.y+=0.02;
+  const bamboleo=(tecla.arr||tecla.aba)&&jugando?Math.sin(t*0.25)*0.03:0;
+  cam.position.set(jug.x,1.15+bamboleo,jug.z); cam.rotation.set(0,jug.ang,0,"YXZ"); linterna.position.copy(cam.position);
+  render.render(escena,cam);
+  if(jugando && t%6===0){ mapa(); const s=Math.floor((performance.now()-t0)/1000); $("tiempoT").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+  if(tAviso>0){ tAviso--; $("aviso").style.opacity=Math.min(1,tAviso/30); }
+  if(++cuadros===20) window.__listo=true;
+}
+construir(); bucle();
+
+const MAPA={arrowup:"arr",w:"arr",arrowdown:"aba",s:"aba",arrowleft:"izq",a:"izq",arrowright:"der",d:"der"};
+addEventListener("keydown",e=>{ const k=MAPA[e.key.toLowerCase()]; if(k){ e.preventDefault(); tecla[k]=true; } if((e.key===" "||e.key==="Enter")&&$("fin").style.display==="flex"){ e.preventDefault(); siguiente(); } });
+addEventListener("keyup",e=>{ const k=MAPA[e.key.toLowerCase()]; if(k) tecla[k]=false; });
+document.querySelectorAll("#pad button").forEach(b=>{ const k=b.dataset.k;
+  b.addEventListener("pointerdown",e=>{ e.preventDefault(); tecla[k]=true; }); ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>tecla[k]=false)); });
+let arrastre=null;
+render.domElement.addEventListener("pointerdown",e=>{ arrastre=e.clientX; });
+addEventListener("pointermove",e=>{ if(arrastre===null||!jugando) return; jug.ang-=(e.clientX-arrastre)*0.006; arrastre=e.clientX; });
+addEventListener("pointerup",()=>{ arrastre=null; });
+function siguiente(){ $("fin").style.display="none"; nivel++; construir(); jugando=true; }
+$("empezar").onclick=()=>{ $("menu").style.display="none"; nivel=1; construir(); jugando=true; };
+$("sigue").onclick=siguiente;
+$("stats").textContent=leer()?"Llegaste al nivel "+leer():"Todavía no hay récord";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
