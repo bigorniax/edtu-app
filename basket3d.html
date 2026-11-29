@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Basket 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a1a");
+const CLAVE="edtu_basket3d_mejor", G=9.8, RB=0.12, RARO=0.23, YARO=3.05;
+const {render,escena,cam}=K.escena({fondo:0x0a0614,niebla:[18,50],fov:60});
+K.hud(["tiempoT","puntosT","rachaT"],["","dorado","acento"]);
+// cancha
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshLambertMaterial({color:0x8a5a2b})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+for(let i=0;i<15;i++){ const t=new THREE.Mesh(new THREE.PlaneGeometry(30,0.03),new THREE.MeshBasicMaterial({color:0x6b4520})); t.rotation.x=-Math.PI/2; t.position.set(0,0.002,-15+i*2); escena.add(t); }
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(30,14),new THREE.MeshLambertMaterial({color:0x140c28})); pared.position.set(0,7,-9); escena.add(pared);
+for(let i=0;i<30;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.15,6,4),new THREE.MeshBasicMaterial({color:[0xff3bd4,0x0cf,0xffd12e][i%3]})); l.position.set(-14+i,11,-8.9); escena.add(l); }
+// tablero, aro y red (el aro esta en z=0; el tirador se mueve)
+const tablero=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.05,0.05),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85})); tablero.position.set(0,YARO+0.45,-0.38); escena.add(tablero);
+const cuadro=new THREE.Mesh(new THREE.PlaneGeometry(0.59,0.45),new THREE.MeshBasicMaterial({color:0xff3b5c,wireframe:true})); cuadro.position.set(0,YARO+0.25,-0.35); escena.add(cuadro);
+const poste=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,YARO+1,8),new THREE.MeshLambertMaterial({color:0x333344})); poste.position.set(0,(YARO+1)/2,-1.3); escena.add(poste);
+const aro=new THREE.Mesh(new THREE.TorusGeometry(RARO,0.02,8,32),new THREE.MeshBasicMaterial({color:0xff5a00})); aro.rotation.x=Math.PI/2; aro.position.set(0,YARO,0); escena.add(aro);
+const red=new THREE.Mesh(new THREE.CylinderGeometry(RARO,0.14,0.42,16,4,true),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:0.6})); red.position.set(0,YARO-0.21,0); escena.add(red);
+const PUNTOS_ARO=[]; for(let i=0;i<24;i++){ const a=i/24*Math.PI*2; PUNTOS_ARO.push(new THREE.Vector3(Math.cos(a)*RARO,YARO,Math.sin(a)*RARO)); }
+const bolaM=new THREE.Mesh(new THREE.SphereGeometry(RB,20,14),new THREE.MeshStandardMaterial({color:0xff7a1a,roughness:0.7})); escena.add(bolaM);
+const guia=[]; for(let i=0;i<14;i++){ const g=new THREE.Mesh(new THREE.SphereGeometry(0.025,6,4),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1-i/14})); g.visible=false; escena.add(g); guia.push(g); }
+// posiciones de tiro (distancia, angulo)
+const SPOTS=[[4.2,0],[4.6,-0.35],[4.6,0.35],[5.5,0],[6.2,-0.5],[6.2,0.5],[6.75,0],[7,-0.8],[7,0.8]];
+let spot=0, b=null, puntos=0, racha=0, seguidas=0, tiempo=60, estado="menu", arr=null, tocoAro=false, entro=false;
+function desde(){ const [d,a]=SPOTS[spot]; return new THREE.Vector3(Math.sin(a)*d,1.95,Math.cos(a)*d); }
+function nuevaBola(){ const p=desde(); b={p:p.clone(),v:new THREE.Vector3(),vuela:false,t:0}; tocoAro=false; entro=false; }
+function velocidadTiro(dx,dy){ // arrastre -> velocidad: hacia arriba = fuerza, a los lados = direccion
+  const p=desde(), haciaAro=new THREE.Vector3(-p.x,0,-p.z).normalize(), lado=new THREE.Vector3(-haciaAro.z,0,haciaAro.x);
+  const fuerza=Math.max(0,Math.min(1,dy/(innerHeight*0.5))), s=5.5+fuerza*5.5, ang=0.92;
+  const h=haciaAro.clone().multiplyScalar(Math.cos(ang)*s).add(lado.multiplyScalar(dx/innerWidth*3));
+  return new THREE.Vector3(h.x,Math.sin(ang)*s,h.z);
+}
+function empezar(){ spot=0; puntos=0; racha=0; seguidas=0; tiempo=60; estado="jugando"; nuevaBola(); hud(); }
+function hud(){ K.pon("tiempoT","⏱ "+Math.ceil(tiempo)); K.pon("puntosT",puntos+" pts"); K.pon("rachaT",racha>=3?"🔥 x2":"racha "+racha); }
+function fisica(dt){
+  const sub=6, h=dt/sub;
+  for(let s=0;s<sub;s++){
+    const yAntes=b.p.y;
+    b.v.y-=G*h; b.p.addScaledVector(b.v,h);
+    for(const q of PUNTOS_ARO){ const d=b.p.distanceTo(q); if(d<RB+0.02){ const n=b.p.clone().sub(q).normalize(); b.p.copy(q).addScaledVector(n,RB+0.02); const vn=b.v.dot(n); if(vn<0){ b.v.addScaledVector(n,-1.6*vn); tocoAro=true; K.tono(260,0.04,"square",0.04); } } }
+    if(b.v.z<0 && b.p.z-RB<-0.355 && b.p.z>-0.6 && Math.abs(b.p.x)<0.9 && b.p.y>YARO-0.08 && b.p.y<YARO+0.98){ b.p.z=-0.355+RB; b.v.z=-b.v.z*0.55; K.tono(150,0.06,"triangle",0.05); }
+    if(!entro && yAntes>YARO && b.p.y<=YARO && Math.hypot(b.p.x,b.p.z)<RARO-RB*0.6 && b.v.y<0){ entro=true; anotar(); }
+    if(b.p.y<RB){ b.p.y=RB; b.v.y=-b.v.y*0.6; b.v.x*=0.8; b.v.z*=0.8; }
+  }
+}
+function anotar(){
+  const limpia=!tocoAro, [d]=SPOTS[spot], base=d>6.7?3:2; racha++; seguidas++;
+  const pts=base*(racha>=3?2:1)+(limpia?1:0); puntos+=pts; red.scale.y=1.3;
+  K.aviso((limpia?"¡LIMPIA! ":"")+"+"+pts,limpia?"#ffd12e":"#ff8a1a"); K.tono(700,0.12,"triangle",0.07,1.4);
+  if(seguidas>=3){ seguidas=0; spot=(spot+1)%SPOTS.length; setTimeout(()=>K.aviso("¡NUEVA POSICIÓN!","#0cf"),700); }
+}
+K.bucle(dt=>{
+  if(estado==="jugando"){ tiempo-=dt; if(tiempo<=0){ tiempo=0; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TIEMPO!",puntos+" puntos · récord "+K.leer(CLAVE)); } hud();
+    if(b&&b.vuela){ fisica(dt); b.t+=dt; if(b.t>3.2||(b.p.y<0.2&&b.t>1)){ if(!entro){ racha=0; seguidas=0; } nuevaBola(); } } }
+  red.scale.y+=(1-red.scale.y)*0.1;
+  if(b){ bolaM.position.copy(b.p); bolaM.rotation.x-=b.vuela?0.2:0; }
+  // guia del tiro mientras arrastras
+  guia.forEach(g=>g.visible=false);
+  if(arr&&b&&!b.vuela){ const v=velocidadTiro(arr.dx,arr.dy), p=b.p.clone(); for(let i=0;i<guia.length;i++){ for(let k=0;k<4;k++){ v.y-=G*0.02; p.addScaledVector(v,0.02); } guia[i].position.copy(p); guia[i].visible=true; } }
+  const d=desde(); cam.position.set(d.x*1.3,2.75,d.z*1.3+0.9); cam.lookAt(0,YARO-0.4,0);
+  render.render(escena,cam);
+});
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||!b||b.vuela) return; arr={x0:e.clientX,y0:e.clientY,dx:0,dy:0}; });
+addEventListener("pointermove",e=>{ if(!arr) return; arr.dx=e.clientX-arr.x0; arr.dy=arr.y0-e.clientY; });
+addEventListener("pointerup",()=>{ if(!arr) return; const a=arr; arr=null; if(a.dy<20||!b||b.vuela) return; b.v.copy(velocidadTiro(a.dx,a.dy)); b.vuela=true; K.tono(300,0.08,"triangle",0.05); });
+K.pantallas({titulo:"BASKET 3D",texto:"60 segundos de tiros al aro. Arrastra hacia arriba y suelta: mientras más largo el arrastre, más fuerte; si lo arrastras de lado, la pelota se va a ese lado. Mientras apuntas ves la curva del tiro. Si entra sin tocar el aro es <b>limpia</b> (+1), desde lejos vale 3 y con 3 seguidas te prendes fuego: puntos dobles.",
+  teclas:"arrastra el mouse o el dedo hacia arriba y suelta",boton:"A TIRAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

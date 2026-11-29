@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Chocones 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3bd4");
+const CLAVE="edtu_chocones3d_mejor";
+const {render,escena,cam}=K.escena({fondo:0x07041a,niebla:[30,80],fov:55});
+K.hud(["rondaT","marcadorT","tiempoT"],["acento","dorado",""]);
+const COLS=[0x0cf,0xff3b5c,0xb6ff00,0xffd12e], NOMS=["TÚ","ROJO","VERDE","AMARILLO"];
+let radio=12;
+const pista=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,48),new THREE.MeshLambertMaterial({color:0x1a1440})); escena.add(pista);
+const borde=new THREE.Mesh(new THREE.TorusGeometry(1,0.02,8,64),new THREE.MeshBasicMaterial({color:0xff3bd4})); borde.rotation.x=Math.PI/2; escena.add(borde);
+for(let i=0;i<200;i++){ const s=new THREE.Mesh(new THREE.SphereGeometry(0.08,4,3),new THREE.MeshBasicMaterial({color:0xffffff})); const a=Math.random()*6.28, r=30+Math.random()*40; s.position.set(Math.cos(a)*r,(Math.random()-0.3)*40,Math.sin(a)*r); escena.add(s); }
+function auto(col){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.2,0.6,20),K.neon(col,0.35)); b.position.y=0.4; g.add(b);
+  const par=new THREE.Mesh(new THREE.TorusGeometry(1.2,0.18,8,24),new THREE.MeshLambertMaterial({color:0x222222})); par.rotation.x=Math.PI/2; par.position.y=0.3; g.add(par);
+  const cab=new THREE.Mesh(new THREE.SphereGeometry(0.4,12,10),new THREE.MeshLambertMaterial({color:0xf1c27d})); cab.position.set(0,1.05,0.2); g.add(cab);
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1.6,6),new THREE.MeshLambertMaterial({color:0x888888})); ant.position.set(0,1.5,0.7); g.add(ant);
+  const luz=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,6),new THREE.MeshBasicMaterial({color:col})); luz.position.set(0,2.3,0.7); g.add(luz); escena.add(g); return g; }
+let autos=[], ronda=0, ganadas=[0,0,0,0], estado="menu", tRonda=0, pausa=0;
+function nuevaRonda(){
+  ronda++; radio=12; tRonda=0; pausa=0;
+  autos.forEach(a=>escena.remove(a.m));
+  autos=COLS.map((c,i)=>{ const a=i*Math.PI/2+Math.PI/4; return {i,m:auto(c),x:Math.cos(a)*7,z:Math.sin(a)*7,vx:0,vz:0,y:0,vy:0,fuera:false,cpu:i>0,obj:null,tObj:0}; });
+  K.aviso("RONDA "+ronda,"#ff3bd4"); hud();
+}
+function empezar(){ ganadas=[0,0,0,0]; ronda=0; estado="jugando"; nuevaRonda(); }
+function hud(){ K.pon("rondaT","RONDA "+ronda); K.pon("marcadorT",NOMS.map((n,i)=>n+" "+ganadas[i]).join("  ")); K.pon("tiempoT",Math.ceil(Math.max(0,radio))+" m"); }
+let dedo=null; const plano=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function paso(dt){
+  tRonda+=dt; if(tRonda>10) radio=Math.max(4,radio-dt*0.35);   // la pista se achica
+  autos.forEach(a=>{
+    if(a.fuera){ a.vy-=20*dt; a.y+=a.vy*dt; a.x+=a.vx*dt; a.z+=a.vz*dt; return; }
+    let ax=0,az=0;
+    if(!a.cpu){ const e=K.ejes(); ax=e.x; az=-e.y; if(dedo){ const dx=dedo.x-a.x, dz=dedo.z-a.z, d=Math.hypot(dx,dz); if(d>0.5){ ax=dx/d; az=dz/d; } } }
+    else { // la compu elige a quien embestir; si esta cerca del borde, vuelve al centro
+      a.tObj-=dt; if(!a.obj||a.obj.fuera||a.tObj<=0){ const vivos=autos.filter(o=>o!==a&&!o.fuera); a.obj=vivos[Math.floor(Math.random()*vivos.length)]; a.tObj=2+Math.random()*2; }
+      const r=Math.hypot(a.x,a.z);
+      if(r>radio-2.5){ ax=-a.x/r; az=-a.z/r; }
+      else if(a.obj){ const dx=a.obj.x-a.x, dz=a.obj.z-a.z, d=Math.hypot(dx,dz)||1; ax=dx/d; az=dz/d; } }
+    const l=Math.hypot(ax,az); if(l>1){ ax/=l; az/=l; }
+    const fuerza=a.cpu?15+ronda:17; a.vx+=ax*fuerza*dt; a.vz+=az*fuerza*dt;
+    a.vx*=Math.pow(0.35,dt); a.vz*=Math.pow(0.35,dt);
+    a.x+=a.vx*dt; a.z+=a.vz*dt;
+    if(Math.hypot(a.x,a.z)>radio+0.4){ a.fuera=true; a.vy=2; K.tono(200,0.6,"sawtooth",0.06,0.3); K.aviso(NOMS[a.i]+" ¡AFUERA!",a.i===0?"#ff3b5c":"#ffd12e",1); }
+  });
+  // choques: rebote fuerte entre autos
+  for(let i=0;i<autos.length;i++) for(let j=i+1;j<autos.length;j++){ const a=autos[i], b=autos[j]; if(a.fuera||b.fuera) continue;
+    const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz); if(d<2.4&&d>0){ const nx=dx/d, nz=dz/d, s=(2.4-d)/2; a.x-=nx*s; a.z-=nz*s; b.x+=nx*s; b.z+=nz*s;
+      const vr=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz; if(vr>0){ const j2=vr*1.6; a.vx-=j2*nx; a.vz-=j2*nz; b.vx+=j2*nx; b.vz+=j2*nz; K.tono(180+vr*20,0.08,"square",Math.min(0.09,vr*0.01)); K.explota(escena,new THREE.Vector3((a.x+b.x)/2,0.8,(a.z+b.z)/2),0xffffff,Math.min(14,Math.floor(vr*2)),5); } } }
+  const vivos=autos.filter(a=>!a.fuera);
+  if(vivos.length<=1&&pausa===0){ pausa=0.001; const g=vivos[0]; if(g){ ganadas[g.i]++; K.aviso(g.i===0?"¡GANASTE LA RONDA!":"GANÓ "+NOMS[g.i],g.i===0?"#b6ff00":"#ff3b5c",2); if(g.i===0) K.fanfarria(); } hud(); }
+  if(pausa>0){ pausa+=dt; if(pausa>2.2){ const g=ganadas.findIndex(x=>x>=3); if(g>=0) terminar(g); else nuevaRonda(); } }
+  hud();
+}
+function terminar(g){ estado="fin"; if(g===0) K.guardar(CLAVE,K.leer(CLAVE)+1); K.finJuego(g===0?"¡CAMPEÓN DE LOS CHOCONES!":"GANÓ "+NOMS[g],"Rondas: "+NOMS.map((n,i)=>n+" "+ganadas[i]).join(" · ")+" · partidos ganados: "+K.leer(CLAVE)); }
+K.bucle(dt=>{ if(estado==="jugando") paso(dt); K.moverChispas(dt);
+  pista.scale.set(radio,1,radio); pista.position.y=-0.5; borde.scale.set(radio,radio,1); borde.position.y=0.01;
+  autos.forEach(a=>{ a.m.position.set(a.x,a.y,a.z); if(Math.hypot(a.vx,a.vz)>0.3) a.m.rotation.y=Math.atan2(a.vx,a.vz); });
+  const yo=autos[0]; const cx=yo&&!yo.fuera?yo.x*0.4:0, cz=yo&&!yo.fuera?yo.z*0.4:0; cam.position.lerp(new THREE.Vector3(cx,22,cz+16),0.06); cam.lookAt(cx,0,cz); render.render(escena,cam); });
+addEventListener("pointermove",e=>{ if(dedo){ const p=K.alPlano(e,cam,plano); if(p){ dedo.x=p.x; dedo.z=p.z; } } });
+render.domElement.addEventListener("pointerdown",e=>{ const p=K.alPlano(e,cam,plano); if(p) dedo={x:p.x,z:p.z}; });
+addEventListener("pointerup",()=>{ dedo=null; });
+K.pantallas({titulo:"CHOCONES 3D",texto:"Cuatro autos chocones en una plataforma que flota en el espacio. ¡Empuja a los otros para botarlos! El último que queda arriba gana la ronda. Después de 10 segundos la plataforma se empieza a achicar. Gana el primero en llegar a 3 rondas.",
+  teclas:"WASD o flechas para manejar · o mantén apretado el mouse / el dedo hacia donde quieres ir",boton:"A CHOCAR",alEmpezar:empezar,stats:()=>"Partidos ganados: "+K.leer(CLAVE)});
+</script>
+</body></html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tanques 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_tanques3d_mejor", A=18;   // arena de 36 x 36
+const {render,escena,cam}=K.escena({fondo:0x060a06,niebla:[40,90],fov:55,suelo:0x203020});
+K.hud(["vidaT","puntosT","olaT"],["rojo","dorado","acento"]);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(A*2,A*2),new THREE.MeshLambertMaterial({color:0x14240f})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const grid=new THREE.GridHelper(A*2,18,0x2f5a1f,0x1d3a14); grid.position.y=0.01; escena.add(grid);
+const muroM=K.neon(0xb6ff00,0.35);
+[[0,-A,A*2+1,1],[0,A,A*2+1,1],[-A,0,1,A*2],[A,0,1,A*2]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.2,d),muroM); m.position.set(x,0.6,z); escena.add(m); });
+// cajas que protegen
+const cajas=[]; const matCaja=new THREE.MeshLambertMaterial({color:0x6b4a2a});
+[[-8,-6],[8,-6],[-8,6],[8,6],[0,0],[-12,0],[12,0],[0,-12],[-4,-10],[5,10]].forEach(([x,z])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.6,2.4),matCaja); m.position.set(x,0.8,z); escena.add(m); cajas.push({x,z,r:1.2}); });
+function tanque(col){ const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.6,2.2),K.neon(col,0.25)); base.position.y=0.4; g.add(base);
+  [-0.85,0.85].forEach(x=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.5,2.4),new THREE.MeshLambertMaterial({color:0x222222})); o.position.set(x,0.3,0); g.add(o); });
+  const torre=new THREE.Group(); torre.position.y=0.85; g.add(torre);
+  const cup=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.6,0.45,12),K.neon(col,0.35)); torre.add(cup);
+  const canon=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1.3,8),new THREE.MeshLambertMaterial({color:0x333333})); canon.rotation.x=Math.PI/2; canon.position.z=-0.75; torre.add(canon);
+  g.userData.torre=torre; escena.add(g); return g; }
+const geoBala=new THREE.SphereGeometry(0.18,8,6);
+let yo, enemigos=[], balas=[], puntos=0, ola=0, estado="menu", apunta=new THREE.Vector3(0,0,-5), cad=0, dedo=null;
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function libre(x,z,r){ if(Math.abs(x)>A-0.5-r||Math.abs(z)>A-0.5-r) return false; return !cajas.some(c=>Math.abs(x-c.x)<c.r+r&&Math.abs(z-c.z)<c.r+r); }
+function empezar(){
+  enemigos.forEach(e=>escena.remove(e.m)); balas.forEach(b=>escena.remove(b.m)); enemigos=[]; balas=[];
+  if(yo) escena.remove(yo.m); yo={m:tanque(0x0cf),x:0,z:14,ang:0,vida:6}; puntos=0; ola=0; estado="jugando"; nuevaOla(); hud();
+}
+function nuevaOla(){ ola++; const n=1+ola; for(let i=0;i<n;i++){ let x,z; do{ x=(Math.random()-0.5)*(A*2-6); z=-A+3+Math.random()*8; }while(!libre(x,z,1.2));
+  enemigos.push({m:tanque(ola%3===0&&i===0?0xff3bd4:0xff3b5c),x,z,ang:Math.PI,vida:ola%3===0&&i===0?6:2,cad:1+Math.random()*2,meta:null,t:0}); } K.aviso("OLA "+ola,"#b6ff00"); hud(); }
+function hud(){ K.pon("vidaT","❤".repeat(Math.max(0,yo?yo.vida:0))); K.pon("puntosT",puntos); K.pon("olaT","OLA "+ola); }
+function disparar(t,dx,dz,mio){ const d=Math.hypot(dx,dz)||1, m=new THREE.Mesh(geoBala,new THREE.MeshBasicMaterial({color:mio?0x0cf:0xff3b5c}));
+  const x=t.x+dx/d*1.4, z=t.z+dz/d*1.4; m.position.set(x,0.85,z); escena.add(m); balas.push({m,x,z,vx:dx/d*(mio?22:14),vz:dz/d*(mio?22:14),mio,rebotes:1,vida:3}); K.tono(mio?220:160,0.1,"sawtooth",0.05,0.5); }
+function paso(dt){
+  // mover el tanque (relativo a la pantalla)
+  const e=K.ejes(); let mx=e.x, mz=-e.y;
+  if(dedo){ const dx=dedo.x-yo.x, dz=dedo.z-yo.z, d=Math.hypot(dx,dz); if(d>2){ mx=dx/d; mz=dz/d; } }
+  if(mx||mz){ const l=Math.hypot(mx,mz); mx/=l; mz/=l; const nx=yo.x+mx*7*dt, nz=yo.z+mz*7*dt; if(libre(nx,yo.z,1.1)) yo.x=nx; if(libre(yo.x,nz,1.1)) yo.z=nz; yo.ang=Math.atan2(-mx,-mz); }
+  cad-=dt; if((K.tecla[" "]||dedo)&&cad<=0){ disparar(yo,apunta.x-yo.x,apunta.z-yo.z,true); cad=0.35; }
+  // enemigos: se acercan, rodean las cajas y disparan si te ven
+  enemigos.forEach(en=>{
+    en.t+=dt; const dx=yo.x-en.x, dz=yo.z-en.z, d=Math.hypot(dx,dz);
+    if(!en.meta||en.t>2.5){ en.t=0; en.meta={x:yo.x+(Math.random()-0.5)*14,z:yo.z+(Math.random()-0.5)*14}; }
+    const mx2=en.meta.x-en.x, mz2=en.meta.z-en.z, l=Math.hypot(mx2,mz2);
+    if(l>1&&d>6){ const v=2.6+ola*0.2, nx=en.x+mx2/l*v*dt, nz=en.z+mz2/l*v*dt; if(libre(nx,en.z,1.1)) en.x=nx; else en.meta=null; if(libre(en.x,nz,1.1)) en.z=nz; else en.meta=null; en.ang=Math.atan2(-mx2,-mz2); }
+    en.cad-=dt; if(en.cad<=0&&d<26){ en.cad=Math.max(0.9,2.4-ola*0.12)+Math.random(); disparar(en,dx+(Math.random()-0.5)*3,dz+(Math.random()-0.5)*3,false); }
+    en.m.position.set(en.x,0,en.z); en.m.rotation.y=en.ang; en.m.userData.torre.rotation.y=Math.atan2(-dx,-dz)-en.ang;
+  });
+  // balas: rebotan una vez en los muros, se rompen en las cajas
+  balas.forEach(b=>{ b.vida-=dt; b.x+=b.vx*dt; b.z+=b.vz*dt;
+    if(Math.abs(b.x)>A-0.6){ if(b.rebotes-->0){ b.vx=-b.vx; b.x=Math.sign(b.x)*(A-0.6); } else b.fuera=true; }
+    if(Math.abs(b.z)>A-0.6){ if(b.rebotes-->0){ b.vz=-b.vz; b.z=Math.sign(b.z)*(A-0.6); } else b.fuera=true; }
+    if(cajas.some(c=>Math.abs(b.x-c.x)<c.r&&Math.abs(b.z-c.z)<c.r)) b.fuera=true;
+    if(b.mio){ for(const en of enemigos){ if(Math.hypot(b.x-en.x,b.z-en.z)<1.3){ b.fuera=true; en.vida--; K.tono(500,0.06,"square",0.05); if(en.vida<=0){ en.muerto=true; puntos+=en.m.children[0].material.color.getHex()===0xff3bd4?50:10; K.explota(escena,new THREE.Vector3(en.x,1,en.z),0xff8a1a,22,8); K.tono(90,0.4,"sawtooth",0.08,0.4); } break; } } }
+    else if(Math.hypot(b.x-yo.x,b.z-yo.z)<1.2){ b.fuera=true; yo.vida--; K.aviso("¡TE DIERON!","#ff3b5c",0.8); K.tono(120,0.25,"sawtooth",0.07,0.5); if(yo.vida<=0) perder(); }
+    if(b.vida<=0) b.fuera=true; b.m.position.set(b.x,0.85,b.z); });
+  balas=balas.filter(b=>{ if(b.fuera){ escena.remove(b.m); return false; } return true; });
+  enemigos=enemigos.filter(en=>{ if(en.muerto){ escena.remove(en.m); return false; } return true; });
+  if(!enemigos.length&&estado==="jugando"){ puntos+=ola*20; K.fanfarria(); yo.vida=Math.min(6,yo.vida+1); nuevaOla(); }
+  hud();
+}
+function perder(){ estado="fin"; K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x0cf,30,9); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"TANQUE DESTRUIDO",puntos+" puntos · llegaste a la ola "+ola+" · récord "+K.leer(CLAVE)),800); }
+K.bucle(dt=>{ if(estado==="jugando") paso(dt); K.moverChispas(dt);
+  if(yo){ yo.m.position.set(yo.x,0,yo.z); yo.m.rotation.y=yo.ang; yo.m.userData.torre.rotation.y=Math.atan2(-(apunta.x-yo.x),-(apunta.z-yo.z))-yo.ang; yo.m.visible=estado!=="fin";
+    cam.position.lerp(new THREE.Vector3(yo.x*0.6,26,yo.z*0.6+16),0.08); cam.lookAt(yo.x*0.6,0,yo.z*0.6-2); }
+  else { cam.position.set(0,26,18); cam.lookAt(0,0,0); } render.render(escena,cam); });
+addEventListener("pointermove",e=>{ const p=K.alPlano(e,cam,plano); if(p) apunta.copy(p); if(dedo&&p){ dedo.x=p.x; dedo.z=p.z; } });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; const p=K.alPlano(e,cam,plano); if(!p) return; apunta.copy(p);
+  if(e.pointerType==="mouse"){ if(cad<=0){ disparar(yo,p.x-yo.x,p.z-yo.z,true); cad=0.35; } } else dedo={x:p.x,z:p.z}; });
+addEventListener("pointerup",()=>{ dedo=null; });
+K.pantallas({titulo:"TANQUES 3D",texto:"Sobrevive a las oleadas de tanques rojos. Escóndete detrás de las cajas: las balas se rompen en ellas y rebotan una vez en los muros. Cada 3 oleadas viene un tanque jefe rosado. Al ganar una oleada recuperas un corazón.",
+  teclas:"WASD o flechas para moverte · el mouse apunta y el clic (o ESPACIO) dispara · en el celular mantén el dedo: el tanque va hacia él y dispara",boton:"A LA BATALLA",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
