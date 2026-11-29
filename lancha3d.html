@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Lancha 3D</title>
+<style>#nafta{position:absolute;left:16px;top:46px;width:150px;height:10px;border-radius:5px;background:rgba(0,0,0,.4);overflow:hidden;z-index:2} #nafta i{display:block;height:100%;background:linear-gradient(90deg,#ff3b5c,#ffd12e,#b6ff00)}</style></head>
+<body>
+<div id="nafta"><i id="naftaB" style="width:100%"></i></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_lancha3d_mejor", ANCHO=11;
+const {render,escena,cam}=K.escena({fondo:0x9fd8ff,niebla:[40,130],fov:62,suelo:0x3a6a2a,amb:1});
+K.hud(["vidasT","metrosT","monedasT"],["rojo","acento","dorado"]);
+const centro=z=>Math.sin(z*0.012)*18+Math.sin(z*0.031)*7;   // por donde va el rio
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(60,240,30,60),new THREE.MeshLambertMaterial({color:0x2a8ad0})); agua.rotation.x=-Math.PI/2; escena.add(agua);
+const orillas=[-1,1].map(s=>{ const g=new THREE.PlaneGeometry(80,240,1,60); const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0x4f9a3a})); m.rotation.x=-Math.PI/2; escena.add(m); return {m,s}; });
+const arboles=[]; for(let i=0;i<70;i++){ const a=new THREE.Group(); const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.35,2,6),new THREE.MeshLambertMaterial({color:0x6b4423})); tr.position.y=1; a.add(tr); const co=new THREE.Mesh(new THREE.ConeGeometry(1.5,3.5,7),new THREE.MeshLambertMaterial({color:0x2f7a3a})); co.position.y=3.3; a.add(co); escena.add(a); arboles.push({m:a,z:-Math.random()*220,lado:Math.random()<0.5?-1:1,d:ANCHO/2+3+Math.random()*10}); }
+const lancha=new THREE.Group(); const casco=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.5,3),new THREE.MeshLambertMaterial({color:0xffffff})); casco.position.y=0.3; lancha.add(casco);
+const proa=new THREE.Mesh(new THREE.ConeGeometry(0.7,1.2,4),new THREE.MeshLambertMaterial({color:0xffffff})); proa.rotation.x=-Math.PI/2; proa.rotation.y=Math.PI/4; proa.position.set(0,0.3,-2); lancha.add(proa);
+const franja=new THREE.Mesh(new THREE.BoxGeometry(1.45,0.12,3),K.neon(0xff3b5c,0.4)); franja.position.y=0.45; lancha.add(franja);
+const piloto=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),K.neon(0x0cf,0.3)); piloto.position.set(0,0.9,0.4); lancha.add(piloto); escena.add(lancha);
+const estela=[]; for(let i=0;i<30;i++){ const e=new THREE.Mesh(new THREE.CircleGeometry(0.3,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5})); e.rotation.x=-Math.PI/2; escena.add(e); estela.push({m:e,vida:0}); }
+let cosas=[], x=0, z=0, v=14, ang=0, vidas=3, metros=0, monedas=0, nafta=100, estado="menu", proxima=0, inv=0, dedo=0, ne=0;
+function nuevaCosa(zz){ const c=centro(zz), r=Math.random(); let tipo, m;
+  if(r<0.45){ tipo="roca"; m=new THREE.Mesh(new THREE.DodecahedronGeometry(0.9+Math.random()*0.6,0),new THREE.MeshLambertMaterial({color:0x7a7a86,flatShading:true})); }
+  else if(r<0.6){ tipo="tronco"; m=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.35,4,8),new THREE.MeshLambertMaterial({color:0x6b4423})); m.rotation.z=Math.PI/2; }
+  else if(r<0.75){ tipo="bidon"; m=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.9,10),K.neon(0xff3b5c,0.5)); }
+  else { tipo="moneda"; m=new THREE.Mesh(new THREE.TorusGeometry(0.4,0.12,8,16),K.neon(0xffd12e,0.7)); }
+  const xx=c+(Math.random()-0.5)*(ANCHO-2.5); m.position.set(xx,tipo==="roca"?0.2:0.5,zz); escena.add(m); cosas.push({m,tipo,x:xx,z:zz}); }
+function empezar(){ cosas.forEach(c=>escena.remove(c.m)); cosas=[]; x=centro(0); z=0; v=14; ang=0; vidas=3; metros=0; monedas=0; nafta=100; proxima=-30; inv=0; estado="jugando"; hud(); }
+function hud(){ K.pon("vidasT","❤".repeat(Math.max(0,vidas))); K.pon("metrosT",Math.floor(metros)+" m"); K.pon("monedasT","🪙 "+monedas); K.$("naftaB").style.width=Math.max(0,nafta)+"%"; }
+function fin(txt){ estado="fin"; const tot=Math.floor(metros)+monedas*20, nuevo=tot>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,tot); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":txt,Math.floor(metros)+" m + "+monedas+" monedas × 20 = "+tot+" puntos · récord "+K.leer(CLAVE)),700); }
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    const e=K.ejes(), q=e.x||dedo; ang+=(q*0.6-ang)*Math.min(1,dt*5); v=Math.min(30,14+metros/120);
+    x+=Math.sin(ang)*v*dt*1.4; z-=v*dt; metros+=v*dt; nafta-=dt*3.2; if(inv>0) inv-=dt;
+    const c=centro(z); if(Math.abs(x-c)>ANCHO/2-0.8){ x=c+Math.sign(x-c)*(ANCHO/2-0.8); v*=0.97; metros-=v*dt*0.5; if(Math.random()<0.2) K.tono(120,0.05,"square",0.03); }
+    while(proxima>z-130){ nuevaCosa(proxima); proxima-=Math.max(4,9-metros/400); }
+    for(const o of cosas){ if(o.hecho||Math.abs(o.z-z)>1.6) continue; const ancho=o.tipo==="tronco"?2.1:o.tipo==="roca"?1.3:1;
+      if(Math.abs(o.x-x)<ancho){ if(o.tipo==="bidon"){ o.hecho=true; nafta=Math.min(100,nafta+30); K.aviso("⛽ +30","#ff3b5c",0.8); K.tono(600,0.12,"sine",0.06,1.4); }
+        else if(o.tipo==="moneda"){ o.hecho=true; monedas++; K.tono(990,0.06,"sine",0.05,1.5); }
+        else if(inv<=0){ vidas--; inv=1.5; v*=0.5; K.explota(escena,o.m.position.clone(),0xffffff,16,6); K.tono(120,0.3,"sawtooth",0.08,0.4); K.aviso("¡AUCH!","#ff3b5c",0.8); if(vidas<=0) fin("¡LANCHA HUNDIDA!"); } } }
+    cosas=cosas.filter(o=>{ if(o.hecho||o.z>z+8){ escena.remove(o.m); return false; } return true; });
+    if(nafta<=0&&estado==="jugando") fin("¡SIN BENCINA!");
+    // estela
+    if(Math.random()<0.6){ const s=estela[ne++%estela.length]; s.vida=1; s.m.position.set(x+(Math.random()-0.5)*0.6,0.06,z+1.6); }
+    hud();
+  }
+  estela.forEach(s=>{ if(s.vida>0){ s.vida-=0.02; s.m.material.opacity=s.vida*0.5; s.m.scale.setScalar(1+(1-s.vida)*2); } });
+  cosas.forEach(o=>{ if(o.tipo==="moneda") o.m.rotation.y+=0.08; if(o.tipo!=="roca") o.m.position.y=0.4+Math.sin(performance.now()/300+o.z)*0.1; });
+  // agua y orillas siguen la curva del rio
+  agua.position.set(centro(z-80),0,z-80);
+  orillas.forEach(o=>{ o.m.position.set(0,0.02,z-80); const p=o.m.geometry.attributes.position; for(let i=0;i<p.count;i++){ const zz=z-80-p.getY(i); const borde=centro(zz)+o.s*(ANCHO/2); const lx=i%2;   /* en el plano 1×60, los puntos pares van a la izquierda y los impares a la derecha */ p.setX(i,o.s>0?(lx?borde+80:borde):(lx?borde:borde-80)); } p.needsUpdate=true; });
+  arboles.forEach(a=>{ if(a.z>z+10){ a.z-=230; } a.m.position.set(centro(a.z)+a.lado*a.d,0,a.z); });
+  lancha.position.set(x,Math.sin(performance.now()/200)*0.06,z); lancha.rotation.y=-ang*0.8; lancha.rotation.z=ang*0.3; lancha.visible=!(inv>0&&Math.floor(inv*10)%2);
+  cam.position.set(x-Math.sin(ang)*3,4.2,z+8.5); cam.lookAt(x+Math.sin(ang)*3,0.5,z-10); render.render(escena,cam);
+});
+const dedos=new Map(); function recalc(){ let s=0; dedos.forEach(v2=>s+=v2); dedo=Math.max(-1,Math.min(1,s)); }
+render.domElement.addEventListener("pointerdown",e=>{ dedos.set(e.pointerId,e.clientX<innerWidth/2?-1:1); recalc(); });
+["pointerup","pointercancel"].forEach(tp=>addEventListener(tp,e=>{ dedos.delete(e.pointerId); recalc(); }));
+K.pantallas({titulo:"LANCHA 3D",texto:"Maneja la lancha por el río sin chocar con las rocas ni los troncos (tienes 3 corazones). La bencina se va gastando: junta los <b style='color:#ff3b5c'>bidones rojos</b> para no quedarte parado. Cada moneda vale 20 puntos. Si tocas la orilla, la lancha se frena.",
+  teclas:"◄ ► o A D · en el celular mantén el dedo a la izquierda o a la derecha",boton:"ARRANCAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

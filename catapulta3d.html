@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Catapulta 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a1a");
+const CLAVE="edtu_catapulta3d_mejor", G=9.8, B=1.0;   // bloques de 1 m
+const MAT={vidrio:{col:0x9fe8ff,dura:0.5,op:0.55},madera:{col:0xb07a3a,dura:1,op:1},piedra:{col:0x8a8a96,dura:2.2,op:1}};
+const {render,escena,cam}=K.escena({fondo:0x8fd0ff,niebla:[40,120],fov:50,suelo:0x507040,amb:1});
+K.hud(["nivelT","tirosT","puntosT"],["acento","","dorado"]);
+const suelo=new THREE.Mesh(new THREE.BoxGeometry(200,2,30),new THREE.MeshLambertMaterial({color:0x5aa040})); suelo.position.set(20,-1,0); escena.add(suelo);
+for(let i=0;i<12;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2,10,8),new THREE.MeshLambertMaterial({color:0xffffff})); n.position.set(-20+i*9,18+Math.random()*6,-25); n.scale.y=0.5; escena.add(n); }
+// catapulta (honda)
+const honda=new THREE.Group(); const palo=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.2,2.4,8),new THREE.MeshLambertMaterial({color:0x6b4423})); palo.position.y=1.2; honda.add(palo);
+[-0.4,0.4].forEach(x=>{ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,1,8),new THREE.MeshLambertMaterial({color:0x6b4423})); b.position.set(0,2.8,x); b.rotation.x=x>0?-0.4:0.4; honda.add(b); }); escena.add(honda);
+const ORIGEN=new THREE.Vector3(0,3.1,0);
+const piedra=new THREE.Mesh(new THREE.SphereGeometry(0.35,16,12),new THREE.MeshStandardMaterial({color:0x666677,roughness:0.9})); escena.add(piedra);
+const guia=[]; for(let i=0;i<16;i++){ const g=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:1-i/16})); escena.add(g); guia.push(g); }
+const elastico=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0x3a1a0a})); escena.add(elastico);
+const geoB=new THREE.BoxGeometry(B*0.98,B*0.98,B*0.98), geoMon=new THREE.SphereGeometry(0.42,14,10);
+let esperando=false, celdas={}, cols={}, monstruos=[], nivel=1, tiros=3, puntos=0, estado="menu", tiro=null, arr=null, cayendo=[];
+// el mundo es una grilla: columna c (x = 14 + c) y fila f (y = f)
+const kk=(c,f)=>c+","+f;
+function armarNivel(){
+  Object.values(celdas).forEach(o=>escena.remove(o.m)); monstruos.forEach(m=>escena.remove(m.m)); celdas={}; monstruos=[]; cayendo=[];
+  const nTorres=Math.min(4,1+Math.ceil(nivel/2)), usadas=new Set();
+  for(let t=0;t<nTorres;t++){ const c0=t*4+Math.floor(Math.random()*2), ancho=2+Math.floor(Math.random()*2), alto=2+Math.floor(Math.random()*Math.min(5,2+nivel));
+    for(let c=c0;c<c0+ancho;c++){ for(let f=0;f<alto;f++){ if(f===alto-1&&c===c0+Math.floor(ancho/2)) continue; const tipo=nivel>3&&Math.random()<0.3?"piedra":Math.random()<0.25?"vidrio":"madera"; ponerBloque(c,f,tipo); } usadas.add(c); }
+    // un monstruo encima o adentro
+    const mc=c0+Math.floor(ancho/2); let mf=alto-1; while(mf>0&&!celdas[kk(mc,mf-1)]) mf--; ponerMonstruo(mc,mf);
+    if(nivel>=3&&Math.random()<0.5){ ponerMonstruo(c0+ancho,0); } }
+  tiros=3+Math.floor(nivel/3); hud(); K.aviso("NIVEL "+nivel,"#ff8a1a"); nuevaPiedra();
+}
+function ponerBloque(c,f,tipo){ const M=MAT[tipo]; const m=new THREE.Mesh(geoB,new THREE.MeshLambertMaterial({color:M.col,transparent:M.op<1,opacity:M.op})); m.position.set(14+c,f+0.5,0); escena.add(m); celdas[kk(c,f)]={m,tipo,vida:M.dura,c,f}; }
+function ponerMonstruo(c,f){ if(celdas[kk(c,f)]) return; const m=new THREE.Group(); const cu=new THREE.Mesh(geoMon,K.neon(0x5ad62a,0.25)); m.add(cu);
+  [-0.15,0.15].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),new THREE.MeshBasicMaterial({color:0xffffff})); o.position.set(x,0.12,0.36); m.add(o); }); m.position.set(14+c,f+0.42,0); escena.add(m); monstruos.push({m,c,f,y:f,vivo:true}); }
+function nuevaPiedra(){ tiro=null; piedra.position.copy(ORIGEN); piedra.visible=tiros>0; }
+function empezar(){ nivel=1; puntos=0; estado="jugando"; armarNivel(); }
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("tirosT","piedras "+"●".repeat(Math.max(0,tiros))); K.pon("puntosT",puntos+" pts"); }
+function velDesde(a){ const dx=-a.dx, dy=a.dy; const p=Math.min(1,Math.hypot(dx,dy)/(innerHeight*0.35)), ang=Math.atan2(dy,Math.max(1,dx)); return new THREE.Vector3(Math.cos(ang),Math.sin(ang),0).multiplyScalar(8+p*14); }
+function lanzar(v){ tiros--; tiro={p:ORIGEN.clone(),v,energia:v.length()*0.22}; K.tono(250,0.2,"triangle",0.06,2); hud(); }
+function gravedadTorres(){ // los bloques y monstruos sin apoyo caen una fila
+  let movio=false;
+  Object.values(celdas).sort((a,b)=>a.f-b.f).forEach(o=>{ if(o.f>0&&!celdas[kk(o.c,o.f-1)]){ delete celdas[kk(o.c,o.f)]; o.f--; celdas[kk(o.c,o.f)]=o; o.m.position.y=o.f+0.5; movio=true; } });
+  monstruos.forEach(m=>{ if(!m.vivo) return; let caida=0; while(m.f>0&&!celdas[kk(m.c,m.f-1)]&&!monstruos.some(o=>o!==m&&o.vivo&&o.c===m.c&&o.f===m.f-1)){ m.f--; caida++; } if(caida>=2){ matar(m,"¡cayó!"); } else if(caida) m.m.position.y=m.f+0.42; });
+  return movio; }
+function matar(m,txt){ if(!m.vivo) return; m.vivo=false; puntos+=100; K.explota(escena,m.m.position.clone(),0x5ad62a,18,6); escena.remove(m.m); K.tono(500,0.15,"square",0.06,1.6); K.aviso("+100 "+(txt||""),"#5ad62a",0.9); hud(); }
+function paso(dt){
+  if(tiro){ const sub=6; for(let s=0;s<sub&&tiro;s++){ const h=dt/sub; tiro.v.y-=G*h; tiro.p.addScaledVector(tiro.v,h);
+    const c=Math.round(tiro.p.x-14), f=Math.floor(tiro.p.y);
+    const o=celdas[kk(c,f)]; if(o&&tiro.p.y>=0){ tiro.energia-=o.vida; K.explota(escena,o.m.position.clone(),MAT[o.tipo].col,10,5); escena.remove(o.m); delete celdas[kk(c,f)]; puntos+=o.tipo==="piedra"?30:o.tipo==="madera"?15:10; K.tono(o.tipo==="vidrio"?1400:o.tipo==="madera"?260:140,0.1,"square",0.05);
+      tiro.v.multiplyScalar(0.7); if(tiro.energia<=0){ tiro=null; break; } }
+    for(const m of monstruos) if(m.vivo&&tiro&&tiro.p.distanceTo(m.m.position)<0.75){ matar(m,"¡directo!"); tiro.v.multiplyScalar(0.8); }
+    if(tiro&&(tiro.p.y<0.3||tiro.p.x>60)){ if(tiro.p.y<0.3) K.explota(escena,tiro.p.clone(),0x8a7a5a,8,3); tiro=null; } }
+    if(tiro) piedra.position.copy(tiro.p); else { piedra.visible=false; esperando=true; setTimeout(()=>{ gravedadTorres(); gravedadTorres(); gravedadTorres(); revisar(); },400); } }
+}
+function revisar(){
+  esperando=false;
+  if(tiro||estado!=="jugando") return;
+  if(monstruos.every(m=>!m.vivo)){ estado="pausa"; puntos+=tiros*150; K.aviso("¡NIVEL "+nivel+" LISTO! +"+(tiros*150)+" por piedras sobrantes","#ffd12e",2); K.fanfarria(); setTimeout(()=>{ nivel++; estado="jugando"; armarNivel(); },2000); return; }
+  if(tiros<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SIN PIEDRAS!",puntos+" puntos · llegaste al nivel "+nivel+" · récord "+K.leer(CLAVE)),600); return; }
+  nuevaPiedra();
+}
+K.bucle(dt=>{ if(estado==="jugando"||estado==="pausa") paso(dt); K.moverChispas(dt);
+  monstruos.forEach((m,i)=>{ if(m.vivo) m.m.scale.y=1+Math.sin(performance.now()/300+i)*0.06; });
+  guia.forEach(g=>g.visible=false);
+  let p0=ORIGEN.clone();
+  if(arr&&!tiro){ const v=velDesde(arr), p=ORIGEN.clone(), tirada=v.clone().normalize().multiplyScalar(-Math.min(1.6,Math.hypot(arr.dx,arr.dy)/150)); p0=ORIGEN.clone().add(tirada); piedra.position.copy(p0);
+    for(let i=0;i<guia.length;i++){ for(let k=0;k<5;k++){ v.y-=G*0.02; p.addScaledVector(v,0.02); } guia[i].position.copy(p); guia[i].visible=true; } }
+  elastico.geometry.setFromPoints([new THREE.Vector3(0,3.2,-0.6),tiro||!piedra.visible?ORIGEN:piedra.position,new THREE.Vector3(0,3.2,0.6)]);
+  const foco=tiro?Math.max(8,Math.min(30,tiro.p.x)):12; cam.position.lerp(new THREE.Vector3(foco,6,24),0.06); cam.lookAt(foco,3.5,0); render.render(escena,cam); });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||tiro||esperando||tiros<=0) return; arr={x0:e.clientX,y0:e.clientY,dx:0,dy:0}; });
+addEventListener("pointermove",e=>{ if(!arr) return; arr.dx=e.clientX-arr.x0; arr.dy=e.clientY-arr.y0; });
+addEventListener("pointerup",()=>{ if(!arr) return; const a=arr; arr=null; if(Math.hypot(a.dx,a.dy)<20||tiro||esperando||tiros<=0){ if(!tiro&&!esperando) nuevaPiedra(); return; } lanzar(velDesde(a)); });
+K.pantallas({titulo:"CATAPULTA 3D",texto:"Los monstruos verdes se esconden en torres de <b style='color:#9fe8ff'>vidrio</b>, <b style='color:#d9a066'>madera</b> y <b style='color:#bbb'>piedra</b>. Arrastra hacia atrás (hacia la izquierda y abajo) y suelta para lanzar la piedra: verás la curva del tiro. Si rompes los bloques de abajo, lo de arriba se cae, ¡y un monstruo que cae desde alto queda fuera! Las piedras que te sobran dan puntos extra.",
+  teclas:"arrastra el mouse o el dedo hacia atrás y suelta",boton:"A LANZAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

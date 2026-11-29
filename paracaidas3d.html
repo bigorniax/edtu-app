@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Paracaídas 3D</title>
+<style>#alti{position:absolute;right:16px;top:60px;width:16px;height:240px;border-radius:8px;background:rgba(0,0,0,.35);z-index:2} #alti i{position:absolute;left:-4px;width:24px;height:4px;background:#fff;border-radius:2px} #alti b{position:absolute;left:0;right:0;bottom:0;height:12%;background:rgba(255,59,92,.6);border-radius:0 0 8px 8px} #alti u{position:absolute;left:0;right:0;bottom:12%;height:18%;background:rgba(182,255,0,.5)}</style></head>
+<body>
+<div id="alti"><b></b><u></u><i id="altiI"></i></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_paracaidas3d_mejor", ALTO0=600, ABRIR_MIN=60;
+const {render,escena,cam}=K.escena({fondo:0x7ec8ff,niebla:[200,700],fov:65,lejos:900,suelo:0x4a7a3a,amb:1});
+K.hud(["alturaT","anillosT","velT"],["acento","dorado",""]);
+const suelo=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000,40,40),new THREE.MeshLambertMaterial({color:0x5aa040})); suelo.rotation.x=-Math.PI/2; escena.add(suelo);
+for(let i=0;i<120;i++){ const c=new THREE.Mesh(new THREE.BoxGeometry(8+Math.random()*20,0.5,8+Math.random()*20),new THREE.MeshLambertMaterial({color:[0x6ab04a,0x8ac05a,0xc9b06a,0x4a8a3a][i%4]})); c.position.set((Math.random()-0.5)*900,0.2,(Math.random()-0.5)*900); escena.add(c); }
+function texBlanco(){ const c=document.createElement("canvas"); c.width=c.height=256; const x=c.getContext("2d"); ["#fff","#ff3b5c","#fff","#ff3b5c","#ffd12e"].forEach((col,i)=>{ x.fillStyle=col; x.beginPath(); x.arc(128,128,128-i*25,0,7); x.fill(); }); return new THREE.CanvasTexture(c); }
+const blanco=new THREE.Mesh(new THREE.CircleGeometry(25,48),new THREE.MeshBasicMaterial({map:texBlanco()})); blanco.rotation.x=-Math.PI/2; blanco.position.y=0.6; escena.add(blanco);
+for(let i=0;i<25;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(15+Math.random()*15,10,8),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85})); n.scale.y=0.35; n.position.set((Math.random()-0.5)*700,120+Math.random()*350,(Math.random()-0.5)*700); escena.add(n); }
+const yoM=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.35,1.6),K.neon(0xff3bd4,0.3)); yoM.add(cuerpo);
+[-0.7,0.7].forEach(x=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.15,0.2),K.neon(0xff3bd4,0.3)); b.position.set(x,0,-0.4); yoM.add(b); });
+const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.22,10,8),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabeza.position.z=-0.95; yoM.add(cabeza); escena.add(yoM);
+const para=new THREE.Mesh(new THREE.SphereGeometry(4,20,10,0,Math.PI*2,0,Math.PI/2.6),new THREE.MeshLambertMaterial({color:0xffd12e,side:THREE.DoubleSide})); para.visible=false; escena.add(para);
+const cuerdas=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff})); escena.add(cuerdas);
+let p, v, anillos=[], pasados=0, abierto=false, estado="menu", blancoP=new THREE.Vector3(), dedo=null;
+function empezar(){ anillos.forEach(a=>escena.remove(a.m)); anillos=[];
+  blancoP.set((Math.random()-0.5)*160,0,(Math.random()-0.5)*160); blanco.position.set(blancoP.x,0.6,blancoP.z);
+  p=new THREE.Vector3(blancoP.x+(Math.random()-0.5)*120,ALTO0,blancoP.z+(Math.random()-0.5)*120); v=new THREE.Vector3(); abierto=false; pasados=0; para.visible=false;
+  // anillos en el camino de bajada hacia el blanco
+  for(let k=0;k<10;k++){ const f=(k+1)/11, y=ALTO0-(ALTO0-ABRIR_MIN-60)*f; const x=p.x+(blancoP.x-p.x)*f+(Math.random()-0.5)*16, z=p.z+(blancoP.z-p.z)*f+(Math.random()-0.5)*16;
+    const m=new THREE.Mesh(new THREE.TorusGeometry(7,0.6,8,32),K.neon(0xb6ff00,0.6)); m.rotation.x=Math.PI/2; m.position.set(x,y,z); escena.add(m); anillos.push({m,ok:false}); }
+  estado="jugando"; K.aviso("¡SALTA!","#b6ff00"); }
+function hud(){ K.pon("alturaT",Math.max(0,Math.round(p.y))+" m"); K.pon("anillosT","◯ "+pasados+"/10"); K.pon("velT",Math.round(-v.y*3.6)+" km/h"); K.$("altiI").style.bottom=Math.max(0,Math.min(1,p.y/ALTO0))*236+"px"; }
+function abrir(){ if(estado!=="jugando"||abierto) return; abierto=true; para.visible=true; K.tono(300,0.4,"sawtooth",0.05,0.5); K.aviso(p.y<ABRIR_MIN?"¡MUY TARDE!":"¡PARACAÍDAS!",p.y<ABRIR_MIN?"#ff3b5c":"#ffd12e",1); }
+function aterrizar(){ estado="fin"; const vel=-v.y, d=Math.hypot(p.x-blancoP.x,p.z-blancoP.z);
+  if(!abierto||vel>12){ K.explota(escena,p.clone(),0xff3bd4,30,10); K.tono(90,0.6,"sawtooth",0.09,0.3); K.finJuego("¡PORRAZO!",(abierto?"Abriste muy tarde: caíste a "+Math.round(vel*3.6)+" km/h. ":"¡No abriste el paracaídas! ")+"Anillos: "+pasados+"/10"); return; }
+  const anillo=d<5?100:d<10?70:d<15?50:d<20?30:d<25?15:0, total=anillo+pasados*20; const nuevo=total>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,total); if(anillo>=70) K.fanfarria();
+  K.finJuego(nuevo?"¡NUEVO RÉCORD!":anillo?"¡ATERRIZAJE!":"ATERRIZASTE FUERA DEL BLANCO","Aterrizaste a "+d.toFixed(1)+" m del centro (+"+anillo+") · anillos "+pasados+"/10 (+"+pasados*20+") = "+total+" puntos · récord "+K.leer(CLAVE)); }
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    const e=K.ejes(); let ax=e.x, az=-e.y; if(dedo){ ax=dedo.x; az=dedo.z; }
+    const control=abierto?7:16; v.x+=(ax*control-v.x)*Math.min(1,dt*3); v.z+=(az*control-v.z)*Math.min(1,dt*3);
+    const terminal=abierto?5:55; v.y+=(-terminal-v.y)*Math.min(1,dt*(abierto?1.6:0.35));
+    const yA=p.y; p.addScaledVector(v,dt);
+    anillos.forEach(a=>{ if(!a.ok&&yA>a.m.position.y&&p.y<=a.m.position.y){ a.ok=true; const d=Math.hypot(p.x-a.m.position.x,p.z-a.m.position.z); if(d<7){ pasados++; a.m.material.color.set(0xffd12e); a.m.material.emissive.set(0xffd12e); K.tono(880,0.12,"sine",0.07,1.5); K.aviso("+20","#ffd12e",0.6); } else a.m.material.opacity=0.3; } });
+    if(p.y<=0.8){ p.y=0.8; aterrizar(); }
+    hud();
+  }
+  K.moverChispas(dt);
+  if(p){ yoM.position.copy(p); yoM.rotation.set(abierto?-Math.PI/2*0:0,0,0); yoM.rotation.x=abierto?Math.PI/2:0; yoM.rotation.z=-(v?v.x:0)*0.03;
+    para.position.set(p.x,p.y+5,p.z); para.rotation.z=-(v?v.x:0)*0.02;
+    if(abierto){ const pts=[]; for(let k=0;k<8;k++){ const a=k/8*Math.PI*2; pts.push(p.clone(),new THREE.Vector3(p.x+Math.cos(a)*3.4,p.y+6.2,p.z+Math.sin(a)*3.4)); } cuerdas.geometry.setFromPoints(pts); cuerdas.visible=true; } else cuerdas.visible=false;
+    const atras=abierto?16:10; cam.position.set(p.x,p.y+atras,p.z+atras*0.7); cam.lookAt(p.x,p.y-30,p.z-8); }
+  else { cam.position.set(0,400,200); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; if(e.clientY<innerHeight*0.25||e.button===2){ abrir(); return; } dedo={x:(e.clientX/innerWidth-0.5)*2,z:(e.clientY/innerHeight-0.5)*2}; });
+addEventListener("pointermove",e=>{ if(dedo){ dedo.x=Math.max(-1,Math.min(1,(e.clientX/innerWidth-0.5)*2.4)); dedo.z=Math.max(-1,Math.min(1,(e.clientY/innerHeight-0.55)*2.4)); } });
+addEventListener("pointerup",()=>{ dedo=null; });
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando") abrir(); });
+render.domElement.addEventListener("dblclick",abrir);
+K.pantallas({titulo:"PARACAÍDAS 3D",texto:"Saltas desde 600 metros. Cae a toda velocidad y pasa por los <b style='color:#b6ff00'>10 anillos</b> (+20 cada uno). Abre el paracaídas antes de la zona roja del medidor (60 m) o te darás un porrazo. Después guíate hasta el <b>blanco</b>: mientras más cerca del centro, más puntos.",
+  teclas:"WASD / flechas o arrastra el mouse / el dedo para moverte · ESPACIO, doble clic o tocar arriba de la pantalla para abrir el paracaídas",boton:"SALTAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
