@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Submarino 3D</title>
+<style>canvas.k3d{cursor:crosshair}#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_submarino3d_mejor", FONDO=-40;
+const {render,escena,cam}=K.escena({fondo:0x0a3a5a,niebla:[30,85],fov:55,lejos:300,suelo:0x0a2030,amb:0.8,sol:0.7});
+K.hud(["distT","puntosT","x"],["acento","dorado",""]); K.barra("cascoB","#ffd12e","CASCO"); K.palanca();
+// superficie, cielo y fondo marino
+const cielo=new THREE.Mesh(new THREE.PlaneGeometry(2000,60),new THREE.MeshBasicMaterial({color:0x8fd0f0,fog:false})); cielo.position.set(0,30,-20); escena.add(cielo);
+const sup=new THREE.Mesh(new THREE.PlaneGeometry(2000,0.6),new THREE.MeshBasicMaterial({color:0xbfefff,transparent:true,opacity:0.8})); sup.position.set(0,0,2); escena.add(sup);
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(2000,60),new THREE.MeshBasicMaterial({color:0x0a3a5a,transparent:true,opacity:0.35})); agua.rotation.x=-Math.PI/2; agua.position.y=0; escena.add(agua);
+const lecho=new THREE.Mesh(new THREE.PlaneGeometry(8000,80,1600,1),new THREE.MeshLambertMaterial({color:0xc8b078})); lecho.rotation.x=-Math.PI/2; const pl=lecho.geometry.attributes.position; for(let i=0;i<pl.count;i++) pl.setZ(i,Math.sin(pl.getX(i)*0.08)*1.5+Math.sin(pl.getX(i)*0.21)*0.8); lecho.geometry.computeVertexNormals(); lecho.position.set(3900,FONDO,0); escena.add(lecho);
+const decor=new THREE.Group(); escena.add(decor);
+for(let i=0;i<120;i++){ const x=i*15+Math.random()*10; if(Math.random()<0.6){ const h=4+Math.random()*10; const k=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.25,h,5),new THREE.MeshLambertMaterial({color:0x2a8a3a})); k.position.set(x,FONDO+h/2,-6-Math.random()*10); k.userData.alga=Math.random()*6; decor.add(k); }
+  else { const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1.5+Math.random()*2.5,0),new THREE.MeshLambertMaterial({color:0x6a6a7a,flatShading:true})); r.position.set(x,FONDO+1,-4-Math.random()*12); decor.add(r); } }
+const rayosLuz=[]; for(let i=0;i<10;i++){ const r=new THREE.Mesh(new THREE.PlaneGeometry(3,50),new THREE.MeshBasicMaterial({color:0xbfefff,transparent:true,opacity:0.06,depthWrite:false})); r.position.set(i*12,-20,-8); r.rotation.z=0.3; escena.add(r); rayosLuz.push(r); }
+// ---- tu submarino ----
+const sub=new THREE.Group(), L=c=>new THREE.MeshLambertMaterial({color:c});
+const casco=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,6,16),L(0xffd12e)); casco.rotation.z=Math.PI/2; sub.add(casco);
+[-3,3].forEach(x=>{ const p=new THREE.Mesh(new THREE.SphereGeometry(1.1,16,10),L(0xffd12e)); p.position.x=x; sub.add(p); });
+const torre=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.3,1),L(0xe8b81e)); torre.position.set(0.4,1.4,0); sub.add(torre); const peri=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1.2,6),L(0x555555)); peri.position.set(0.8,2.4,0); sub.add(peri);
+[-1.2,0,1.2].forEach(x=>{ const v=new THREE.Mesh(new THREE.CircleGeometry(0.35,12),new THREE.MeshBasicMaterial({color:0x9fe8ff})); v.position.set(x,0.2,1.08); sub.add(v); });
+const helice=new THREE.Mesh(new THREE.BoxGeometry(0.15,1.6,0.3),L(0x8a8a8a)); helice.position.x=-4.2; sub.add(helice); const luzSub=new THREE.SpotLight(0xffffd0,1.5,40,0.5,0.6); luzSub.position.set(3,0,0); sub.add(luzSub); sub.add(luzSub.target); luzSub.target.position.set(20,-3,0);
+escena.add(sub);
+let yo, camX=0, enemigos=[], torpedos=[], cargas=[], burbujas=[], extras=[], estado="menu", puntos=0, cad=0, raton=null, disparando=false, sigEnemigo=30, jefeEn=900;
+const dolor=K.$("dolor");
+function limpiar(){ [...enemigos,...torpedos,...cargas,...burbujas,...extras].forEach(o=>escena.remove(o.m)); enemigos=[]; torpedos=[]; cargas=[]; burbujas=[]; extras=[]; }
+function empezar(){ limpiar(); yo={x:0,y:-15,vida:100,inv:0}; camX=0; puntos=0; sigEnemigo=40; jefeEn=900; estado="jugando"; decor.position.x=0; hud(); }
+function hud(){ K.pon("distT",Math.floor(camX)+" m · profundidad "+Math.round(-yo.y)+" m"); K.pon("puntosT","⭐ "+puntos); K.llenar("cascoB",yo.vida/100); }
+function enemigo(tipo,x){ const g=new THREE.Group(); let y, hp, vx=0;
+  if(tipo==="barco"||tipo==="jefe"){ const s=tipo==="jefe"?2.2:1; const c=new THREE.Mesh(new THREE.BoxGeometry(10*s,2*s,3*s),L(0x5a6a7a)); g.add(c); const p=new THREE.Mesh(new THREE.BoxGeometry(3*s,2.4*s,2.4*s),L(0x7a8a9a)); p.position.set(0,2*s,0); g.add(p);
+    const ch=new THREE.Mesh(new THREE.CylinderGeometry(0.5*s,0.5*s,2*s,8),L(0x333333)); ch.position.set(-1.5*s,3.4*s,0); g.add(ch); y=0.4*s; hp=tipo==="jefe"?30:4; vx=tipo==="jefe"?-1.5:-2.5; }
+  else if(tipo==="subE"){ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.9,0.9,5,12),L(0x3a3a4a)); c.rotation.z=Math.PI/2; g.add(c); const t=new THREE.Mesh(new THREE.BoxGeometry(1.4,1,0.8),L(0x2a2a3a)); t.position.y=1.1; g.add(t);
+    const o=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),new THREE.MeshBasicMaterial({color:0xff3b5c})); o.position.set(-2.4,0.2,0.6); g.add(o); y=-6-Math.random()*28; hp=3; vx=-3; }
+  else if(tipo==="mina"){ const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),L(0x2a2a2a)); g.add(m); for(let k=0;k<6;k++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.15,0.6,4),L(0x2a2a2a)); const a=k/6*Math.PI*2; p.position.set(Math.cos(a)*1,Math.sin(a)*1,0); p.rotation.z=a-Math.PI/2; g.add(p); }
+    y=FONDO+6+Math.random()*24; const cad2=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,y-FONDO,4),L(0x555555)); cad2.position.y=-(y-FONDO)/2; g.add(cad2); hp=1; }
+  else { const c=new THREE.Mesh(new THREE.ConeGeometry(0.9,5,8),L(0x7a8a9a)); c.rotation.z=Math.PI/2; g.add(c); const a=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.4,4),L(0x7a8a9a)); a.position.set(0.4,1,0); g.add(a);
+    const co=new THREE.Mesh(new THREE.ConeGeometry(0.8,1.4,4),L(0x7a8a9a)); co.rotation.z=-Math.PI/2; co.position.x=3; g.add(co); y=-4-Math.random()*30; hp=2; vx=-7; }
+  g.position.set(x,y,0); escena.add(g); enemigos.push({m:g,tipo,x,y,hp,vx,cad:1+Math.random()*2,t:Math.random()*6,golpe:0}); }
+function torpedo(dx,dy,quien){ const l=Math.hypot(dx,dy)||1; const m=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,1.6,8),new THREE.MeshLambertMaterial({color:quien==="yo"?0xdddddd:0xff5b5b,emissive:quien==="yo"?0x333333:0x551010})); m.rotation.z=Math.atan2(dy,dx)-Math.PI/2;
+  const x=quien==="yo"?yo.x+dx/l*3.5:0, y=quien==="yo"?yo.y+dy/l*3.5:0; m.position.set(x,y,0); escena.add(m); const o={m,x,y,vx:dx/l*(quien==="yo"?26:13),vy:dy/l*(quien==="yo"?26:13),quien,t:3}; torpedos.push(o); return o; }
+function disparar(){ if(estado!=="jugando"||cad>0) return; cad=0.45; let dx=1, dy=0; if(raton){ const p=K.alPlano(raton,cam,new THREE.Plane(new THREE.Vector3(0,0,1),0)); if(p){ dx=p.x-yo.x; dy=p.y-yo.y; if(dx<-1&&Math.abs(dy)<Math.abs(dx)) { dx=1; dy=0; } } }
+  torpedo(dx,dy,"yo"); K.tono(300,0.25,"sine",0.05,1.6); }
+function herir(n){ if(yo.inv>0||estado!=="jugando") return; yo.vida-=n; yo.inv=0.8; dolor.style.opacity=1; K.tono(80,0.35,"sawtooth",0.08,0.5); hud();
+  if(yo.vida<=0){ estado="fin"; K.explota(escena,new THREE.Vector3(yo.x,yo.y,0),0xffd12e,30,8); sub.visible=false; const total=puntos+Math.floor(camX), nuevo=total>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,total);
+    setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SUBMARINO HUNDIDO!",Math.floor(camX)+" metros · "+total+" puntos · récord "+K.leer(CLAVE)),1100); } }
+function explosion(x,y,r,col){ K.explota(escena,new THREE.Vector3(x,y,0),col||0xffd0a0,18,7); for(let k=0;k<6;k++) burbuja(x+(Math.random()-0.5)*r,y+(Math.random()-0.5)*r); K.tono(70,0.4,"sawtooth",0.07,0.4); }
+const geoBur=new THREE.SphereGeometry(0.2,6,4), matBur=new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:0.6});
+function burbuja(x,y){ const m=new THREE.Mesh(geoBur,matBur); m.position.set(x,y,(Math.random()-0.5)*2); m.scale.setScalar(0.5+Math.random()); escena.add(m); burbujas.push({m,t:2}); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    camX+=(5+Math.min(5,camX/300))*dt; const e=K.ejes(); yo.x+=e.x*12*dt+(5+Math.min(5,camX/300))*dt; yo.y+=e.y*10*dt; yo.x=Math.max(camX-24,Math.min(camX+22,yo.x)); yo.y=Math.max(FONDO+2.5,Math.min(-2,yo.y)); if(yo.inv>0) yo.inv-=dt;
+    cad-=dt; if(disparando||K.tecla[" "]) disparar(); if(Math.random()<dt*6) burbuja(yo.x-4.4,yo.y);
+    // aparecen enemigos
+    if(camX+50>sigEnemigo){ const r=Math.random(), d=Math.min(1,camX/1500); enemigo(r<0.28?"barco":r<0.5+d*0.1?"subE":r<0.75?"mina":"tiburon",camX+55); sigEnemigo+=Math.max(6,16-d*9)*(0.6+Math.random()*0.8); }
+    if(camX>jefeEn){ jefeEn+=1000; enemigo("jefe",camX+60); K.aviso("¡DESTRUCTOR GIGANTE!","#ff3b5c",2); }
+    enemigos.forEach(o=>{ o.t+=dt; o.x+=o.vx*dt; if(o.golpe>0) o.golpe-=dt;
+      if(o.tipo==="tiburon"){ o.y+=Math.sign(yo.y-o.y)*Math.min(Math.abs(yo.y-o.y),3*dt)*(o.x>yo.x?1:0); o.m.rotation.z=Math.sin(o.t*6)*0.1; }
+      if(o.tipo==="subE"){ o.y+=Math.sin(o.t)*dt*2; o.cad-=dt; if(o.cad<=0&&o.x>yo.x+6&&o.x-yo.x<40&&Math.abs(o.y-yo.y)<6){ o.cad=2.6; const tp=torpedo(-1,(yo.y-o.y)*0.04,"ene"); tp.x=o.x-3; tp.y=o.y; } }
+      if(o.tipo==="barco"||o.tipo==="jefe"){ o.cad-=dt; if(o.cad<=0&&Math.abs(o.x-yo.x)<(o.tipo==="jefe"?20:12)){ o.cad=o.tipo==="jefe"?0.9:1.8; const m=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.9,10),L(0x3a3a3a)); m.position.set(o.x+(Math.random()-0.5)*4,o.y,0); escena.add(m); cargas.push({m,x:m.position.x,y:o.y,hondo:yo.y+(Math.random()-0.5)*3}); K.tono(200,0.2,"sine",0.04,0.5); } }
+      o.m.position.set(o.x,o.y+(o.tipo==="barco"||o.tipo==="jefe"?Math.sin(t*1.5+o.x)*0.2:0),0); if(o.tipo!=="barco"&&o.tipo!=="jefe"&&o.tipo!=="mina") o.m.rotation.y=0;
+      o.m.traverse(c=>{ if(c.isMesh&&c.material.emissive&&c.material!==matBur) c.material.emissive.setHex(o.golpe>0?0x884400:0); });
+      const r=o.tipo==="jefe"?9:o.tipo==="barco"?5:o.tipo==="mina"?1.6:2.6; if(o.tipo!=="barco"&&o.tipo!=="jefe"&&Math.abs(o.x-yo.x)<r+2.5&&Math.abs(o.y-yo.y)<(o.tipo==="mina"?2.2:1.8)){ herir(o.tipo==="mina"?30:o.tipo==="tiburon"?15:20); o.hp=0; explosion(o.x,o.y,3); } });
+    enemigos=enemigos.filter(o=>{ if(o.hp<=0||o.x<camX-40){ escena.remove(o.m); return false; } return true; });
+    torpedos=torpedos.filter(p=>{ p.t-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.m.position.set(p.x,p.y,0); if(Math.random()<0.5) burbuja(p.x,p.y);
+      if(p.quien==="yo"){ const o=enemigos.find(o=>{ const r=o.tipo==="jefe"?11:o.tipo==="barco"?5.5:o.tipo==="mina"?1.6:2.8; return Math.abs(o.x-p.x)<r&&Math.abs(o.y-p.y)<(o.tipo==="jefe"?4.5:o.tipo==="barco"?2.4:1.6); });
+        if(o){ o.hp--; o.golpe=0.1; explosion(p.x,p.y,2); if(o.hp<=0){ const pts={barco:100,jefe:1000,subE:150,mina:30,tiburon:50}[o.tipo]; puntos+=pts; K.aviso("+"+pts,"#ffd12e",0.7); if(o.tipo==="jefe") K.fanfarria();
+            if(o.tipo==="barco"||o.tipo==="jefe"||Math.random()<0.15){ const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.7),K.neon(0x3bff8a,0.9)); m.position.set(o.x,Math.min(-2,o.y),0); escena.add(m); extras.push({m,x:o.x,y:Math.min(-3,o.y)}); } hud(); } escena.remove(p.m); return false; }
+        const c=cargas.find(c=>Math.hypot(c.x-p.x,c.y-p.y)<1.4); if(c){ c.boom=true; puntos+=20; escena.remove(p.m); return false; } }
+      else if(Math.abs(p.x-yo.x)<3.4&&Math.abs(p.y-yo.y)<1.3){ herir(15); explosion(p.x,p.y,2); escena.remove(p.m); return false; }
+      if(p.t<=0||p.y>0||p.y<FONDO){ escena.remove(p.m); return false; } return true; });
+    cargas=cargas.filter(c=>{ c.y-=4.5*dt; c.m.position.y=c.y; c.m.rotation.z+=dt*2; if(c.boom||c.y<=c.hondo||c.y<FONDO+1){ explosion(c.x,c.y,4.5,0xffffff); if(Math.hypot(c.x-yo.x,c.y-yo.y)<4.8) herir(18); escena.remove(c.m); return false; } return true; });
+    extras=extras.filter(x=>{ x.y=Math.min(-2,x.y+dt*1.2); x.m.position.set(x.x,x.y,0); x.m.rotation.y+=dt*3; if(Math.abs(x.x-yo.x)<3.5&&Math.abs(x.y-yo.y)<2){ yo.vida=Math.min(100,yo.vida+20); K.aviso("🔧 +20 CASCO","#3bff8a",0.9); K.tono(900,0.12,"triangle",0.06,1.5); escena.remove(x.m); hud(); return false; }
+      if(x.x<camX-40){ escena.remove(x.m); return false; } return true; });
+    if(Math.floor(camX)%10===0) hud();
+  }
+  burbujas=burbujas.filter(b=>{ b.t-=dt; b.m.position.y+=dt*3; b.m.position.x+=Math.sin(t*5+b.t*7)*dt*0.5; if(b.t<=0||b.m.position.y>0){ escena.remove(b.m); return false; } return true; });
+  K.moverChispas(dt); dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*2);
+  decor.children.forEach(c=>{ if(c.position.x<camX-60) c.position.x+=1800; if(c.userData.alga!==undefined) c.rotation.z=Math.sin(t+c.userData.alga)*0.12; });
+  rayosLuz.forEach((r,i)=>{ if(r.position.x<camX-50) r.position.x+=120; r.material.opacity=0.05+Math.sin(t+i)*0.02; });
+  if(yo){ sub.position.set(yo.x,yo.y+Math.sin(t*2)*0.1,0); sub.rotation.z=K.ejes().y*0.15; helice.rotation.x+=dt*20; sub.visible=estado!=="fin"&&!(yo.inv>0&&Math.floor(t*12)%2); }
+  cam.position.set(camX,-16,38); cam.lookAt(camX,-17,0); cielo.position.x=camX; sup.position.x=camX; agua.position.x=camX;
+  render.render(escena,cam);
+});
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)) return; raton={clientX:e.clientX,clientY:e.clientY}; disparando=true; });
+addEventListener("pointerup",e=>{ if(!K.esPalanca(e)) disparando=false; });
+K.pantallas({titulo:"SUBMARINO 3D",texto:"Navega bajo el mar y dispara torpedos hacia donde apuntes: hacia arriba para hundir los <b>barcos</b> (te tiran cargas de profundidad que explotan a tu altura), y hacia adelante contra los <b style='color:#ff5b5b'>submarinos enemigos</b>, los tiburones y las minas. Puedes reventar las cargas con un torpedo. Lo verde repara tu casco. Cada 1000 metros llega un destructor gigante.",
+  teclas:"WASD o flechas: mover · mouse: apuntar · clic (mantener) o ESPACIO: torpedo · en el celu: palanca a la izquierda y toca a la derecha donde quieres disparar",boton:"SUMERGIRSE",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

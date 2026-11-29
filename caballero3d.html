@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Caballero 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.55));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_caballero3d_mejor", A=20;
+const {render,escena,cam}=K.escena({fondo:0x1a1430,niebla:[22,60],fov:50,suelo:0x2a2018,amb:0.6,sol:0.55});
+K.hud(["oleadaT","puntosT","x"],["acento","dorado",""]); K.barra("vidaB","#ff3b5c","VIDA"); K.barra("aguanteB","#3bff8a","AGUANTE"); K.palanca();
+// ---- el patio del castillo ----
+const piso=new THREE.Mesh(new THREE.CircleGeometry(A+6,48),new THREE.MeshLambertMaterial({color:0x6a6058})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+for(let r=3;r<A;r+=3.2){ const anillo=new THREE.Mesh(new THREE.RingGeometry(r,r+0.08,48),new THREE.MeshBasicMaterial({color:0x5c534a})); anillo.rotation.x=-Math.PI/2; anillo.position.y=0.01; escena.add(anillo); }
+const matPiedra=new THREE.MeshLambertMaterial({color:0x5a5466});
+for(let i=0;i<40;i++){ const a=i/40*Math.PI*2; const m=new THREE.Mesh(new THREE.BoxGeometry(3.4,6,1.6),matPiedra); m.position.set(Math.cos(a)*(A+1.5),3,Math.sin(a)*(A+1.5)); m.rotation.y=-a+Math.PI/2; escena.add(m);
+  if(i%2){ const al=new THREE.Mesh(new THREE.BoxGeometry(1.2,1,1.6),matPiedra); al.position.set(Math.cos(a)*(A+1.5),6.5,Math.sin(a)*(A+1.5)); al.rotation.y=m.rotation.y; escena.add(al); } }
+[0,1,2,3].forEach(k=>{ const a=k*Math.PI/2+Math.PI/4; const t=new THREE.Mesh(new THREE.CylinderGeometry(3,3.4,12,10),matPiedra); t.position.set(Math.cos(a)*(A+2.5),6,Math.sin(a)*(A+2.5)); escena.add(t);
+  const te=new THREE.Mesh(new THREE.ConeGeometry(3.6,4,10),new THREE.MeshLambertMaterial({color:0x6a2a3a})); te.position.set(t.position.x,14,t.position.z); escena.add(te); });
+const antorchas=[]; for(let k=0;k<8;k++){ const a=k/8*Math.PI*2+0.2; const x=Math.cos(a)*(A-0.3), z=Math.sin(a)*(A-0.3); const f=new THREE.Mesh(new THREE.SphereGeometry(0.25,8,6),new THREE.MeshBasicMaterial({color:0xffa040})); f.position.set(x,3.2,z); escena.add(f);
+  const l=new THREE.PointLight(0xff9a40,1,14); l.position.set(x,3,z); escena.add(l); antorchas.push(l); }
+const fuente=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.4,0.8,20),matPiedra); fuente.position.y=0.4; escena.add(fuente); const aguaF=new THREE.Mesh(new THREE.CircleGeometry(2,20),new THREE.MeshBasicMaterial({color:0x3a8acf})); aguaF.rotation.x=-Math.PI/2; aguaF.position.y=0.75; escena.add(aguaF);
+// ---- personajes ----
+function armar(g,o){ const u=g.userData; const hoja=new THREE.Mesh(new THREE.BoxGeometry(0.08,o.largo||1.1,0.18),new THREE.MeshLambertMaterial({color:o.hoja||0xdfe6f0,emissive:0x303540})); hoja.position.y=-0.7-(o.largo||1.1)/2; u.brazoD.add(hoja);
+  const guarda=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.08,0.45),new THREE.MeshLambertMaterial({color:0x8a6a2a})); guarda.position.y=-0.68; u.brazoD.add(guarda); u.hoja=hoja;
+  if(o.escudo){ const e=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.85,0.65),new THREE.MeshLambertMaterial({color:o.escudo})); e.position.set(-0.12,-0.45,0); u.brazoI.add(e); const c=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.2,0.2),new THREE.MeshLambertMaterial({color:0xffd12e})); c.position.set(-0.13,-0.45,0); u.brazoI.add(c); } }
+const yoM=K.persona({piel:0xf0c8a0,ropa:0x2a5ad8,pantalon:0x5a6478}); const casco=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.3,0.48),new THREE.MeshLambertMaterial({color:0xffd12e,emissive:0x3a2a00})); casco.position.y=1.85; yoM.add(casco);
+const pluma=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.3,0.4),new THREE.MeshLambertMaterial({color:0xff3b5c})); pluma.position.set(0,2.08,0.05); yoM.add(pluma); armar(yoM,{escudo:0x2a4aa0}); escena.add(yoM); const aro=new THREE.Mesh(new THREE.RingGeometry(0.7,0.85,24),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.7})); aro.rotation.x=-Math.PI/2; aro.position.y=0.03; escena.add(aro);
+const TIPOS={esqueleto:{hp:3,vel:2.4,dano:12,alc:1.8,prep:0.55,esc:1,pts:20,piel:0xe8e4d0,ropa:0xd8d4c0,pan:0xc8c4b0,ojos:0xff2020},goblin:{hp:2,vel:3.9,dano:8,alc:1.5,prep:0.35,esc:0.78,pts:15,piel:0x6aa03a,ropa:0x6a4a2a,pan:0x4a3a1a,ojos:0xffee00},
+  orco:{hp:9,vel:1.7,dano:24,alc:2.4,prep:0.9,esc:1.45,pts:60,piel:0x3a6a2a,ropa:0x4a2a1a,pan:0x2a1a0a,ojos:0xff4400},arquero:{hp:2,vel:2.1,dano:10,alc:13,prep:0.9,esc:1,pts:30,piel:0xe8e4d0,ropa:0x5a3a6a,pan:0xc8c4b0,ojos:0xff2020},
+  jefe:{hp:45,vel:2.6,dano:30,alc:3,prep:0.75,esc:1.9,pts:500,piel:0x2a2a3a,ropa:0x1a1a2a,pan:0x111118,ojos:0xff3bd4}};
+let yo, enemigos=[], flechas=[], pociones=[], oleada=0, porSalir=0, salirT=0, pausa=0, puntos=0, muertos=0, estado="menu", apunta={x:0,z:-5}, raton=null, bloqueando=false, toqueBloqueo=false;
+const dolor=K.$("dolor");
+function nuevoEnemigo(tipo){ const T=TIPOS[tipo]; const a=Math.random()*Math.PI*2; const x=Math.cos(a)*(A-1.5), z=Math.sin(a)*(A-1.5);
+  const g=K.persona({piel:T.piel,ropa:T.ropa,pantalon:T.pan,ojos:T.ojos}); g.scale.setScalar(T.esc);
+  if(tipo==="arquero"){ const arco=new THREE.Mesh(new THREE.TorusGeometry(0.45,0.04,6,12,Math.PI),new THREE.MeshLambertMaterial({color:0x8a5a2a})); arco.rotation.y=Math.PI/2; arco.position.y=-0.6; g.userData.brazoI.add(arco); }
+  else armar(g,{hoja:tipo==="orco"?0x6a4a2a:tipo==="jefe"?0x9a2aff:0xb8b8b8,largo:tipo==="orco"?1.3:tipo==="goblin"?0.7:1.1,escudo:tipo==="jefe"?0x3a0a3a:null});
+  if(tipo==="jefe"){ const corona=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.2,6),K.neon(0xffd12e,0.8)); corona.position.y=2.0; g.add(corona); }
+  escena.add(g); const hp=T.hp*(1+oleada*0.05); enemigos.push({g,tipo,x,z,ang:0,hp,max:hp,modo:"acerca",t:0,fase:Math.random()*6,golpe:0,empuje:{x:0,z:0}}); }
+function limpiar(){ enemigos.forEach(e=>escena.remove(e.g)); flechas.forEach(f=>escena.remove(f.m)); pociones.forEach(p=>escena.remove(p.m)); enemigos=[]; flechas=[]; pociones=[]; }
+function empezar(){ limpiar(); yo={x:0,z:6,ang:Math.PI,vida:100,aguante:100,ataque:0,dur:0,combo:0,comboT:0,golpeo:false,rueda:0,rx:0,rz:0,inv:0,fase:0}; oleada=0; puntos=0; muertos=0; pausa=0; estado="jugando"; nuevaOleada(); hud(); }
+function nuevaOleada(){ oleada++; porSalir=2+oleada*2; salirT=1; const jefe=oleada%5===0; if(jefe){ nuevoEnemigo("jefe"); } K.aviso(jefe?"¡EL CABALLERO OSCURO!":"OLEADA "+oleada,jefe?"#b46bff":"#ffd12e",2); hud(); }
+function hud(){ const j=enemigos.find(e=>e.tipo==="jefe"); K.pon("oleadaT","OLEADA "+oleada+" · 💀 "+(enemigos.length+porSalir)+(j?" · JEFE "+Math.ceil(j.hp/j.max*100)+"%":"")); K.pon("puntosT","⭐ "+puntos); K.llenar("vidaB",yo.vida/100); K.llenar("aguanteB",yo.aguante/100); }
+function dif(a,b){ let d=a-b; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
+function atacar(){ if(estado!=="jugando"||yo.ataque>0||yo.rueda>0) return; yo.combo=yo.comboT>0?yo.combo%3+1:1; yo.dur=yo.combo===3?0.45:0.28; yo.ataque=yo.dur; yo.golpeo=false; yo.comboT=0;
+  if(K.tactil){ const e=enemigos.slice().sort((a,b)=>Math.hypot(a.x-yo.x,a.z-yo.z)-Math.hypot(b.x-yo.x,b.z-yo.z))[0]; if(e&&Math.hypot(e.x-yo.x,e.z-yo.z)<5) yo.ang=Math.atan2(-(e.x-yo.x),-(e.z-yo.z)); }
+  K.tono(yo.combo===3?300:500,0.1,"sawtooth",0.03,0.4); }
+function golpear(){ const giro=yo.combo===3, alc=giro?2.9:2.5, dano=giro?2:1; let pego=false;
+  enemigos.forEach(e=>{ const dx=e.x-yo.x, dz=e.z-yo.z, d=Math.hypot(dx,dz), r=0.4*TIPOS[e.tipo].esc; if(d>alc+r) return; const a=Math.atan2(-dx,-dz); if(!giro&&Math.abs(dif(a,yo.ang))>1.05) return;
+    if(e.tipo==="jefe"&&e.modo!=="prepara"&&e.modo!=="descansa"&&!giro&&Math.random()<0.5){ K.explota(escena,new THREE.Vector3(e.x,1.4,e.z),0xffffff,6,3); K.tono(1400,0.06,"square",0.04); K.aviso("¡BLOQUEÓ!","#b46bff",0.5); pego=true; return; }
+    e.hp-=dano; e.golpe=0.12; pego=true; const f=(giro?1.6:0.9)/TIPOS[e.tipo].esc; e.empuje={x:dx/d*f*6,z:dz/d*f*6}; if(e.modo==="prepara"&&e.tipo!=="jefe"){ e.modo="descansa"; e.t=0.5; }
+    K.explota(escena,new THREE.Vector3(e.x,1.2,e.z),e.tipo==="esqueleto"||e.tipo==="arquero"?0xe8e4d0:0x8a1a1a,6,4);
+    if(e.hp<=0){ const T=TIPOS[e.tipo]; puntos+=T.pts; muertos++; e.muerto=true; K.explota(escena,new THREE.Vector3(e.x,1,e.z),T.piel,20,6); if(Math.random()<(e.tipo==="jefe"?1:0.12)){ const m=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),K.neon(0xff3b5c,0.8)); m.position.set(e.x,0.4,e.z); escena.add(m); pociones.push({m,x:e.x,z:e.z,t:15}); }
+      if(e.tipo==="jefe"){ K.fanfarria(); K.aviso("¡DERROTASTE AL CABALLERO OSCURO! +500","#b46bff",2.2); } } });
+  if(pego) K.tono(180,0.08,"square",0.05,0.6); hud(); }
+function herirme(n,desdeX,desdeZ){ if(yo.inv>0||yo.rueda>0||estado!=="jugando") return false; const a=Math.atan2(-(desdeX-yo.x),-(desdeZ-yo.z));
+  if(bloqueando&&yo.aguante>0&&Math.abs(dif(a,yo.ang))<1.1){ yo.aguante-=n*1.5; K.explota(escena,new THREE.Vector3(yo.x+Math.sin(a+Math.PI)*0.6,1.2,yo.z+Math.cos(a+Math.PI)*0.6),0xffe0a0,8,4); K.tono(1200,0.08,"square",0.05,0.7); hud(); return "bloqueo"; }
+  yo.vida-=n; yo.inv=0.5; dolor.style.opacity=1; K.tono(100,0.3,"sawtooth",0.08,0.5); hud();
+  if(yo.vida<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡CAÍSTE EN BATALLA!","Oleada "+oleada+" · "+muertos+" enemigos · "+puntos+" puntos · récord "+K.leer(CLAVE)),1000); } return true; }
+function rodar(){ if(estado!=="jugando"||yo.rueda>0||yo.aguante<25) return; yo.aguante-=25; yo.rueda=0.35; const e=K.ejes(); let dx=e.x, dz=-e.y; if(!dx&&!dz){ dx=-Math.sin(yo.ang); dz=-Math.cos(yo.ang); } const l=Math.hypot(dx,dz); yo.rx=dx/l; yo.rz=dz/l; K.tono(250,0.15,"triangle",0.03,0.5); hud(); }
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),-1), geoFlecha=new THREE.BoxGeometry(0.05,0.05,0.8), matFlecha=new THREE.MeshLambertMaterial({color:0x8a6a3a});
+K.bucle(dt=>{
+  const t=performance.now()/1000; antorchas.forEach((l,i)=>l.intensity=0.9+Math.sin(t*12+i*3)*0.15);
+  if(estado==="jugando"){
+    bloqueando=(K.tecla.shift||toqueBloqueo||bloqueandoMouse)&&yo.ataque<=0&&yo.rueda<=0&&yo.aguante>0;
+    if(raton&&!K.tactil){ const p=K.alPlano(raton,cam,plano); if(p) apunta={x:p.x,z:p.z}; }
+    const e=K.ejes(); let mx=e.x, mz=-e.y; const ml=Math.hypot(mx,mz); if(ml>1){ mx/=ml; mz/=ml; }
+    if(yo.rueda>0){ yo.rueda-=dt; yo.x+=yo.rx*20*dt; yo.z+=yo.rz*20*dt; }
+    else { const v=bloqueando?2.6:yo.ataque>0?2:5.8; yo.x+=mx*v*dt; yo.z+=mz*v*dt; if(ml>0.1) yo.fase+=dt*10;
+      if(raton&&!K.tactil) yo.ang=Math.atan2(-(apunta.x-yo.x),-(apunta.z-yo.z)); else if(ml>0.1&&yo.ataque<=0) yo.ang=Math.atan2(-mx,-mz); }
+    const d0=Math.hypot(yo.x,yo.z); if(d0>A-0.8){ yo.x*=(A-0.8)/d0; yo.z*=(A-0.8)/d0; } if(d0<2.8){ yo.x*=2.8/(d0||1); yo.z*=2.8/(d0||1); }
+    if(yo.inv>0) yo.inv-=dt; if(yo.comboT>0) yo.comboT-=dt; if(!bloqueando&&yo.rueda<=0) yo.aguante=Math.min(100,yo.aguante+dt*22);
+    if(yo.ataque>0){ yo.ataque-=dt; if(!yo.golpeo&&yo.ataque<yo.dur*0.5){ yo.golpeo=true; golpear(); } if(yo.ataque<=0){ yo.comboT=0.45; } }
+    if(K.tecla[" "]&&!yo.espacio){ rodar(); } yo.espacio=K.tecla[" "]; if(K.tecla.j||K.tecla.k||K.tecla.enter) atacar();
+    // aparecen enemigos
+    if(porSalir>0){ salirT-=dt; if(salirT<=0&&enemigos.length<10){ salirT=Math.max(0.7,1.8-oleada*0.1); porSalir--; const r=Math.random();
+        nuevoEnemigo(oleada>=4&&r<0.15?"orco":oleada>=3&&r<0.32?"arquero":oleada>=2&&r<0.55?"goblin":"esqueleto"); hud(); } }
+    else if(!enemigos.length&&pausa<=0){ pausa=3; yo.vida=Math.min(100,yo.vida+20); puntos+=oleada*30; K.aviso("¡OLEADA SUPERADA! +"+oleada*30,"#3bff8a",1.6); hud(); }
+    if(pausa>0){ pausa-=dt; if(pausa<=0) nuevaOleada(); }
+    enemigos.forEach(e=>{ const T=TIPOS[e.tipo], dx=yo.x-e.x, dz=yo.z-e.z, d=Math.hypot(dx,dz)||1; e.t-=dt; if(e.golpe>0) e.golpe-=dt;
+      e.x+=e.empuje.x*dt; e.z+=e.empuje.z*dt; e.empuje.x*=Math.pow(0.02,dt); e.empuje.z*=Math.pow(0.02,dt);
+      if(e.modo!=="golpea") e.ang=Math.atan2(-dx,-dz);
+      if(e.modo==="acerca"){ const quiere=e.tipo==="arquero"?(d>12?1:d<8?-1:0):1; if(e.tipo==="arquero"&&d<=13&&e.t<=0){ e.modo="prepara"; e.t=T.prep; }
+        else if(e.tipo!=="arquero"&&d<T.alc*T.esc*0.75+0.5){ e.modo="prepara"; e.t=T.prep; } else { e.x+=dx/d*T.vel*quiere*dt; e.z+=dz/d*T.vel*quiere*dt; e.fase+=dt*T.vel*3; } }
+      else if(e.modo==="prepara"){ if(e.t<=0){ e.modo="golpea"; e.t=0.2;
+          if(e.tipo==="arquero"){ const m=new THREE.Mesh(geoFlecha,matFlecha); m.position.set(e.x,1.3,e.z); escena.add(m); const v=new THREE.Vector3(dx/d*16,0,dz/d*16); m.lookAt(m.position.clone().add(v)); flechas.push({m,v,x:e.x,z:e.z,t:2,dano:T.dano}); K.tono(800,0.08,"triangle",0.03,0.5); }
+          else { const a=Math.atan2(-dx,-dz); if(d<T.alc*T.esc*0.75+1.1&&Math.abs(dif(a,e.ang))<1.2){ const r=herirme(Math.round(T.dano*(1+oleada*0.03)),e.x,e.z); if(r==="bloqueo"){ e.empuje={x:-dx/d*4,z:-dz/d*4}; } } K.tono(150,0.1,"square",0.03,0.6); } } }
+      else if(e.modo==="golpea"){ if(e.t<=0){ e.modo="descansa"; e.t=e.tipo==="arquero"?1.6+Math.random():0.7+Math.random()*0.5; } }
+      else if(e.modo==="descansa"){ if(e.t<=0) e.modo="acerca"; } });
+    for(let i=0;i<enemigos.length;i++) for(let j=i+1;j<enemigos.length;j++){ const a=enemigos[i], b=enemigos[j], dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz), m=0.5*(TIPOS[a.tipo].esc+TIPOS[b.tipo].esc); if(d<m&&d>0.001){ const f=(m-d)/2/d; a.x-=dx*f; a.z-=dz*f; b.x+=dx*f; b.z+=dz*f; } }
+    enemigos.forEach(e=>{ const d=Math.hypot(e.x,e.z); if(d>A-0.6){ e.x*=(A-0.6)/d; e.z*=(A-0.6)/d; } if(d<2.8){ e.x*=2.8/(d||1); e.z*=2.8/(d||1); } const dy=Math.hypot(e.x-yo.x,e.z-yo.z), m=0.4+0.4*TIPOS[e.tipo].esc; if(dy<m&&dy>0.001){ e.x+=(e.x-yo.x)/dy*(m-dy); e.z+=(e.z-yo.z)/dy*(m-dy); } });
+    enemigos=enemigos.filter(e=>{ if(e.muerto){ escena.remove(e.g); return false; } return true; });
+    flechas=flechas.filter(f=>{ f.t-=dt; f.x+=f.v.x*dt; f.z+=f.v.z*dt; f.m.position.set(f.x,1.3,f.z); if(Math.hypot(f.x-yo.x,f.z-yo.z)<0.6){ herirme(f.dano,f.x-f.v.x,f.z-f.v.z); escena.remove(f.m); return false; } if(f.t<=0){ escena.remove(f.m); return false; } return true; });
+    pociones=pociones.filter(p=>{ p.t-=dt; p.m.position.y=0.4+Math.sin(t*4)*0.1; if(Math.hypot(p.x-yo.x,p.z-yo.z)<1){ yo.vida=Math.min(100,yo.vida+30); K.aviso("+30 VIDA","#ff3b5c",0.9); K.tono(880,0.12,"triangle",0.06,1.5); escena.remove(p.m); hud(); return false; } if(p.t<=0){ escena.remove(p.m); return false; } return true; });
+  }
+  dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*2); K.moverChispas(dt);
+  // animaciones
+  enemigos.forEach(e=>{ const u=e.g.userData; e.g.position.set(e.x,0,e.z); e.g.rotation.y=e.ang; const a=e.modo==="acerca"?Math.sin(e.fase)*0.6:0; u.piernaI.rotation.x=a; u.piernaD.rotation.x=-a;
+    u.brazoD.rotation.x=e.modo==="prepara"?-2.4:e.modo==="golpea"?1.2:0.3; u.brazoI.rotation.x=e.tipo==="arquero"?(e.modo==="prepara"?Math.PI/2:0.2):-a*0.6;
+    u.torso.material.emissive.setHex(e.golpe>0?0xffffff:e.modo==="prepara"?0x661010:0); });
+  if(yo){ const u=yoM.userData; yoM.position.set(yo.x,0,yo.z); let giroExtra=0;
+    if(yo.rueda>0){ yoM.rotation.set(0,Math.atan2(-yo.rx,-yo.rz),0); yoM.rotateX(-(1-yo.rueda/0.35)*Math.PI*2); yoM.position.y=0.3; }
+    else { if(yo.ataque>0){ const p=1-yo.ataque/yo.dur; if(yo.combo===3) giroExtra=p*Math.PI*2; u.brazoD.rotation.x=-2.3+p*3.4; u.brazoD.rotation.z=yo.combo===2?-0.6:0.3; } else { u.brazoD.rotation.x=0.35; u.brazoD.rotation.z=0; }
+      yoM.rotation.set(0,yo.ang+giroExtra,0); u.brazoI.rotation.x=bloqueando?Math.PI/2:0.2; u.brazoI.rotation.z=bloqueando?-0.4:0; const s=Math.sin(yo.fase)*0.6; u.piernaI.rotation.x=s; u.piernaD.rotation.x=-s; }
+    yoM.visible=!(yo.inv>0&&Math.floor(t*14)%2); aro.position.x=yo.x; aro.position.z=yo.z; cam.position.set(yo.x*0.85,13,yo.z*0.85+11); cam.lookAt(yo.x,0.5,yo.z); }
+  else { cam.position.set(Math.sin(t*0.1)*18,12,Math.cos(t*0.1)*18); cam.lookAt(0,1,0); }
+  render.render(escena,cam);
+});
+let bloqueandoMouse=false;
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)) return; if(e.pointerType==="mouse"&&e.button===2){ bloqueandoMouse=true; return; } if(e.pointerType==="mouse"||!K.tactil) atacar(); });
+addEventListener("pointerup",e=>{ if(e.pointerType==="mouse"&&e.button===2) bloqueandoMouse=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+K.botonTactil("⚔️",atacar); K.botonTactil("🛡️",()=>{ toqueBloqueo=true; },()=>{ toqueBloqueo=false; },24,116); K.botonTactil("💨",rodar,null,116,24);
+K.pantallas({titulo:"CABALLERO 3D",texto:"Defiende el patio del castillo. Ataca con la espada: tres golpes seguidos hacen un <b>giro</b> que pega a todos alrededor. Cuando un enemigo se pone <b style='color:#ff5b5b'>rojo</b> va a atacar: cúbrete con el escudo (gasta aguante) o rueda para esquivarlo. Pégale mientras se prepara y lo interrumpes. Los arqueros disparan de lejos y cada 5 oleadas llega el <b style='color:#b46bff'>Caballero Oscuro</b>.",
+  teclas:"WASD: moverte · mouse: mirar · clic: espada · clic derecho o SHIFT (mantener): escudo · ESPACIO: rodar · en el celu: palanca y botones ⚔️ 🛡️ 💨",boton:"¡A LA BATALLA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
