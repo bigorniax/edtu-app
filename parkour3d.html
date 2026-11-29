@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Parkour 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas#cv3{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none;font-weight:900;font-size:18px;text-shadow:0 0 10px #000}
+  #etapaT{color:#b6ff00} #caidasT{color:#ff8fa0}
+  #barra{position:absolute;top:44px;left:50%;transform:translateX(-50%);width:240px;height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden;pointer-events:none}
+  #barra i{display:block;height:100%;background:linear-gradient(90deg,#0cf,#b6ff00)}
+  #aviso{position:absolute;top:26%;left:0;right:0;text-align:center;font-size:30px;font-weight:900;pointer-events:none;text-shadow:0 0 16px #000}
+  #joy{position:absolute;left:24px;bottom:30px;width:120px;height:120px;border-radius:50%;border:2px solid rgba(0,204,255,.35);display:none}
+  #joy i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(0,204,255,.45)}
+  #salta{position:absolute;right:30px;bottom:40px;width:90px;height:90px;border-radius:50%;border:2px solid rgba(182,255,0,.6);background:rgba(2,3,10,.5);color:#b6ff00;font-weight:900;font-size:16px;display:none}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #b6ff00,0 0 40px #ff3bd4}
+  p{margin:14px 0 22px;color:#cfe8b0;line-height:1.6;font-size:16px;max-width:490px}
+  .boton{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #b6ff00;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #b6ff00}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="cv3"></canvas>
+<div id="hud"><span id="etapaT">ETAPA 1/5</span><span id="tiempoT">0:00</span><span id="caidasT">caídas 0</span></div>
+<div id="barra"><i id="barraB" style="width:0%"></i></div>
+<div id="aviso"></div>
+<div id="joy"><i></i></div><button id="salta">SALTO</button>
+<div id="menu">
+  <h1>PARKOUR 3D</h1>
+  <p>Llega a la copa saltando de plataforma en plataforma. Las <b style="color:#ffd12e">amarillas</b> se mueven, las <b style="color:#ff8a1a">naranjas</b> se derrumban, las <b style="color:#ff3bd4">rosadas</b> te lanzan alto y la <b style="color:#ff3b5c">lava roja</b> te devuelve al último <b style="color:#b6ff00">punto verde</b>. Son 5 etapas.</p>
+  <button class="boton" id="empezar">EMPEZAR</button>
+  <div class="teclas">WASD o flechas moverse · ESPACIO saltar · arrastra el mouse para girar la cámara · en el celular: joystick y botón SALTO</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1>🏆 ¡LLEGASTE!</h1><p id="finP"></p><button class="boton" id="otra">OTRA VEZ</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_parkour3d_mejor";   // mejor tiempo en decimas
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* fisica del jugador: el salto sube ~1,9 m y en el aire avanza ~4,6 m */
+const GRAV=26, SALTO=10, VEL=6.2, AW=0.35, AH=1.7;
+const render=new THREE.WebGLRenderer({canvas:$("cv3"),antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio));
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x0a0a28); escena.fog=new THREE.Fog(0x0a0a28,40,110);
+const cam=new THREE.PerspectiveCamera(65,1,0.1,300);
+escena.add(new THREE.HemisphereLight(0xe0e8ff,0x221133,0.85)); const sol=new THREE.DirectionalLight(0xffffff,0.7); sol.position.set(20,40,10); escena.add(sol);
+// nubes abajo
+for(let i=0;i<60;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(4+Math.random()*6,8,6),new THREE.MeshLambertMaterial({color:0x2a2a5a,transparent:true,opacity:0.5})); n.position.set((Math.random()-0.5)*200,-25-Math.random()*10,-Math.random()*260+20); n.scale.y=0.35; escena.add(n); }
+const estrellas=new THREE.BufferGeometry(), pe=[]; for(let i=0;i<400;i++) pe.push((Math.random()-0.5)*400,10+Math.random()*120,-Math.random()*400); estrellas.setAttribute("position",new THREE.Float32BufferAttribute(pe,3)); escena.add(new THREE.Points(estrellas,new THREE.PointsMaterial({color:0xffffff,size:0.7,fog:false})));
+
+const COL={normal:0x2f6bff,mueve:0xffd12e,cae:0xff8a1a,salta:0xff3bd4,lava:0xff3b5c,guarda:0xb6ff00,meta:0xffffff};
+let plats=[], jug, guardado, caidas=0, crono=0, estado="menu", ultimo=0, camAng=0, etapa=1, tAviso=0, trofeo=null;
+function plataforma(tipo,x,y,z,w,d,extra){
+  const h=tipo==="lava"?0.3:0.6;
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:COL[tipo],emissive:COL[tipo],emissiveIntensity:tipo==="lava"?0.8:0.3}));
+  m.position.set(x,y-h/2,z); escena.add(m);
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.45})));
+  const p=Object.assign({tipo,x,y,z,w,d,h,m,x0:x,z0:z,y0:y,t:Math.random()*6,dx:0,dz:0,cayendo:0,vy:0},extra||{}); plats.push(p); return p;
+}
+/* armar el recorrido: cada salto se calcula para que se pueda hacer */
+function armar(){
+  plats.forEach(p=>escena.remove(p.m)); plats=[]; if(trofeo) escena.remove(trofeo);
+  let x=0,y=0,z=0,prevD=5;
+  plataforma("guarda",0,0,0,5,5,{etapa:1});
+  const ETAPAS=5, PORETAPA=9;
+  for(let e=1;e<=ETAPAS;e++){
+    for(let i=0;i<PORETAPA;i++){
+      const dif=(e-1)/(ETAPAS-1);
+      const dy=Math.random()<0.5?Math.random()*1.1:-(Math.random()*1.5);   /* subir hasta 1,1 m o bajar hasta 1,5 */
+      const hueco=1.4+Math.random()*(1.0+dif*0.9)-(dy>0?dy*0.7:0);         /* de borde a borde: maximo ~3,3 m */
+      const lado=(Math.random()-0.5)*2.4;                                   /* la ruta zigzaguea hasta 1,2 m */
+      const r=Math.random(), conLava=e>=3&&r>=0.38&&r<0.48;
+      let w=Math.max(1.5,2.6-dif*0.9+Math.random()*0.5); if(conLava) w+=1.4;
+      z=z-prevD/2-hueco-w/2; x+=lado; y+=dy;
+      let tipo="normal", extra={};
+      if(e>=2&&r<0.22){ tipo="mueve"; extra={eje:Math.random()<0.5?"x":"z",amp:1.0+dif*1.0,vel:0.8+dif*0.7}; }
+      else if(e>=2&&r<0.38) tipo="cae";
+      else if(e>=2&&r>=0.48&&r<0.56) tipo="salta";
+      if(conLava){ const s=Math.random()<0.5?-1:1; plataforma("lava",x+s*w/4,y+0.02,z,w/2,w,{}); }   /* la mitad de la plataforma es lava */
+      plataforma(tipo,x,y,z,w,w,extra); prevD=w;
+      if(tipo==="salta"){ y+=3.2; z-=3.4; plataforma("normal",x,y,z,2.4,2.4); prevD=2.4; }   /* la cama elastica lleva a una plataforma alta */
+    }
+    z-=prevD/2+1.0+2.5; y+=0.3; plataforma(e===ETAPAS?"meta":"guarda",x,y,z,5,5,{etapa:e+1}); prevD=5;
+  }
+  const meta=plats[plats.length-1];
+  trofeo=new THREE.Group(); const copa=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.25,1.1,16,1,true),new THREE.MeshStandardMaterial({color:0xffd12e,emissive:0xffa000,emissiveIntensity:0.5,metalness:0.6,roughness:0.3,side:THREE.DoubleSide}));
+  copa.position.y=1.6; trofeo.add(copa); const base=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.45,0.5,12),copa.material); base.position.y=0.8; trofeo.add(base);
+  trofeo.position.set(meta.x,meta.y,meta.z); trofeo.add(new THREE.PointLight(0xffd12e,1.5,12)); escena.add(trofeo);
+}
+// personaje
+const pj=new THREE.Group();
+const cuerpoP=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.35),new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.25})); cuerpoP.position.y=1.05; pj.add(cuerpoP);
+const cabezaP=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.45),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabezaP.position.y=1.7; pj.add(cabezaP);
+const ojosP=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.07,0.02),new THREE.MeshBasicMaterial({color:0x111111})); ojosP.position.set(0,1.75,-0.23); pj.add(ojosP);
+const piernas=[-0.15,0.15].map(x=>{ const l=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.65,0.24),new THREE.MeshLambertMaterial({color:0x223355})); l.position.set(x,0.33,0); pj.add(l); return l; });
+escena.add(pj);
+const sombra=new THREE.Mesh(new THREE.CircleGeometry(0.4,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.35})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
+
+function reaparecer(){ jug.x=guardado.x; jug.y=guardado.y+0.05; jug.z=guardado.z; jug.vx=jug.vy=jug.vz=0; plats.forEach(p=>{ if(p.tipo==="cae"){ p.cayendo=0; p.vy=0; p.y=p.y0; p.m.visible=true; } }); }
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  armar(); jug={x:0,y:0.05,z:0,vx:0,vy:0,vz:0,suelo:false,sobre:null,coyote:0,ang:Math.PI,anim:0};
+  guardado={x:0,y:0,z:0,etapa:1}; caidas=0; crono=0; camAng=0; etapa=1; estado="jugando"; aviso("ETAPA 1","#b6ff00"); pintaHud();
+}
+function aviso(t,col){ $("aviso").textContent=t; $("aviso").style.color=col||"#fff"; tAviso=1.5; }
+function pintaHud(){ $("etapaT").textContent="ETAPA "+Math.min(5,etapa)+"/5"; $("caidasT").textContent="caídas "+caidas; }
+
+const tecla={}, joy={x:0,y:0}; let quiereSaltar=false;
+function sobrePlataforma(p,x,z,margen){ return Math.abs(x-p.x)<p.w/2+margen && Math.abs(z-p.z)<p.d/2+margen; }
+function paso(dt){
+  crono+=dt;
+  // plataformas que se mueven y que caen
+  plats.forEach(p=>{
+    if(p.tipo==="mueve"){ p.t+=dt*p.vel; const nx=p.eje==="x"?p.x0+Math.sin(p.t)*p.amp:p.x0, nz=p.eje==="z"?p.z0+Math.sin(p.t)*p.amp:p.z0; p.dx=nx-p.x; p.dz=nz-p.z; p.x=nx; p.z=nz; p.m.position.set(p.x,p.y-p.h/2,p.z); }
+    if(p.tipo==="cae"&&p.cayendo>0){ p.cayendo+=dt; if(p.cayendo>0.55){ p.vy-=GRAV*dt; p.y+=p.vy*dt; } p.m.position.set(p.x+(p.cayendo<0.55?(Math.random()-0.5)*0.08:0),p.y-p.h/2,p.z); if(p.y<-40){ p.m.visible=false; } }
+  });
+  // moverse relativo a la camara
+  let ax=((tecla.d||tecla.arrowright)?1:0)-((tecla.a||tecla.arrowleft)?1:0)+joy.x, az=((tecla.s||tecla.arrowdown)?1:0)-((tecla.w||tecla.arrowup)?1:0)+joy.y;
+  const l=Math.hypot(ax,az); if(l>1){ ax/=l; az/=l; }
+  const wx=ax*Math.cos(camAng)+az*Math.sin(camAng), wz=-ax*Math.sin(camAng)+az*Math.cos(camAng);
+  const control=jug.suelo?1:0.75;
+  jug.vx+=(wx*VEL-jug.vx)*Math.min(1,dt*(jug.suelo?14:5))*control; jug.vz+=(wz*VEL-jug.vz)*Math.min(1,dt*(jug.suelo?14:5))*control;
+  if(l>0.1){ jug.ang=Math.atan2(-wx,-wz); jug.anim+=dt*10; }
+  if(jug.suelo) jug.coyote=0.12; else jug.coyote-=dt;
+  if(quiereSaltar && jug.coyote>0){ jug.vy=SALTO; jug.coyote=0; jug.suelo=false; tono(520,0.08,"square",0.04,1.5); }
+  quiereSaltar=false;
+  if(jug.sobre){ jug.x+=jug.sobre.dx; jug.z+=jug.sobre.dz; }
+  jug.vy-=GRAV*dt; if(jug.vy<-30) jug.vy=-30;
+  const yAntes=jug.y;
+  jug.x+=jug.vx*dt; jug.z+=jug.vz*dt; jug.y+=jug.vy*dt;
+  // aterrizar encima de una plataforma (solo desde arriba)
+  jug.suelo=false; jug.sobre=null;
+  for(const p of plats){
+    if(p.tipo==="cae"&&p.cayendo>0.9) continue;
+    const top=p.y;
+    if(jug.vy<=0 && yAntes>=top-0.05 && jug.y<=top && sobrePlataforma(p,jug.x,jug.z,AW*0.6)){
+      if(p.tipo==="lava"){ caer("¡LAVA!"); return; }
+      jug.y=top; jug.vy=0; jug.suelo=true; jug.sobre=p;
+      if(p.tipo==="salta"){ jug.vy=SALTO*1.75; jug.suelo=false; jug.sobre=null; tono(300,0.25,"sine",0.07,3); }
+      if(p.tipo==="cae"&&p.cayendo===0){ p.cayendo=0.001; tono(160,0.15,"triangle",0.05); }
+      if((p.tipo==="guarda"||p.tipo==="meta") && p.etapa>guardado.etapa){ guardado={x:p.x,y:p.y,z:p.z,etapa:p.etapa}; etapa=p.etapa;
+        if(p.tipo==="meta") llegar(); else { aviso("✔ PUNTO GUARDADO · ETAPA "+etapa,"#b6ff00"); [660,880].forEach((f,i)=>setTimeout(()=>tono(f,0.1,"triangle",0.06),i*90)); pintaHud(); } }
+      break;
+    }
+    // chocar de lado contra plataformas gruesas (no atravesarlas)
+    if(jug.y<top-0.1 && jug.y+AH>top-p.h && sobrePlataforma(p,jug.x,jug.z,AW*0.4)){ const ox=jug.x-p.x, oz=jug.z-p.z; if(Math.abs(ox)/(p.w/2)>Math.abs(oz)/(p.d/2)){ jug.x=p.x+Math.sign(ox)*(p.w/2+AW*0.45); jug.vx=0; } else { jug.z=p.z+Math.sign(oz)*(p.d/2+AW*0.45); jug.vz=0; } }
+  }
+  if(jug.y<guardado.y-25) caer("¡TE CAÍSTE!");
+  // avance: que tan cerca de la meta
+  const meta=plats[plats.length-1]; const prog=Math.max(0,Math.min(1,jug.z/meta.z)); $("barraB").style.width=(prog*100)+"%";
+}
+function caer(txt){ caidas++; aviso(txt+" vuelves al punto verde","#ff8fa0"); tono(180,0.35,"sawtooth",0.06,0.4); reaparecer(); pintaHud(); }
+function llegar(){
+  estado="fin"; const dec=Math.round(crono*10), mejor=leer(), nuevo=!mejor||dec<mejor; if(nuevo) guardar(dec);
+  [523,659,784,1047,1319].forEach((f,i)=>setTimeout(()=>tono(f,0.15,"triangle",0.08),i*100));
+  setTimeout(()=>{ $("finP").textContent="Tiempo "+formato(crono)+" con "+caidas+" caídas"+(nuevo?" · ¡NUEVO RÉCORD!":" · récord "+formato(leer()/10)); $("fin").style.display="flex"; },900);
+}
+function formato(s){ return Math.floor(s/60)+":"+(s%60).toFixed(1).padStart(4,"0"); }
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?80:65; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle);
+  const ahora=performance.now(), dt=Math.min(0.04,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="jugando"){ paso(dt); $("tiempoT").textContent=formato(crono); }
+  if(trofeo) trofeo.rotation.y+=dt*1.5;
+  if(jug){
+    pj.position.set(jug.x,jug.y,jug.z); pj.rotation.y=jug.ang; const sw=jug.suelo?Math.sin(jug.anim)*0.6:0.5; piernas[0].rotation.x=sw; piernas[1].rotation.x=-sw;
+    // sombra en la plataforma de abajo (ayuda a calcular los saltos)
+    let ys=-999; plats.forEach(p=>{ if(p.y<=jug.y+0.05&&p.y>ys&&sobrePlataforma(p,jug.x,jug.z,0)) ys=p.y; }); sombra.visible=ys>-999; sombra.position.set(jug.x,ys+0.02,jug.z);
+    if(tecla.q) camAng+=1.6*dt; if(tecla.e) camAng-=1.6*dt;
+    const cx=jug.x+Math.sin(camAng)*7.5, cz=jug.z+Math.cos(camAng)*7.5; cam.position.lerp(new THREE.Vector3(cx,jug.y+4.2,cz),0.12); cam.lookAt(jug.x,jug.y+1,jug.z);
+  } else { cam.position.set(12,6,10); cam.lookAt(0,0,-10); }
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+armar(); bucle();
+
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); tecla[k]=true; if(k===" "){ e.preventDefault(); if($("fin").style.display==="flex") empezar(); else quiereSaltar=true; } if(k.startsWith("arrow")) e.preventDefault(); });
+addEventListener("keyup",e=>{ tecla[e.key.toLowerCase()]=false; });
+let arr=null;
+$("cv3").addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse"){ arr=e.clientX; } });
+addEventListener("pointermove",e=>{ if(arr!==null){ camAng-=(e.clientX-arr)*0.006; arr=e.clientX; } });
+addEventListener("pointerup",()=>{ arr=null; });
+// tactil
+let joyId=null, giroId=null, giroX=0, centro=null;
+$("cv3").addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") return; $("joy").style.display="block"; $("salta").style.display="block";
+  if(e.clientX<innerWidth*0.45&&joyId===null){ joyId=e.pointerId; centro={x:e.clientX,y:e.clientY}; const j=$("joy"); j.style.left=(e.clientX-60)+"px"; j.style.top=(e.clientY-60)+"px"; j.style.bottom="auto"; }
+  else if(giroId===null){ giroId=e.pointerId; giroX=e.clientX; } });
+addEventListener("pointermove",e=>{ if(e.pointerId===joyId){ let dx=e.clientX-centro.x, dy=e.clientY-centro.y; const d=Math.hypot(dx,dy); if(d>50){ dx*=50/d; dy*=50/d; } joy.x=dx/50; joy.y=dy/50; $("joy").firstChild.style.transform="translate("+dx+"px,"+dy+"px)"; }
+  else if(e.pointerId===giroId){ camAng-=(e.clientX-giroX)*0.008; giroX=e.clientX; } });
+["pointerup","pointercancel"].forEach(t=>addEventListener(t,e=>{ if(e.pointerId===joyId){ joyId=null; joy.x=joy.y=0; $("joy").firstChild.style.transform=""; } if(e.pointerId===giroId) giroId=null; }));
+$("salta").addEventListener("pointerdown",e=>{ e.stopPropagation(); quiereSaltar=true; });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent=leer()?"Récord: "+formato(leer()/10):"Todavía no hay récord";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>

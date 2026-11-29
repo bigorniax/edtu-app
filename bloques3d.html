@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Rompe Bloques 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none;font-weight:900;font-size:20px}
+  #puntosT{color:#ffd12e;text-shadow:0 0 10px #ffd12e} #vidasT{color:#ff3b5c} #nivelT{text-shadow:0 0 10px #0cf}
+  #aviso{position:absolute;top:40%;left:0;right:0;text-align:center;font-size:30px;font-weight:900;pointer-events:none;text-shadow:0 0 16px #0cf}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:38px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #0cf,0 0 40px #ff3bd4}
+  p{margin:14px 0 22px;color:#a8dcef;line-height:1.6;font-size:16px;max-width:460px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #0cf;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #0cf}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<div id="hud"><span id="vidasT">♥♥♥</span><span id="puntosT">0</span><span id="nivelT">NIVEL 1</span></div>
+<div id="aviso"></div>
+<div id="menu">
+  <h1>ROMPE BLOQUES 3D</h1>
+  <p>Mueve la paleta para que la bola no se te escape y rompe todos los bloques. Los bloques con borde blanco aguantan dos golpes. Atrapa los poderes que caen: <b style="color:#b6ff00">●●</b> más bolas y <b style="color:#ffd12e">▬</b> paleta grande.</p>
+  <button id="empezar">JUGAR</button>
+  <div class="teclas">mouse, dedo o ◄ ► para mover · ESPACIO o clic para lanzar la bola</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">FIN</h1><p id="finP"></p><button id="otra">OTRA VEZ</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_bloques3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* la cancha: x de -7 a 7, z de -15 (fondo) a 0 (donde esta la paleta) */
+const AX=7, ZF=-15, ZP=-1, RB=0.3;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x03020c);
+const cam=new THREE.PerspectiveCamera(55,1,0.1,100);
+escena.add(new THREE.HemisphereLight(0xdfe0ff,0x101020,0.8)); const luz=new THREE.DirectionalLight(0xffffff,0.6); luz.position.set(2,12,4); escena.add(luz);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(AX*2,-ZF+2),new THREE.MeshLambertMaterial({color:0x080818})); piso.rotation.x=-Math.PI/2; piso.position.z=ZF/2; escena.add(piso);
+const grilla=new THREE.GridHelper(40,40,0x1a2a5a,0x101836); grilla.position.set(0,0.01,ZF/2); escena.add(grilla);
+const muroM=new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.5,transparent:true,opacity:0.6});
+[[-AX-0.25,ZF/2,0.5,-ZF],[AX+0.25,ZF/2,0.5,-ZF]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.8,d),muroM); m.position.set(x,0.4,z); escena.add(m); });
+const fondoM=new THREE.Mesh(new THREE.BoxGeometry(AX*2+1,0.8,0.5),muroM); fondoM.position.set(0,0.4,ZF-0.25); escena.add(fondoM);
+const paleta=new THREE.Mesh(new THREE.BoxGeometry(1,0.4,0.5),new THREE.MeshStandardMaterial({color:0xff3bd4,emissive:0xff3bd4,emissiveIntensity:0.6,roughness:0.3})); paleta.position.set(0,0.3,ZP); escena.add(paleta);
+const geoBola=new THREE.SphereGeometry(RB,20,14), matBola=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x88ccff,emissiveIntensity:0.6});
+const COLORES=[0xff3b5c,0xff8a1a,0xffd12e,0xb6ff00,0x0cf,0xb46bff];
+
+let bloques=[], bolas=[], poderes=[], pX=0, ancho=2.6, anchoMeta=2.6, tGrande=0, vidas=3, puntos=0, nivel=1, estado="menu", pegada=true, chispas=[], tAviso=0, ultimo=0;
+const tecla={};
+const DIBUJOS=[
+ ["XXXXXXXXXX","XXXXXXXXXX","XXXXXXXXXX","XXXXXXXXXX"],
+ ["..XXXXXX..",".XXDDDDXX.","XXDDDDDDXX",".XXXXXXXX.","..X....X.."],
+ ["X.X.X.X.X.",".X.X.X.X.X","DDDDDDDDDD","X.X.X.X.X.",".X.X.X.X.X"],
+ ["XXXX..XXXX","XDDX..XDDX","XXXX..XXXX","..........","DDDDDDDDDD","XXXXXXXXXX"],
+ ["DDDDDDDDDD","D........D","D.XXXXXX.D","D.XDDDDX.D","D.XXXXXX.D","DDDDDDDDDD"]];
+function armarNivel(){
+  bloques.forEach(b=>escena.remove(b.m)); bloques=[];
+  const dib=DIBUJOS[(nivel-1)%DIBUJOS.length], extra=Math.floor((nivel-1)/DIBUJOS.length);
+  dib.forEach((fila,f)=>[...fila].forEach((ch,c)=>{ if(ch===".") return;
+    const duro=ch==="D"||extra>0&&Math.random()<0.3, col=COLORES[f%COLORES.length], w=1.3, d=0.7;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w-0.08,0.6,d-0.08),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.45,roughness:0.4}));
+    const x=-AX+0.7+c*1.4, z=ZF+1.4+f*0.85; m.position.set(x,0.3,z); escena.add(m);
+    if(duro) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xffffff})));
+    bloques.push({m,x,z,w:w-0.08,d:d-0.08,vida:duro?2:1}); }));
+  $("nivelT").textContent="NIVEL "+nivel;
+}
+function nuevaBola(){ bolas.forEach(b=>escena.remove(b.m)); bolas=[]; const m=new THREE.Mesh(geoBola,matBola); escena.add(m); bolas.push({m,x:pX,z:ZP-0.6,vx:0,vz:0}); pegada=true; }
+function lanzar(){ if(!pegada||estado!=="jugando") return; pegada=false; const v=9+nivel*0.6; bolas[0].vx=(Math.random()-0.5)*4; bolas[0].vz=-v; tono(440,0.08,"square",0.05,1.5); }
+function empezar(){ $("menu").style.display="none"; $("fin").style.display="none"; vidas=3; puntos=0; nivel=1; ancho=anchoMeta=2.6; tGrande=0; poderes.forEach(p=>escena.remove(p.m)); poderes=[]; armarNivel(); nuevaBola(); estado="jugando"; pintaHud(); aviso("NIVEL 1"); }
+function pintaHud(){ $("vidasT").textContent="♥".repeat(Math.max(0,vidas)); $("puntosT").textContent=puntos; }
+function aviso(t){ $("aviso").textContent=t; tAviso=1.4; }
+function chispa(x,z,col){ for(let k=0;k<10;k++){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.12),new THREE.MeshBasicMaterial({color:col})); m.position.set(x,0.4,z); escena.add(m); chispas.push({m,v:new THREE.Vector3((Math.random()-0.5)*6,Math.random()*6,(Math.random()-0.5)*6),vida:0.6}); } }
+function soltarPoder(x,z){ if(Math.random()>0.16) return; const tipo=Math.random()<0.5?"multi":"grande";
+  const m=new THREE.Mesh(new THREE.TorusGeometry(0.35,0.12,8,16),new THREE.MeshBasicMaterial({color:tipo==="multi"?0xb6ff00:0xffd12e})); m.position.set(x,0.4,z); escena.add(m); poderes.push({m,tipo,x,z}); }
+function paso(dt){
+  // paleta
+  let mv=(tecla.arrowright||tecla.d?1:0)-(tecla.arrowleft||tecla.a?1:0); if(mv) pX+=mv*14*dt;
+  pX=Math.max(-AX+ancho/2,Math.min(AX-ancho/2,pX));
+  if(tGrande>0){ tGrande-=dt; if(tGrande<=0) anchoMeta=2.6; } ancho+=(anchoMeta-ancho)*Math.min(1,dt*6);
+  paleta.scale.x=ancho; paleta.position.x=pX;
+  // bolas
+  const sub=3;
+  bolas.forEach(b=>{
+    if(pegada){ b.x=pX; b.z=ZP-0.6; return; }
+    for(let s=0;s<sub;s++){
+      b.x+=b.vx*dt/sub; b.z+=b.vz*dt/sub;
+      if(b.x<-AX+RB){ b.x=-AX+RB; b.vx=Math.abs(b.vx); tono(300,0.03,"triangle",0.03); } if(b.x>AX-RB){ b.x=AX-RB; b.vx=-Math.abs(b.vx); tono(300,0.03,"triangle",0.03); }
+      if(b.z<ZF+RB){ b.z=ZF+RB; b.vz=Math.abs(b.vz); tono(300,0.03,"triangle",0.03); }
+      // paleta: el angulo depende de donde pega
+      if(b.vz>0 && b.z>ZP-0.25-RB && b.z<ZP+0.3 && Math.abs(b.x-pX)<ancho/2+RB){
+        const off=(b.x-pX)/(ancho/2), v=Math.hypot(b.vx,b.vz)*1.01, a=off*1.05; b.vx=Math.sin(a)*v; b.vz=-Math.cos(a)*v; b.z=ZP-0.25-RB; tono(520,0.05,"square",0.05); }
+      // bloques
+      for(const k of bloques){ if(k.vida<=0) continue;
+        const cx=Math.max(k.x-k.w/2,Math.min(b.x,k.x+k.w/2)), cz=Math.max(k.z-k.d/2,Math.min(b.z,k.z+k.d/2)), dx=b.x-cx, dz=b.z-cz;
+        if(dx*dx+dz*dz<RB*RB){
+          if(Math.abs(dx)>Math.abs(dz)) b.vx=Math.sign(dx||-b.vx)*Math.abs(b.vx); else b.vz=Math.sign(dz||-b.vz)*Math.abs(b.vz);
+          k.vida--; puntos+=10*nivel;
+          if(k.vida<=0){ escena.remove(k.m); chispa(k.x,k.z,k.m.material.color.getHex()); soltarPoder(k.x,k.z); tono(700+Math.random()*300,0.06,"sine",0.05); }
+          else { k.m.children.forEach(c=>k.m.remove(c)); k.m.material.emissiveIntensity=0.15; tono(400,0.05,"square",0.04); }
+          break; } }
+    }
+    b.m.position.set(b.x,RB,b.z);
+  });
+  bolas.forEach(b=>{ if(b.z>ZP+2) b.fuera=true; });
+  bolas=bolas.filter(b=>{ if(b.fuera){ escena.remove(b.m); return false; } return true; });
+  if(!bolas.length){ vidas--; pintaHud(); tono(150,0.4,"sawtooth",0.07,0.4); if(vidas<=0){ fin(false); return; } aviso("¡SE TE ESCAPÓ!"); nuevaBola(); }
+  bloques=bloques.filter(k=>k.vida>0); pintaHud();
+  if(!bloques.length){ nivel++; aviso("¡NIVEL "+nivel+"!"); [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,0.12,"triangle",0.07),i*80)); armarNivel(); nuevaBola(); }
+  // poderes que caen hacia la paleta
+  poderes.forEach(p=>{ p.z+=5*dt; p.m.position.set(p.x,0.4,p.z); p.m.rotation.y+=dt*4;
+    if(p.z>ZP-0.4 && p.z<ZP+0.4 && Math.abs(p.x-pX)<ancho/2+0.3){ p.fuera=true; tono(990,0.12,"sine",0.06,1.5);
+      if(p.tipo==="grande"){ anchoMeta=4.2; tGrande=12; aviso("▬ PALETA GRANDE"); }
+      else if(bolas.length){ const base=bolas[0]; for(const a of [-0.5,0.5]){ const m=new THREE.Mesh(geoBola,matBola); escena.add(m); const v=Math.hypot(base.vx,base.vz)||10; bolas.push({m,x:base.x,z:base.z,vx:Math.sin(a)*v,vz:-Math.cos(a)*v}); } aviso("●● ¡MÁS BOLAS!"); } }
+    if(p.z>ZP+2) p.fuera=true; });
+  poderes=poderes.filter(p=>{ if(p.fuera){ escena.remove(p.m); return false; } return true; });
+}
+function fin(){ estado="fin"; const nuevo=puntos>leer(); if(nuevo) guardar(puntos); $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"FIN DEL JUEGO"; $("finP").textContent=puntos+" puntos · llegaste al nivel "+nivel+" · récord "+leer(); $("fin").style.display="flex"; }
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?85:55; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle);
+  const ahora=performance.now(), dt=Math.min(0.033,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="jugando") paso(dt);
+  chispas.forEach(c=>{ c.vida-=dt; c.v.y-=14*dt; c.m.position.addScaledVector(c.v,dt); }); chispas=chispas.filter(c=>{ if(c.vida<=0){ escena.remove(c.m); return false; } return true; });
+  cam.position.set(pX*0.25,10.5,4.8); cam.lookAt(0,0,ZF*0.5);
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+armarNivel(); nuevaBola(); bucle();
+// mover la paleta con el mouse / dedo: proyectar al plano del piso
+const ray=new THREE.Raycaster(), plano=new THREE.Plane(new THREE.Vector3(0,1,0),0), v2=new THREE.Vector2(), hit=new THREE.Vector3();
+function aPaleta(e){ v2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1); ray.setFromCamera(v2,cam); if(ray.ray.intersectPlane(plano,hit)) pX=hit.x; }
+addEventListener("pointermove",e=>{ if(estado==="jugando"&&(e.pointerType==="mouse"||e.buttons)) aPaleta(e); });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; aPaleta(e); lanzar(); });
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); tecla[k]=true; if(k===" "){ e.preventDefault(); if($("fin").style.display==="flex") empezar(); else lanzar(); } if(k.startsWith("arrow")) e.preventDefault(); });
+addEventListener("keyup",e=>{ tecla[e.key.toLowerCase()]=false; });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: "+leer()+" puntos";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
