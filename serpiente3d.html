@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Serpiente 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas#cv3{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none;font-weight:900;font-size:20px}
+  #largoT{color:#b6ff00;text-shadow:0 0 10px #b6ff00} #recT{color:#ffd12e}
+  #mapaS{position:absolute;bottom:12px;right:12px;border:1px solid rgba(182,255,0,.4);border-radius:8px;background:rgba(2,3,10,.6)}
+  #aviso{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:28px;font-weight:900;pointer-events:none;text-shadow:0 0 16px #b6ff00}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #b6ff00,0 0 40px #0cf}
+  p{margin:14px 0 22px;color:#cfe8b0;line-height:1.6;font-size:16px;max-width:460px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #b6ff00;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #b6ff00}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="cv3"></canvas>
+<div id="hud"><span id="largoT">largo 3</span><span id="recT"></span></div>
+<canvas id="mapaS" width="120" height="120"></canvas>
+<div id="aviso"></div>
+<div id="menu">
+  <h1>SERPIENTE 3D</h1>
+  <p>Eres la serpiente: la cámara va detrás de tu cabeza. Gira a la izquierda o a la derecha para comer las manzanas (las doradas valen 3). No choques con los muros ni con tu propia cola. Cada manzana te hace más rápida.</p>
+  <button id="empezar">JUGAR</button>
+  <div class="teclas">◄ ► o A D para girar · en el celular toca el lado izquierdo o derecho</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">¡CHOCASTE!</h1><p id="finP"></p><button id="otra">OTRA VEZ</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_serpiente3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+const N=22, C=1;   // grilla de 22×22
+const DIRS=[[0,-1],[1,0],[0,1],[-1,0]];   // arriba, derecha, abajo, izquierda (en la grilla)
+const render=new THREE.WebGLRenderer({canvas:$("cv3"),antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio));
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x03050f); escena.fog=new THREE.Fog(0x03050f,10,34);
+const cam=new THREE.PerspectiveCamera(70,1,0.05,100);
+escena.add(new THREE.HemisphereLight(0xdfe8ff,0x102010,0.75)); const sol=new THREE.DirectionalLight(0xffffff,0.6); sol.position.set(5,15,8); escena.add(sol);
+// piso a cuadros y muros de neon
+const cv=document.createElement("canvas"); cv.width=cv.height=64; const cx=cv.getContext("2d"); cx.fillStyle="#071408"; cx.fillRect(0,0,64,64); cx.fillStyle="#0a1c0c"; cx.fillRect(0,0,32,32); cx.fillRect(32,32,32,32);
+const tex=new THREE.CanvasTexture(cv); tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(N/2,N/2); tex.magFilter=THREE.NearestFilter;
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(N,N),new THREE.MeshLambertMaterial({map:tex})); piso.rotation.x=-Math.PI/2; piso.position.set(N/2-0.5,0,N/2-0.5); escena.add(piso);
+const muroM=new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.55});
+[[N/2-0.5,-1,N+2,1],[N/2-0.5,N,N+2,1],[-1,N/2-0.5,1,N],[N,N/2-0.5,1,N]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.2,d),muroM); m.position.set(x,0.6,z); escena.add(m); });
+const geoSeg=new THREE.BoxGeometry(0.86,0.7,0.86), matCabeza=new THREE.MeshStandardMaterial({color:0xb6ff00,emissive:0xb6ff00,emissiveIntensity:0.5,roughness:0.4});
+const geoManz=new THREE.SphereGeometry(0.38,16,12);
+let cuerpo=[], mallas=[], dir=1, dirSig=[], manzana=null, manzanaM=null, dorada=false, vel=0.16, acum=0, prog=0, estado="menu", ultimo=0, comidas=0, tAviso=0, camAng=0;
+function colorSeg(i){ return new THREE.Color().setHSL(0.27-Math.min(0.2,i*0.006),1,0.5-Math.min(0.2,i*0.004)); }
+function sincronizarMallas(){
+  while(mallas.length<cuerpo.length){ const i=mallas.length, m=new THREE.Mesh(geoSeg,i===0?matCabeza:new THREE.MeshStandardMaterial({color:colorSeg(i),emissive:colorSeg(i),emissiveIntensity:0.3,roughness:0.5})); escena.add(m); mallas.push(m); }
+  while(mallas.length>cuerpo.length) escena.remove(mallas.pop());
+}
+function ponerManzana(){
+  const libres=[]; for(let x=0;x<N;x++) for(let z=0;z<N;z++) if(!cuerpo.some(s=>s.x===x&&s.z===z)) libres.push({x,z});
+  manzana=libres[Math.floor(Math.random()*libres.length)]; dorada=Math.random()<0.18;
+  if(manzanaM) escena.remove(manzanaM);
+  manzanaM=new THREE.Mesh(geoManz,new THREE.MeshStandardMaterial({color:dorada?0xffd12e:0xff3b5c,emissive:dorada?0xffa000:0xff1a40,emissiveIntensity:0.7,metalness:dorada?0.6:0.1}));
+  manzanaM.add(new THREE.PointLight(dorada?0xffd12e:0xff3b5c,1,5)); escena.add(manzanaM);
+}
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  mallas.forEach(m=>escena.remove(m)); mallas=[];
+  cuerpo=[{x:11,z:14},{x:11,z:15},{x:11,z:16}].map(s=>({...s,px:s.x,pz:s.z})); dir=0; dirSig=[]; vel=0.16; acum=0; prog=0; comidas=0; camAng=0;
+  ponerManzana(); sincronizarMallas(); estado="jugando"; pintaHud();
+}
+function pintaHud(){ $("largoT").textContent="largo "+cuerpo.length; $("recT").textContent="récord "+leer(); }
+function girar(lado){ if(estado!=="jugando") return; const base=dirSig.length?dirSig[dirSig.length-1]:dir; if(dirSig.length<2) dirSig.push((base+(lado>0?1:3))%4); tono(lado>0?520:440,0.03,"triangle",0.03); }
+function avanzar(){
+  if(dirSig.length) dir=dirSig.shift();
+  const c=cuerpo[0], nx=c.x+DIRS[dir][0], nz=c.z+DIRS[dir][1];
+  const come=manzana&&nx===manzana.x&&nz===manzana.z;
+  const choca=nx<0||nz<0||nx>=N||nz>=N||cuerpo.slice(0,come?cuerpo.length:cuerpo.length-1).some(s=>s.x===nx&&s.z===nz);
+  if(choca){ morir(); return; }
+  cuerpo.forEach(s=>{ s.px=s.x; s.pz=s.z; });
+  const cola=cuerpo[cuerpo.length-1];
+  for(let i=cuerpo.length-1;i>0;i--){ cuerpo[i].x=cuerpo[i-1].x; cuerpo[i].z=cuerpo[i-1].z; }
+  c.x=nx; c.z=nz;
+  if(come){ const crece=dorada?3:1; for(let k=0;k<crece;k++) cuerpo.push({x:cola.px,z:cola.pz,px:cola.px,pz:cola.pz}); comidas++; vel=Math.max(0.07,vel*0.965);
+    tono(dorada?990:780,0.1,"sine",0.07,1.5); if(dorada) aviso("¡DORADA! +3"); ponerManzana(); sincronizarMallas(); pintaHud(); }
+}
+function morir(){ estado="fin"; tono(140,0.5,"sawtooth",0.08,0.4); const nuevo=cuerpo.length>leer(); if(nuevo) guardar(cuerpo.length);
+  setTimeout(()=>{ $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"¡CHOCASTE!"; $("finP").textContent="Largo "+cuerpo.length+" · "+comidas+" manzanas · récord "+leer(); $("fin").style.display="flex"; },700); }
+function aviso(t){ $("aviso").textContent=t; tAviso=1.2; }
+function mapa(){ const c=$("mapaS"), x=c.getContext("2d"), k=c.width/N; x.clearRect(0,0,c.width,c.width);
+  if(manzana){ x.fillStyle=dorada?"#ffd12e":"#ff3b5c"; x.fillRect(manzana.x*k,manzana.z*k,k,k); }
+  cuerpo.forEach((s,i)=>{ x.fillStyle=i?"#5f8f00":"#b6ff00"; x.fillRect(s.x*k,s.z*k,k,k); }); }
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?85:70; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0, t=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  const ahora=performance.now(), dt=Math.min(0.05,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="jugando"){ acum+=dt; while(acum>=vel&&estado==="jugando"){ acum-=vel; avanzar(); } prog=Math.min(1,acum/vel); }
+  // dibujar con movimiento suave entre casillas
+  cuerpo.forEach((s,i)=>{ if(!mallas[i]) return; const k=estado==="jugando"?prog:1; mallas[i].position.set(s.px+(s.x-s.px)*k,0.36,s.pz+(s.z-s.pz)*k); mallas[i].scale.setScalar(i===0?1.08:Math.max(0.6,1-i*0.004)); });
+  if(manzanaM){ manzanaM.position.set(manzana.x,0.45+Math.sin(t*0.08)*0.08,manzana.z); manzanaM.rotation.y+=0.04; }
+  // camara detras de la cabeza; gira suave hacia la direccion
+  if(cuerpo.length){ const meta=-dir*Math.PI/2; let d=meta-camAng; while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI; camAng+=d*Math.min(1,dt*8);
+    const h=mallas[0]?mallas[0].position:new THREE.Vector3(11,0,14), fx=Math.sin(-camAng), fz=-Math.cos(-camAng);
+    cam.position.set(h.x-fx*4.2,4.2,h.z-fz*4.2); cam.lookAt(h.x+fx*5,0,h.z+fz*5);
+    if(mallas[0]) mallas[0].rotation.y=camAng; }
+  else { cam.position.set(N/2,18,N+6); cam.lookAt(N/2,0,N/2); }
+  render.render(escena,cam);
+  if(t%4===0) mapa();
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+bucle();
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase();
+  if($("fin").style.display==="flex"&&(k===" "||k==="enter")){ e.preventDefault(); empezar(); return; }
+  if(k==="arrowleft"||k==="a"){ e.preventDefault(); if(!e.repeat) girar(-1); } else if(k==="arrowright"||k==="d"){ e.preventDefault(); if(!e.repeat) girar(1); } });
+$("cv3").addEventListener("pointerdown",e=>{ girar(e.clientX<innerWidth/2?-1:1); });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: largo "+leer();
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
