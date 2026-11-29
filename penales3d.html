@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Penales 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none;cursor:crosshair}
+  #marcador{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(2,3,10,.7);border:1px solid rgba(182,255,0,.4);border-radius:12px;padding:8px 14px;font-weight:900;text-align:center;pointer-events:none}
+  .fila{display:flex;gap:6px;align-items:center;justify-content:center;font-size:14px;margin:2px 0}
+  .fila b{width:56px;text-align:left}
+  .p{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid #557}
+  .p.g{background:#b6ff00;border-color:#b6ff00} .p.f{background:#ff3b5c;border-color:#ff3b5c}
+  #turno{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-weight:800;font-size:16px;pointer-events:none;text-shadow:0 0 8px #000}
+  #aviso{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:46px;font-weight:900;pointer-events:none}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.72)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #b6ff00,0 0 40px #0cf}
+  p{margin:14px 0 22px;color:#cfe8b0;line-height:1.6;font-size:16px;max-width:480px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #b6ff00;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #b6ff00}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+</style>
+</head>
+<body>
+<div id="marcador"><div class="fila"><b>TÚ</b><span id="pYo"></span><span id="nYo">0</span></div><div class="fila"><b>COMPU</b><span id="pCpu"></span><span id="nCpu">0</span></div></div>
+<div id="turno"></div>
+<div id="aviso"></div>
+<div id="menu">
+  <h1>PENALES 3D</h1>
+  <p><b>Cuando pateas:</b> apunta con el mouse o el dedo dentro del arco y haz clic. Mientras más cerca de los palos, más difícil para el arquero… pero puedes errar.<br><b>Cuando atajas:</b> lánzate con ◄ ▲ ► (o tocando izquierda, centro o derecha) justo cuando el delantero patea.</p>
+  <button id="empezar">A LA CANCHA</button>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT"></h1><p id="finP"></p><button id="otra">OTRA TANDA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_penales3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* medidas reales: arco de 7,32 × 2,44 m, punto penal a 11 m */
+const AA=7.32, AL=2.44, ZA=-11;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x04071a); escena.fog=new THREE.Fog(0x04071a,30,70);
+const cam=new THREE.PerspectiveCamera(50,1,0.1,200);
+escena.add(new THREE.HemisphereLight(0xdfe9ff,0x1a3a1a,0.9)); const foco=new THREE.DirectionalLight(0xffffff,0.7); foco.position.set(3,12,6); escena.add(foco);
+// cancha con franjas
+for(let i=0;i<14;i++){ const f=new THREE.Mesh(new THREE.PlaneGeometry(60,4),new THREE.MeshLambertMaterial({color:i%2?0x1f7a35:0x23883b})); f.rotation.x=-Math.PI/2; f.position.set(0,0,-i*4+12); escena.add(f); }
+const linea=(x1,z1,x2,z2)=>{ const l=new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(x2-x1,z2-z1)||0.12,0.12),new THREE.MeshBasicMaterial({color:0xffffff})); l.rotation.x=-Math.PI/2; l.rotation.z=-Math.atan2(z2-z1,x2-x1); l.position.set((x1+x2)/2,0.01,(z1+z2)/2); escena.add(l); };
+linea(-20,ZA,20,ZA); linea(-20.15,ZA+16.5,20.15,ZA+16.5); linea(-20.15,ZA,-20.15,ZA+16.5); linea(20.15,ZA,20.15,ZA+16.5); linea(-9.16,ZA+5.5,9.16,ZA+5.5); linea(-9.16,ZA,-9.16,ZA+5.5); linea(9.16,ZA,9.16,ZA+5.5);
+const punto=new THREE.Mesh(new THREE.CircleGeometry(0.15,16),new THREE.MeshBasicMaterial({color:0xffffff})); punto.rotation.x=-Math.PI/2; punto.position.set(0,0.012,0); escena.add(punto);
+// arco y red
+const matPalo=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x555555});
+[[-AA/2,AL/2,0,0.12,AL],[AA/2,AL/2,0,0.12,AL]].forEach(([x,y])=>{ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,AL,10),matPalo); p.position.set(x,y,ZA); escena.add(p); });
+const trav=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,AA+0.12,10),matPalo); trav.rotation.z=Math.PI/2; trav.position.set(0,AL,ZA); escena.add(trav);
+const red=new THREE.Mesh(new THREE.BoxGeometry(AA,AL,2,24,8,6),new THREE.MeshBasicMaterial({color:0xdfe9ff,wireframe:true,transparent:true,opacity:0.22})); red.position.set(0,AL/2,ZA-1); escena.add(red);
+// tribuna con luces
+for(let i=0;i<40;i++){ const c=new THREE.Mesh(new THREE.BoxGeometry(1.4,1,0.6),new THREE.MeshLambertMaterial({color:[0xff3b5c,0x0cf,0xffd12e,0xb6ff00,0xff3bd4][i%5]})); c.position.set(-28+i*1.45,2+Math.random()*1.5,ZA-9); escena.add(c); }
+// personas
+function jugador(col){ const g=new THREE.Group();
+  const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.32),new THREE.MeshLambertMaterial({color:col})); cuerpo.position.y=1.2; g.add(cuerpo);
+  const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,10),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabeza.position.y=1.8; g.add(cabeza);
+  const short=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.3,0.32),new THREE.MeshLambertMaterial({color:0x111133})); short.position.y=0.7; g.add(short);
+  [-0.16,0.16].forEach(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.6,0.2),new THREE.MeshLambertMaterial({color:0xf1c27d})); p.position.set(x,0.3,0); g.add(p); });
+  [-0.4,0.4].forEach(x=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.65,0.18),new THREE.MeshLambertMaterial({color:col})); b.position.set(x,1.25,0); g.add(b); g.userData[x<0?"bi":"bd"]=b; });
+  escena.add(g); return g; }
+const arquero=jugador(0xffd12e), pateador=jugador(0x0cf);
+const pelota=new THREE.Mesh(new THREE.SphereGeometry(0.11,20,14),new THREE.MeshLambertMaterial({color:0xffffff})); escena.add(pelota);
+const mira=new THREE.Mesh(new THREE.RingGeometry(0.16,0.22,24),new THREE.MeshBasicMaterial({color:0xff3b5c,transparent:true,opacity:0.9})); escena.add(mira);
+
+let fase="menu", ronda=0, goles={yo:0,cpu:0}, hist={yo:[],cpu:[]}, quien="yo", tiro=null, apunta={x:0,y:1.2}, arq={x:0,y:0,lado:0,t:0,tirado:false}, espera=0, tAviso=0, t=0, ultimo=0, ganadas=0;
+function zonaAleatoria(){ return {x:(Math.random()*2-1)*(AA/2-0.35), y:0.2+Math.random()*(AL-0.45)}; }
+function reiniciarJugada(){
+  tiro=null; arq={x:0,y:0,lado:0,t:0,tirado:false,ang:0}; pelota.position.set(0,0.11,0);
+  if(quien==="yo"){ $("turno").textContent="TÚ PATEAS · apunta y haz clic"; pateador.position.set(-1.1,0,1.3); arquero.position.set(0,0,ZA+0.3); cam.userData.modo="patear"; }
+  else { $("turno").textContent="¡ATAJA! · ◄ ▲ ► o toca izquierda / centro / derecha cuando patee"; pateador.position.set(0.3,0,2.2); arquero.position.set(0,0,ZA+0.3); cam.userData.modo="atajar"; espera=1.4+Math.random()*0.9; }
+  fase="listo";
+}
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  ronda=0; goles={yo:0,cpu:0}; hist={yo:[],cpu:[]}; quien="yo"; pintaMarcador(); reiniciarJugada();
+}
+function patear(obj,desdeCpu){
+  if(fase!=="listo") return;
+  // errar un poco: mientras mas cerca del palo, mas facil irse afuera
+  const err=desdeCpu?0.35:0.28, x=obj.x+(Math.random()-0.5)*err, y=Math.max(0.12,obj.y+(Math.random()-0.5)*err);
+  tiro={x0:0,y0:0.11,z0:0,x,y,z:ZA,t:0,dur:0.55+Math.random()*0.15,curva:(Math.random()-0.5)*0.6,resultado:null};
+  fase="vuela"; tono(140,0.15,"square",0.07,0.6);
+  if(quien==="yo"){ // el arquero de la compu adivina un lado (acierta mas si el tiro va al centro)
+    const lado=Math.abs(x)<1.2?0:Math.sign(x), adivina=Math.random()<0.38;
+    arq.lado=adivina?lado:[-1,0,1].filter(l=>l!==lado)[Math.floor(Math.random()*2)]; arq.objY=y; arq.tirado=true; arq.t=0;
+  }
+}
+function lanzarme(lado){ if(quien!=="cpu"||arq.tirado||(fase!=="listo"&&fase!=="vuela")) return; arq.lado=lado; arq.tirado=true; arq.t=0; arq.objY=lado===0?1.9:1.1; tono(300,0.08,"triangle",0.05); }
+function resolver(){
+  const b=tiro; let gol=Math.abs(b.x)<AA/2-0.08 && b.y<AL-0.08;
+  const fuera=!gol;
+  let atajo=false;
+  if(!fuera){ // ¿el arquero llega?
+    const kx=arq.x, alcanceX=arq.lado===0?1.0:1.35, alcanceY=arq.lado===0?2.35:1.9;
+    if(Math.abs(b.x-kx)<alcanceX && b.y<alcanceY) atajo=true;
+  }
+  gol=gol&&!atajo;
+  const lista=hist[quien]; lista.push(gol); if(gol) goles[quien]++;
+  if(gol){ aviso("¡GOOOL!",quien==="yo"?"#b6ff00":"#ff3b5c"); [523,659,784].forEach((f,i)=>setTimeout(()=>tono(f,0.14,"triangle",0.07),i*90)); }
+  else if(atajo){ aviso(quien==="yo"?"¡ATAJÓ!":"¡ATAJASTE!",quien==="yo"?"#ff3b5c":"#b6ff00"); tono(220,0.25,"square",0.07,1.5); }
+  else { aviso("¡AFUERA!","#ffd12e"); tono(180,0.3,"sawtooth",0.06,0.6); }
+  pintaMarcador(); fase="pausa"; espera=1.8; b.resultado=gol?"gol":atajo?"atajo":"fuera";
+}
+function siguienteTurno(){
+  if(quien==="yo"){ quien="cpu"; reiniciarJugada(); return; }
+  ronda++; quien="yo";
+  const a=goles.yo, c=goles.cpu, ty=hist.yo.length, tc=hist.cpu.length;
+  if(ronda<5){ const restanYo=5-ty, restanC=5-tc; if(a>c+restanC||c>a+restanYo){ terminar(); return; } }
+  else if(a!==c){ terminar(); return; }
+  reiniciarJugada();
+}
+function terminar(){
+  fase="fin"; const gane=goles.yo>goles.cpu; if(gane) guardar(leer()+1);
+  $("finT").textContent=gane?"¡GANASTE LA TANDA!":"GANÓ LA COMPU"; $("finP").textContent=goles.yo+" a "+goles.cpu+" · tandas ganadas: "+leer(); $("fin").style.display="flex";
+}
+function aviso(txt,col){ $("aviso").textContent=txt; $("aviso").style.color=col; $("aviso").style.textShadow="0 0 20px "+col; tAviso=1.4; }
+function pintaMarcador(){ ["yo","cpu"].forEach(q=>{ const h=hist[q], n=Math.max(5,h.length); let s=""; for(let i=0;i<n;i++) s+='<span class="p '+(h[i]===true?"g":h[i]===false?"f":"")+'"></span>'; $("p"+(q==="yo"?"Yo":"Cpu")).innerHTML=s; $("n"+(q==="yo"?"Yo":"Cpu")).textContent=goles[q]; }); }
+
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?75:50; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  const ahora=performance.now(), dt=Math.min(0.05,(ahora-ultimo)/1000); ultimo=ahora;
+  if(fase==="listo" && quien==="cpu"){ espera-=dt; if(espera<=0) patear(zonaAleatoria(),true); }
+  if(tiro && fase==="vuela"){
+    tiro.t+=dt/tiro.dur; const k=Math.min(1,tiro.t);
+    const x=tiro.x0+(tiro.x-tiro.x0)*k+Math.sin(k*Math.PI)*tiro.curva, y=tiro.y0+(tiro.y-tiro.y0)*k+Math.sin(k*Math.PI)*0.35, z=tiro.z0+(tiro.z-tiro.z0)*k;
+    pelota.position.set(x,y,z); pelota.rotation.x-=0.4;
+    if(k>=1) resolver();
+  }
+  if(fase==="pausa"){ espera-=dt; if(tiro&&tiro.resultado==="gol"&&pelota.position.z>ZA-1.6) pelota.position.z-=dt*3; else if(tiro&&tiro.resultado!=="gol"){ pelota.position.z+=dt*4; pelota.position.y=Math.max(0.11,pelota.position.y-dt*2); } if(espera<=0) siguienteTurno(); }
+  // arquero: se lanza hacia su lado
+  if(arq.tirado){ arq.t=Math.min(1,arq.t+dt*2.6); const destino=arq.lado*2.3; arq.x+=(destino-arq.x)*Math.min(1,dt*6); arq.ang=-arq.lado*Math.min(1.2,arq.t*1.6); arq.y=arq.lado===0?Math.sin(arq.t*Math.PI)*0.6:Math.sin(arq.t*Math.PI)*0.35; }
+  else if(fase==="listo"){ arq.x=Math.sin(t*0.05)*0.4; arq.ang=0; arq.y=0; }
+  arquero.position.set(arq.x,arq.y,ZA+0.3); arquero.rotation.set(0,0,arq.ang||0);
+  if(arquero.userData.bi){ const brazos=arq.tirado?-2.6:0.3; arquero.userData.bi.rotation.z=-brazos*0.5; arquero.userData.bd.rotation.z=brazos*0.5; }
+  // camara
+  if(cam.userData.modo==="atajar"){ cam.position.set(0,1.6,ZA-1.2); cam.lookAt(0,0.9,2); mira.visible=false; pateador.rotation.y=Math.PI; arquero.visible=false; }
+  else { cam.position.set(0.5,1.45,2.6); cam.lookAt(0,1.0,ZA); mira.visible=fase==="listo"; mira.position.set(apunta.x,apunta.y,ZA+0.05); arquero.visible=true; pateador.rotation.y=0.7; }
+  if(fase==="listo"&&quien==="cpu"&&espera<0.35){ pateador.position.z=2.2-(0.35-espera)*4; }
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+bucle(); pintaMarcador();
+// apuntar con el mouse / dedo: convertir la pantalla al plano del arco
+const ray=new THREE.Raycaster(), plano=new THREE.Plane(new THREE.Vector3(0,0,1),-ZA), v2=new THREE.Vector2(), hit=new THREE.Vector3();
+function aPlano(e){ v2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1); ray.setFromCamera(v2,cam); if(ray.ray.intersectPlane(plano,hit)){ apunta.x=Math.max(-AA/2-0.6,Math.min(AA/2+0.6,hit.x)); apunta.y=Math.max(0.12,Math.min(AL+0.5,hit.y)); } }
+addEventListener("pointermove",e=>{ if(quien==="yo"&&fase==="listo") aPlano(e); });
+render.domElement.addEventListener("pointerdown",e=>{
+  if(quien==="yo"&&fase==="listo"){ aPlano(e); patear({x:apunta.x,y:apunta.y}); return; }
+  if(quien==="cpu"){ const x=e.clientX/innerWidth; lanzarme(x<0.36?-1:x>0.64?1:0); } });
+addEventListener("keydown",e=>{ const k=e.key;
+  if($("fin").style.display==="flex"&&(k===" "||k==="Enter")){ e.preventDefault(); empezar(); return; }
+  if(k==="ArrowLeft"){ e.preventDefault(); if(quien==="cpu") lanzarme(-1); else apunta.x=Math.max(-AA/2,apunta.x-0.3); }
+  if(k==="ArrowRight"){ e.preventDefault(); if(quien==="cpu") lanzarme(1); else apunta.x=Math.min(AA/2,apunta.x+0.3); }
+  if(k==="ArrowUp"){ e.preventDefault(); if(quien==="cpu") lanzarme(0); else apunta.y=Math.min(AL,apunta.y+0.25); }
+  if(k==="ArrowDown"){ e.preventDefault(); if(quien==="yo") apunta.y=Math.max(0.15,apunta.y-0.25); }
+  if((k===" "||k==="Enter")&&quien==="yo"&&fase==="listo"){ e.preventDefault(); patear({x:apunta.x,y:apunta.y}); } });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Tandas ganadas: "+leer();
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>

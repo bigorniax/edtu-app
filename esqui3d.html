@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Esquí 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#cfe6ff;color:#0b1830}
+  canvas{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none;font-weight:900;font-size:20px;color:#fff;text-shadow:0 0 8px #0b1830,0 2px 4px #0b1830}
+  #aviso{position:absolute;top:28%;left:0;right:0;text-align:center;font-size:26px;font-weight:900;pointer-events:none;color:#fff;text-shadow:0 0 10px #0b1830}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(8,18,40,.85);text-align:center;padding:20px;color:#eaf6ff}
+  #fin{display:none;background:rgba(8,18,40,.7)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #0cf,0 0 40px #0cf}
+  p{margin:14px 0 22px;color:#bfe3ff;line-height:1.6;font-size:16px;max-width:460px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #0cf;background:rgba(0,0,0,.5);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #0cf}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9ab;font-size:13px}
+</style>
+</head>
+<body>
+<div id="hud"><span id="metros">0 m</span><span id="vel">0 km/h</span><span id="puertas">🚩 0</span></div>
+<div id="aviso"></div>
+<div id="menu">
+  <h1>ESQUÍ 3D</h1>
+  <p>Baja la montaña lo más lejos que puedas. Gira con las flechas o el dedo: mientras más derecho bajes, más rápido vas. Pasa entre las banderas para ganar puntos y salta en las rampas. ¡No choques con los árboles ni las rocas!</p>
+  <button id="empezar">BAJAR</button>
+  <div class="teclas">◄ ► girar · ▼ frenar · en el celular toca el lado izquierdo o derecho</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT">¡PORRAZO!</h1><p id="finP"></p><button id="otra">OTRA BAJADA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_esqui3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+const ANCHO=26;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0xbfdcff); escena.fog=new THREE.Fog(0xbfdcff,30,110);
+const cam=new THREE.PerspectiveCamera(62,1,0.1,250);
+escena.add(new THREE.HemisphereLight(0xffffff,0x9ab8d8,0.9)); const sol=new THREE.DirectionalLight(0xffffff,0.6); sol.position.set(-5,10,4); escena.add(sol);
+// la nieve: un plano largo que se mueve con el esquiador
+const nieve=new THREE.Mesh(new THREE.PlaneGeometry(400,400,40,40),new THREE.MeshLambertMaterial({color:0xf4f9ff})); nieve.rotation.x=-Math.PI/2; escena.add(nieve);
+const huellas=[]; for(let i=0;i<120;i++){ const h=new THREE.Mesh(new THREE.PlaneGeometry(0.12,0.6),new THREE.MeshBasicMaterial({color:0xc9dcf0})); h.rotation.x=-Math.PI/2; h.visible=false; escena.add(h); huellas.push(h); }
+// montañas de fondo
+for(let i=0;i<14;i++){ const m=new THREE.Mesh(new THREE.ConeGeometry(18+Math.random()*14,30+Math.random()*25,6),new THREE.MeshLambertMaterial({color:0xe8f1ff,flatShading:true})); m.position.set((i-7)*28,8,-170-Math.random()*30); escena.add(m); m.userData.fondo=true; }
+// esquiador
+const esq=new THREE.Group();
+const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.8,0.35),new THREE.MeshLambertMaterial({color:0xff3b5c})); cuerpo.position.y=1.05; esq.add(cuerpo);
+const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.22,12,10),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabeza.position.y=1.65; esq.add(cabeza);
+const gorro=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.35,10),new THREE.MeshLambertMaterial({color:0x0cf})); gorro.position.y=1.92; esq.add(gorro);
+const piernas=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.6,0.3),new THREE.MeshLambertMaterial({color:0x223355})); piernas.position.y=0.4; esq.add(piernas);
+[-0.16,0.16].forEach(x=>{ const s=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.05,1.8),new THREE.MeshLambertMaterial({color:0xffd12e})); s.position.set(x,0.05,-0.1); esq.add(s); });
+escena.add(esq);
+const geoTronco=new THREE.CylinderGeometry(0.18,0.25,1,6), geoCopa=new THREE.ConeGeometry(1.2,3,7), matTronco=new THREE.MeshLambertMaterial({color:0x6b4423}), matPino=new THREE.MeshLambertMaterial({color:0x1d6b3c,flatShading:true});
+const geoRoca=new THREE.DodecahedronGeometry(0.9,0), matRoca=new THREE.MeshLambertMaterial({color:0x7d8796,flatShading:true});
+
+let cosas=[], x=0, z=0, ang=0, v=8, salto=0, vy=0, metros=0, puertas=0, puntos=0, vivo=false, proxima=0, tAviso=0, t=0, ultimo=0, frena=false, huellaN=0;
+const giro={izq:false,der:false};
+function arbol(px,pz){ const g=new THREE.Group(); const tr=new THREE.Mesh(geoTronco,matTronco); tr.position.y=0.5; g.add(tr); const co=new THREE.Mesh(geoCopa,matPino); co.position.y=2.3; g.add(co); g.position.set(px,0,pz); const s=0.8+Math.random()*0.6; g.scale.setScalar(s); escena.add(g); cosas.push({m:g,tipo:"arbol",x:px,z:pz,r:0.55*s}); }
+function roca(px,pz){ const m=new THREE.Mesh(geoRoca,matRoca); m.position.set(px,0.3,pz); m.scale.set(1,0.6,1); escena.add(m); cosas.push({m,tipo:"roca",x:px,z:pz,r:0.85}); }
+function puerta(px,pz,ancho){ const g=new THREE.Group(); const col=Math.random()<0.5?0xff3b5c:0x0c7bff;
+  [-1,1].forEach(s=>{ const palo=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,1.8,6),new THREE.MeshLambertMaterial({color:0xffffff})); palo.position.set(s*ancho/2,0.9,0); g.add(palo);
+    const tela=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.5),new THREE.MeshLambertMaterial({color:col,side:THREE.DoubleSide})); tela.position.set(s*ancho/2-s*0.35,1.5,0); g.add(tela); });
+  g.position.set(px,0,pz); escena.add(g); cosas.push({m:g,tipo:"puerta",x:px,z:pz,ancho,hecha:false}); }
+function rampa(px,pz){ const m=new THREE.Mesh(new THREE.BoxGeometry(3,0.6,2.4),new THREE.MeshLambertMaterial({color:0x8fc7ff})); m.position.set(px,0.15,pz); m.rotation.x=-0.25; escena.add(m); cosas.push({m,tipo:"rampa",x:px,z:pz}); }
+function generar(hasta){
+  while(proxima>hasta){
+    const dif=Math.min(1,metros/2500);
+    const fila=proxima;
+    if(Math.random()<0.35){ const px=x*0.3+(Math.random()-0.5)*ANCHO*0.8; puerta(Math.max(-ANCHO+3,Math.min(ANCHO-3,px)),fila,Math.max(3,6-dif*2.5)); }
+    else if(Math.random()<0.08) rampa((Math.random()-0.5)*ANCHO*1.4,fila);
+    const n=2+Math.floor(Math.random()*(3+dif*5));
+    for(let i=0;i<n;i++){ const px=(Math.random()-0.5)*ANCHO*2; if(cosas.some(c=>c.tipo==="puerta"&&Math.abs(c.z-fila)<1&&Math.abs(c.x-px)<c.ancho)) continue; (Math.random()<0.8?arbol:roca)(px,fila+(Math.random()-0.5)*4); }
+    // bosque cerrado en los bordes
+    arbol(-ANCHO-2-Math.random()*6,fila); arbol(ANCHO+2+Math.random()*6,fila);
+    proxima-=Math.max(5,9-dif*4);
+  }
+}
+function limpiar(){ cosas.forEach(c=>escena.remove(c.m)); cosas=[]; }
+function empezar(){
+  $("menu").style.display="none"; $("fin").style.display="none";
+  limpiar(); x=0; z=0; ang=0; v=8; salto=0; vy=0; metros=0; puertas=0; puntos=0; proxima=-25; vivo=true; huellas.forEach(h=>h.visible=false);
+  generar(-120);
+}
+function aviso(txt,col){ $("aviso").textContent=txt; $("aviso").style.color=col||"#fff"; tAviso=1.2; }
+function choque(){
+  vivo=false; tono(110,0.6,"sawtooth",0.09,0.3);
+  const total=Math.floor(metros)+puertas*25, nuevo=total>leer(); if(nuevo) guardar(total);
+  setTimeout(()=>{ $("finT").textContent=nuevo?"¡NUEVO RÉCORD!":"¡PORRAZO!"; $("finP").textContent=Math.floor(metros)+" m + "+puertas+" banderas × 25 = "+total+" puntos · récord "+leer(); $("fin").style.display="flex"; },700);
+}
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?80:62; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  const ahora=performance.now(), dt=Math.min(0.05,(ahora-ultimo)/1000); ultimo=ahora;
+  if(vivo){
+    const g=(giro.der?1:0)-(giro.izq?1:0);
+    ang=Math.max(-1.25,Math.min(1.25,ang+g*2.4*dt)); if(!g) ang*=Math.pow(0.35,dt);
+    // gravedad: mas rapido mientras mas derecho; frenar con los esquis cruzados
+    const empuje=Math.cos(ang)*9-Math.abs(Math.sin(ang))*5-(frena?10:0);
+    v=Math.max(4,Math.min(34,v+(empuje*0.55-v*0.18)*dt));
+    const dx=Math.sin(ang)*v*dt, dz=-Math.cos(ang)*v*dt;
+    x+=dx; z+=dz; metros+=-dz;
+    if(Math.abs(x)>ANCHO+1){ x=Math.sign(x)*(ANCHO+1); }
+    if(salto>0||vy!==0){ vy-=22*dt; salto+=vy*dt; if(salto<=0){ salto=0; vy=0; tono(200,0.08,"triangle",0.05); } }
+    // choques
+    for(const c of cosas){
+      if(Math.abs(c.z-z)>2) continue;
+      if((c.tipo==="arbol"||c.tipo==="roca") && salto<1.2 && Math.hypot(c.x-x,c.z-z)<c.r+0.35){ choque(); break; }
+      if(c.tipo==="puerta" && !c.hecha && z<=c.z){ c.hecha=true; if(Math.abs(x-c.x)<c.ancho/2){ puertas++; aviso("🚩 +25","#ff3bd4"); tono(880,0.1,"sine",0.07,1.5); } else { v*=0.85; } }
+      if(c.tipo==="rampa" && salto===0 && Math.abs(c.x-x)<1.5 && Math.abs(c.z-z)<1.2){ vy=7+v*0.15; salto=0.01; aviso("¡SALTO!","#0cf"); tono(520,0.15,"square",0.05,1.6); }
+    }
+    cosas=cosas.filter(c=>{ if(c.z>z+12){ escena.remove(c.m); return false; } return true; });
+    generar(z-120);
+    // huellas en la nieve
+    if(salto===0 && t%3===0){ const h=huellas[huellaN++%huellas.length]; h.visible=true; h.position.set(x,0.01,z+0.6); h.rotation.z=-ang; }
+    $("metros").textContent=Math.floor(metros)+" m"; $("vel").textContent=Math.round(v*3.6)+" km/h"; $("puertas").textContent="🚩 "+puertas;
+  }
+  nieve.position.set(x,0,z-100);
+  escena.children.forEach(o=>{ if(o.userData.fondo) o.position.z=z-170; });
+  esq.position.set(x,salto,z); esq.rotation.set(0,-ang,0); esq.rotation.z=-ang*0.35; cuerpo.rotation.x=vivo?-0.25:1.2;
+  cam.position.set(x+Math.sin(ang)*-4,4.2+salto*0.5,z+7); cam.lookAt(x+Math.sin(ang)*4,0.5,z-10);
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+bucle();
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase();
+  if($("fin").style.display==="flex"&&(k===" "||k==="enter")){ e.preventDefault(); empezar(); return; }
+  if(k==="arrowleft"||k==="a"){ e.preventDefault(); giro.izq=true; } if(k==="arrowright"||k==="d"){ e.preventDefault(); giro.der=true; } if(k==="arrowdown"||k==="s"){ e.preventDefault(); frena=true; } });
+addEventListener("keyup",e=>{ const k=e.key.toLowerCase(); if(k==="arrowleft"||k==="a") giro.izq=false; if(k==="arrowright"||k==="d") giro.der=false; if(k==="arrowdown"||k==="s") frena=false; });
+const dedos=new Map();
+function recalcula(){ giro.izq=giro.der=false; dedos.forEach(l=>{ giro[l]=true; }); }
+render.domElement.addEventListener("pointerdown",e=>{ dedos.set(e.pointerId,e.clientX<innerWidth/2?"izq":"der"); recalcula(); });
+["pointerup","pointercancel"].forEach(t=>addEventListener(t,e=>{ dedos.delete(e.pointerId); recalcula(); }));
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Récord: "+leer()+" puntos";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
