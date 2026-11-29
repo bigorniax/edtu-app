@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Monstruo 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_monstruo3d_mejor", C=70;
+const {render,escena,cam}=K.escena({fondo:0x9fc8e8,niebla:[60,200],fov:58,lejos:400,suelo:0x5a6a5a,amb:0.9,sol:0.85});
+K.hud(["ciudadT","puntosT","tiempoT"],["acento","dorado",""]); K.barra("vidaB","#3bff8a","VIDA"); K.barra("furiaB","#ff3bd4","FURIA"); K.palanca();
+// suelo y calles
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(C*2+80,C*2+80),new THREE.MeshLambertMaterial({color:0x6a7a6a})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+for(let k=-C;k<=C;k+=20){ [[k,0,6,C*2],[0,k,C*2,6]].forEach(([x,z,w,d])=>{ const c=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshLambertMaterial({color:0x3a3a42})); c.rotation.x=-Math.PI/2; c.position.set(x,0.02,z); escena.add(c); }); }
+for(let i=0;i<24;i++){ const a=i/24*Math.PI*2, r=C+30+Math.random()*30, h=20+Math.random()*30; const m=new THREE.Mesh(new THREE.ConeGeometry(25,h,6),new THREE.MeshLambertMaterial({color:0x7a8a9a})); m.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r); escena.add(m); }
+// ---- el monstruo ----
+const mon=new THREE.Group(), V=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true}); const verde=V(0x4a9a3a), claro=V(0xa8d86a);
+const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(5,6,4),verde); cuerpo.position.y=8; mon.add(cuerpo); const panza=new THREE.Mesh(new THREE.BoxGeometry(3.6,4.6,0.4),claro); panza.position.set(0,7.6,-2.1); mon.add(panza);
+const cabeza=new THREE.Group(); cabeza.position.set(0,12.2,-0.8); mon.add(cabeza); const cr=new THREE.Mesh(new THREE.BoxGeometry(3.4,2.6,4),verde); cabeza.add(cr);
+const mand=new THREE.Mesh(new THREE.BoxGeometry(3,0.8,2.6),verde); mand.position.set(0,-1.3,-1); cabeza.add(mand); [-0.9,0.9].forEach(x=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.5,0.1),new THREE.MeshBasicMaterial({color:0xffee00})); o.position.set(x,0.6,-2.02); cabeza.add(o); });
+for(let k=0;k<6;k++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.6,1.8,4),V(0x2a6a2a)); p.position.set(0,11-k*1.6,2.1+k*0.1); p.rotation.x=0.4; mon.add(p); }
+const colaM=new THREE.Mesh(new THREE.ConeGeometry(1.6,9,8),verde); colaM.rotation.x=Math.PI/2.3; colaM.position.set(0,4,6); mon.add(colaM);
+const brazos=[-1,1].map(s=>{ const g=new THREE.Group(); g.position.set(s*3,10,-0.5); const b=new THREE.Mesh(new THREE.BoxGeometry(1.4,4,1.4),verde); b.position.y=-2; g.add(b); const pu=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.6,1.8),claro); pu.position.y=-4.3; g.add(pu); mon.add(g); return g; });
+const piernas=[-1,1].map(s=>{ const g=new THREE.Group(); g.position.set(s*1.6,5,0); const b=new THREE.Mesh(new THREE.BoxGeometry(2,5,2.2),verde); b.position.y=-2.5; g.add(b); mon.add(g); return g; });
+const rayo=new THREE.Mesh(new THREE.CylinderGeometry(0.6,1.6,40,12,1,true),new THREE.MeshBasicMaterial({color:0x5fe8ff,transparent:true,opacity:0.75})); rayo.rotation.x=-Math.PI/2; rayo.position.set(0,-0.6,-22); rayo.visible=false; cabeza.add(rayo);
+escena.add(mon);
+// ---- la ciudad ----
+let edificios=[], enemigos=[], balas=[], escombros=[], ciudad=0, puntos=0, tiempo=0, estado="menu", yo, golpeT=0, brazo=0, raton=null;
+const COLS=[0xc8b8a8,0xa8b8c8,0xd8c898,0xb8a8c8,0x98a8a8,0xe8d8c8];
+function edificio(x,z){ const w=6+Math.random()*5, d=6+Math.random()*5, pisos=2+Math.floor(Math.random()*(5+ciudad*2)); const g=new THREE.Group(), col=COLS[Math.floor(Math.random()*COLS.length)];
+  for(let p=0;p<pisos;p++){ const b=new THREE.Mesh(new THREE.BoxGeometry(w,3,d),new THREE.MeshLambertMaterial({color:col})); b.position.y=p*3+1.5; g.add(b);
+    const v=new THREE.Mesh(new THREE.BoxGeometry(w+0.05,0.8,d+0.05),new THREE.MeshLambertMaterial({color:0x3a5a7a,emissive:0x0a1a2a})); v.position.y=p*3+1.7; g.add(v); }
+  g.position.set(x,0,z); escena.add(g); edificios.push({g,x,z,w,d,pisos,hp:pisos*2,max:pisos*2,cae:0}); }
+function nuevaCiudad(){ ciudad++; edificios.forEach(b=>escena.remove(b.g)); enemigos.forEach(e=>escena.remove(e.g)); edificios=[]; enemigos=[];
+  for(let x=-C+10;x<C;x+=20) for(let z=-C+10;z<C;z+=20){ if(Math.hypot(x,z)<15||Math.random()<0.35) continue; edificio(x+(Math.random()-0.5)*2,z+(Math.random()-0.5)*2); }
+  tiempo=120; K.aviso("CIUDAD "+ciudad+": ¡destruye el 50%!","#b6ff00",2.4); hud(); }
+function empezar(){ [...balas,...escombros].forEach(o=>escena.remove(o.m)); balas=[]; escombros=[]; yo={x:0,z:0,ang:0,vida:100,furia:0,paso:0,rayo:0,inv:0}; ciudad=0; puntos=0; estado="jugando"; nuevaCiudad(); }
+function destruido(){ const tot=edificios.reduce((s,b)=>s+b.max,0), roto=edificios.reduce((s,b)=>s+(b.max-Math.max(0,b.hp)),0); return tot?roto/tot:0; }
+function hud(){ K.pon("ciudadT","CIUDAD "+ciudad+" · 🏙 "+Math.floor(destruido()*100)+"% / 50%"); K.pon("puntosT","⭐ "+puntos); K.pon("tiempoT","⏱ "+Math.max(0,Math.ceil(tiempo))); K.llenar("vidaB",yo.vida/100); K.llenar("furiaB",yo.furia/100); }
+function romperPiso(b,n){ for(let k=0;k<n&&b.hp>0;k++){ b.hp--; puntos+=15; if(b.hp%2===0){ const piso=b.g.children[b.g.children.length-2], vent=b.g.children[b.g.children.length-1]; if(piso){ b.g.remove(piso); if(vent) b.g.remove(vent);
+      for(let c=0;c<4;c++){ const m=new THREE.Mesh(new THREE.BoxGeometry(1.5+Math.random()*1.5,1+Math.random(),1.5+Math.random()*1.5),piso.material); m.position.set(b.x+(Math.random()-0.5)*b.w,piso.position.y,b.z+(Math.random()-0.5)*b.d); escena.add(m);
+        escombros.push({m,v:new THREE.Vector3((Math.random()-0.5)*10,4+Math.random()*6,(Math.random()-0.5)*10),r:new THREE.Vector3(Math.random()*4,Math.random()*4,Math.random()*4),t:2.5}); } } } }
+  K.explota(escena,new THREE.Vector3(b.x,b.g.children.length*1.5+1,b.z),0xc8b8a8,12,8); K.tono(70+Math.random()*40,0.3,"sawtooth",0.07,0.5);
+  if(b.hp<=0){ puntos+=b.max*20; yo.furia=Math.min(100,yo.furia+20); } hud();
+  if(destruido()>=0.5&&tiempo>0){ puntos+=Math.ceil(tiempo)*20; K.fanfarria(); K.aviso("¡CIUDAD "+ciudad+" DESTRUIDA! +"+Math.ceil(tiempo)*20,"#ffd12e",2.5); yo.vida=Math.min(100,yo.vida+40); tiempo=-1; setTimeout(()=>{ if(estado==="jugando") nuevaCiudad(); },2600); } }
+function golpear(){ if(estado!=="jugando"||golpeT>0) return; golpeT=0.4; brazo=1-brazo; K.tono(120,0.15,"sawtooth",0.05,0.5);
+  setTimeout(()=>{ const f=new THREE.Vector3(-Math.sin(yo.ang),0,-Math.cos(yo.ang)), punto=new THREE.Vector3(yo.x,0,yo.z).addScaledVector(f,6);
+    edificios.forEach(b=>{ if(b.hp>0&&Math.abs(punto.x-b.x)<b.w/2+3&&Math.abs(punto.z-b.z)<b.d/2+3) romperPiso(b,4); });
+    enemigos.forEach(e=>{ if(Math.hypot(e.x-punto.x,e.z-punto.z)<6&&e.y<14) aplastar(e); }); },180); }
+function aplastar(e){ if(e.muerto) return; e.muerto=true; puntos+=e.tipo==="heli"?120:80; yo.furia=Math.min(100,yo.furia+8); K.explota(escena,new THREE.Vector3(e.x,e.y+1,e.z),0xff8a1a,20,8); K.tono(90,0.3,"square",0.06,0.5); hud(); }
+function rugir(){ if(estado!=="jugando"||yo.furia<100||yo.rayo>0) return; yo.rayo=3.5; yo.furia=0; K.tono(80,1.2,"sawtooth",0.1,0.3); K.tono(120,1.2,"square",0.05,0.4); K.aviso("¡RAYO ATÓMICO!","#5fe8ff",1.5); hud(); }
+function enemigo(){ const tipo=Math.random()<0.4+ciudad*0.05?"heli":"tanque"; const a=Math.random()*Math.PI*2, r=40+Math.random()*25; const g=new THREE.Group(), L=c=>new THREE.MeshLambertMaterial({color:c});
+  if(tipo==="tanque"){ const b=new THREE.Mesh(new THREE.BoxGeometry(2.4,1,3.4),L(0x5a6a3a)); b.position.y=0.5; g.add(b); const t=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.7,1.4),L(0x4a5a2a)); t.position.y=1.3; g.add(t); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,2,6),L(0x222222)); c.rotation.x=Math.PI/2; c.position.set(0,1.3,-1.4); g.add(c); }
+  else { const c=new THREE.Mesh(new THREE.SphereGeometry(1.2,10,8),L(0x4a5a6a)); c.scale.z=1.6; g.add(c); const co=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,3.5),L(0x4a5a6a)); co.position.z=2.5; g.add(co); const ro=new THREE.Mesh(new THREE.BoxGeometry(6,0.08,0.35),L(0x111111)); ro.position.y=1.3; g.add(ro); g.userData.ro=ro; }
+  const x=yo.x+Math.cos(a)*r, z=yo.z+Math.sin(a)*r; g.position.set(x,0,z); escena.add(g); enemigos.push({g,tipo,x,z,y:tipo==="heli"?16+Math.random()*6:0,cad:2+Math.random()*2,ang:Math.random()*6}); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    if(tiempo>0){ tiempo-=dt; if(tiempo<=0){ tiempo=0; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"SE ACABÓ EL TIEMPO","Destruiste "+(ciudad-1)+" ciudades y el "+Math.floor(destruido()*100)+"% de la última · "+puntos+" puntos · récord "+K.leer(CLAVE)); } }
+    const e=K.ejes(); let giro=-e.x; if(!e.x&&raton&&!K.palancaXY){ const r=(raton.clientX/innerWidth-0.5)*2.2; giro=Math.abs(r)<0.1?0:-Math.max(-1,Math.min(1,r)); }
+    yo.ang+=giro*1.8*dt; const f=new THREE.Vector3(-Math.sin(yo.ang),0,-Math.cos(yo.ang)); const v=e.y*(e.y>0?9:5);
+    const nx=yo.x+f.x*v*dt, nz=yo.z+f.z*v*dt; const tapa=edificios.find(b=>b.hp>0&&Math.abs(nx-b.x)<b.w/2+2.2&&Math.abs(nz-b.z)<b.d/2+2.2&&b.hp>b.max*0.3);
+    if(!tapa){ yo.x=Math.max(-C,Math.min(C,nx)); yo.z=Math.max(-C,Math.min(C,nz)); } else if(Math.random()<dt*2) romperPiso(tapa,1);
+    if(Math.abs(e.y)>0.1){ yo.paso+=dt*6; if(Math.floor(yo.paso/Math.PI)!==Math.floor((yo.paso-dt*6)/Math.PI)){ K.tono(50,0.25,"sine",0.1,0.6); enemigos.forEach(q=>{ if(q.tipo==="tanque"&&Math.hypot(q.x-yo.x,q.z-yo.z)<4) aplastar(q); }); } }
+    golpeT-=dt; if(K.tecla[" "]||K.tecla.j||golpeando) golpear(); if(yo.inv>0) yo.inv-=dt;
+    if(yo.rayo>0){ yo.rayo-=dt; const ini=new THREE.Vector3(yo.x,12,yo.z); for(let d=4;d<40;d+=3){ const p=ini.clone().addScaledVector(f,d); edificios.forEach(b=>{ if(b.hp>0&&Math.abs(p.x-b.x)<b.w/2+1&&Math.abs(p.z-b.z)<b.d/2+1&&Math.random()<dt*6) romperPiso(b,1); }); enemigos.forEach(q=>{ if(Math.hypot(q.x-p.x,q.z-p.z)<4) aplastar(q); }); } }
+    // ejército
+    if(Math.random()<dt*(0.3+ciudad*0.15)&&enemigos.length<4+ciudad*2) enemigo();
+    enemigos.forEach(q=>{ const dx=yo.x-q.x, dz=yo.z-q.z, d=Math.hypot(dx,dz)||1;
+      if(q.tipo==="tanque"){ if(d>18){ q.x+=dx/d*4*dt; q.z+=dz/d*4*dt; } q.ang=Math.atan2(-dx,-dz); }
+      else { q.ang+=dt*0.5; q.x+=(yo.x+Math.cos(q.ang)*24-q.x)*dt*0.6; q.z+=(yo.z+Math.sin(q.ang)*24-q.z)*dt*0.6; q.g.userData.ro.rotation.y+=dt*30; }
+      q.g.position.set(q.x,q.y,q.z); q.g.rotation.y=q.tipo==="tanque"?q.ang:Math.atan2(-dx,-dz); q.cad-=dt;
+      if(q.cad<=0&&d<45){ q.cad=q.tipo==="heli"?1.8:2.6; const ini=new THREE.Vector3(q.x,q.y+1.3,q.z), meta=new THREE.Vector3(yo.x+(Math.random()-0.5)*3,6+Math.random()*6,yo.z+(Math.random()-0.5)*3); const m=new THREE.Mesh(new THREE.SphereGeometry(0.35,8,6),new THREE.MeshBasicMaterial({color:0xffb050}));
+        m.position.copy(ini); escena.add(m); balas.push({m,p:ini,v:meta.sub(ini).normalize().multiplyScalar(30),t:3}); K.tono(400,0.05,"square",0.02,0.5); } });
+    enemigos=enemigos.filter(q=>{ if(q.muerto){ escena.remove(q.g); return false; } return true; });
+    balas=balas.filter(b=>{ b.t-=dt; b.p.addScaledVector(b.v,dt); b.m.position.copy(b.p); if(Math.hypot(b.p.x-yo.x,b.p.z-yo.z)<3.2&&b.p.y<14){ if(yo.inv<=0){ yo.vida-=2; yo.inv=0.2; K.$("dolor").style.opacity=0.8; hud();
+          if(yo.vida<=0&&estado==="jugando"){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡EL EJÉRCITO TE VENCIÓ!","Llegaste a la ciudad "+ciudad+" · "+puntos+" puntos · récord "+K.leer(CLAVE)); } }
+        K.explota(escena,b.p.clone(),0xffb050,6,4); escena.remove(b.m); return false; } if(b.t<=0||b.p.y<0){ escena.remove(b.m); return false; } return true; });
+    hud();
+  }
+  escombros=escombros.filter(s=>{ s.t-=dt; s.v.y-=20*dt; s.m.position.addScaledVector(s.v,dt); s.m.rotation.x+=s.r.x*dt; s.m.rotation.z+=s.r.z*dt; if(s.m.position.y<0.5){ s.m.position.y=0.5; s.v.set(0,0,0); s.r.set(0,0,0); } if(s.t<=0){ escena.remove(s.m); return false; } return true; });
+  edificios.forEach(b=>{ if(b.hp<=0&&b.g.children.length===0&&!b.borrado){ b.borrado=true; } });
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(yo){ mon.position.set(yo.x,Math.abs(Math.sin(yo.paso))*0.4,yo.z); mon.rotation.y=yo.ang; piernas[0].rotation.x=Math.sin(yo.paso)*0.5; piernas[1].rotation.x=-Math.sin(yo.paso)*0.5; colaM.rotation.y=Math.sin(t*2)*0.3;
+    brazos.forEach((b,i)=>{ const golpeando2=golpeT>0&&i===brazo; b.rotation.x=golpeando2?-1.2-Math.sin((0.4-golpeT)/0.4*Math.PI)*0.8:-0.3; }); mand.position.y=yo.rayo>0?-1.7:-1.3; rayo.visible=yo.rayo>0; rayo.material.opacity=0.6+Math.sin(t*30)*0.2;
+    cam.position.set(yo.x+Math.sin(yo.ang)*26,24,yo.z+Math.cos(yo.ang)*26); cam.lookAt(yo.x-Math.sin(yo.ang)*8,6,yo.z-Math.cos(yo.ang)*8); }
+  else { cam.position.set(Math.sin(t*0.1)*60,40,Math.cos(t*0.1)*60); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+let golpeando=false;
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)) return; if(e.pointerType==="mouse"&&e.button===2){ rugir(); return; } golpeando=true; });
+addEventListener("pointerup",e=>{ if(!K.esPalanca(e)) golpeando=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="e"||k==="r") rugir(); });
+K.botonTactil("🔥",rugir,null,24,116);
+K.pantallas({titulo:"MONSTRUO 3D",texto:"¡Eres un monstruo gigante! Destruye la mitad de la ciudad antes de que se acabe el tiempo. Golpea los edificios piso por piso, aplasta tanques al caminar y derriba helicópteros a puñetazos. Cada edificio que cae llena tu <b style='color:#ff3bd4'>FURIA</b>: cuando esté llena, lanza el <b style='color:#5fe8ff'>RAYO ATÓMICO</b>. El ejército te dispara: no te quedes quieto.",
+  teclas:"W/S: caminar · A/D o mouse a los lados: girar · clic o ESPACIO: puñetazo · clic derecho o E: rayo atómico (con la furia llena) · en el celu: palanca, toca a la derecha para golpear, 🔥 rayo",boton:"¡A DESTRUIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
