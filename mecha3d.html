@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Mecha 3D</title>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Titanes 3D</title>
 <style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
 #pista{position:absolute;bottom:18%;left:0;right:0;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;display:none;z-index:3}
 .fija{position:absolute;width:44px;height:44px;margin:-22px;border:3px solid #ff3b5c;pointer-events:none;z-index:3;transform:rotate(45deg)}
@@ -100,7 +100,7 @@ render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||e.p
 addEventListener("pointerup",e=>{ if(e.pointerType!=="mouse") return; if(e.button===2&&fijando) soltarMisiles(); else disparando=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
 addEventListener("keydown",e=>{ if(e.key.toLowerCase()==="e"&&estado==="jugando"&&!fijando){ fijando=true; fijados=[]; fijaT=0.3; } }); addEventListener("keyup",e=>{ if(e.key.toLowerCase()==="e"&&fijando) soltarMisiles(); });
 K.botonTactil("🔫",()=>{ disparando=true; },()=>{ disparando=false; }); K.botonTactil("🚀",()=>{ fijando=true; fijados=[]; fijaT=0.3; },soltarMisiles,24,116); K.botonTactil("🔥",()=>{ jetTactil=true; },()=>{ jetTactil=false; },116,24); K.botonTactil("💨",()=>{ dashTactil=true; },()=>{ dashTactil=false; },116,116);
-K.pantallas({titulo:"MECHA 3D",texto:"Pilotea el mecha azul en duelos contra mechas rojos. Dispara con los cañones de los brazos, vuela con los <b>propulsores</b> y esquiva con el <b>impulso</b> (los dos gastan energía). Mantén el clic derecho mirando a los enemigos para <b>fijarlos</b> 🔴 y suéltalo para lanzar misiles teledirigidos. Cuando te tiren misiles, ¡corre de lado con el impulso o escóndete detrás de una roca!",
+K.pantallas({titulo:"TITANES 3D",texto:"Pilotea tu titán azul en duelos contra titanes rojos. Dispara con los cañones de los brazos, vuela con los <b>propulsores</b> y esquiva con el <b>impulso</b> (los dos gastan energía). Mantén el clic derecho mirando a los enemigos para <b>fijarlos</b> 🔴 y suéltalo para lanzar misiles teledirigidos. Cuando te tiren misiles, ¡corre de lado con el impulso o escóndete detrás de una roca!",
   teclas:"mouse: mirar · clic: cañones · clic derecho o E (mantener y soltar): misiles · WASD: caminar · ESPACIO: propulsores · SHIFT: impulso · en el celu: palanca, arrastra a la derecha para mirar y botones",boton:"¡ENCENDER MECHA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>

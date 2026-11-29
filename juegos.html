@@ -35,6 +35,9 @@
   /* juego a pantalla completa */
   #jugar{position:fixed;top:var(--barra);left:0;right:0;bottom:0;z-index:40;background:#000;display:none;flex-direction:column}
   #jugar.on{display:flex}
+  /* jugando: la barra de arriba de EDTU desaparece y el juego usa toda la pantalla */
+  body.jugando .topbar{display:none}
+  body.jugando #jugar{top:0}
   #jugar .barra{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:#050505;border-bottom:1px solid var(--linea)}
   #jugar .titulo{font-size:14px;letter-spacing:.1em;color:var(--plata);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #jugar button{cursor:pointer;background:transparent;color:var(--texto);border:1px solid var(--linea);border-radius:8px;padding:7px 12px;font-family:"AW",sans-serif;font-size:12px}
@@ -122,6 +125,7 @@ function abrir(j) {
   $("jugar").classList.toggle("cargando", !!j.abrir);
   marco.src = j.abrir ? j.file + "?juego=" + j.abrir : j.file;
   $("jugar").classList.add("on");
+  document.body.classList.add("jugando");
   // el foco pasa al juego: si no, las teclas se quedan en la pagina de afuera
   [200, 700, 1500].forEach(ms => setTimeout(enfocaJuego, ms));
   document.body.style.overflow = "hidden";
@@ -194,6 +198,7 @@ function cerrar() {
   $("marco").onload = null;
   $("marco").src = "about:blank";
   $("jugar").classList.remove("on");
+  document.body.classList.remove("jugando");
   document.body.style.overflow = "";
 }
 $("cerrar").onclick = cerrar;
