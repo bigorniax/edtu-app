@@ -60,7 +60,7 @@ const cinta=new THREE.Mesh(new THREE.BoxGeometry(LX*2+0.3,0.015,0.01),blanco); c
 // paletas
 function paletaM(col){ const g=new THREE.Group(); const cara=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.012,24),new THREE.MeshLambertMaterial({color:col})); cara.rotation.x=Math.PI/2; g.add(cara);
   const mango=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.1,0.02),new THREE.MeshLambertMaterial({color:0xc69a6d})); mango.position.y=-0.12; g.add(mango); escena.add(g); return g; }
-const palYo=paletaM(0xff3b5c), palCpu=paletaM(0x0cf);
+const palYo=paletaM(0xff3b5c), palCpu=paletaM(0x00ccff);
 const bolaM=new THREE.Mesh(new THREE.SphereGeometry(RB,16,12),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xff8a1a,emissiveIntensity:0.3})); escena.add(bolaM);
 const sombra=new THREE.Mesh(new THREE.CircleGeometry(RB*1.2,12),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.4})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
 

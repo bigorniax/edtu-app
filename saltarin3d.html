@@ -13,7 +13,7 @@ const fondo=[]; for(let i=0;i<120;i++){ const s=new THREE.Mesh(new THREE.SphereG
 const bicho=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.45,16,12),K.neon(0xb6ff00,0.45)); cuerpo.scale.y=1.15; bicho.add(cuerpo);
 [-0.16,0.16].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,10,8),new THREE.MeshBasicMaterial({color:0xffffff})); o.position.set(x,0.15,0.38); bicho.add(o); const p=new THREE.Mesh(new THREE.SphereGeometry(0.05,8,6),new THREE.MeshBasicMaterial({color:0x111111})); p.position.set(x,0.15,0.47); bicho.add(p); });
 const pies=[-0.2,0.2].map(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.25,0.16),K.neon(0xffd12e,0.3)); p.position.set(x,-0.55,0); bicho.add(p); return p; }); escena.add(bicho);
-const TIPO={normal:0x0cf,mueve:0xffd12e,rompe:0x8a5a2b,resorte:0xff3bd4};
+const TIPO={normal:0x00ccff,mueve:0xffd12e,rompe:0x8a5a2b,resorte:0xff3bd4};
 let plats=[], j={x:0,y:0,vx:0,vy:0}, maxY=0, cima=0, estado="menu", dedo=0, camY=0;
 function plat(tipo,x,y){ const m=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.25,1.2),K.neon(TIPO[tipo],tipo==="rompe"?0.1:0.4)); m.position.set(x,y,0); escena.add(m);
   let extra=null; if(tipo==="resorte"){ extra=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.35,10),K.neon(0xffffff,0.5)); extra.position.y=0.3; m.add(extra); }

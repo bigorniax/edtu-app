@@ -8,7 +8,7 @@ K.estilo("#ff3bd4");
 const CLAVE="edtu_chocones3d_mejor";
 const {render,escena,cam}=K.escena({fondo:0x07041a,niebla:[30,80],fov:55});
 K.hud(["rondaT","marcadorT","tiempoT"],["acento","dorado",""]);
-const COLS=[0x0cf,0xff3b5c,0xb6ff00,0xffd12e], NOMS=["TÚ","ROJO","VERDE","AMARILLO"];
+const COLS=[0x00ccff,0xff3b5c,0xb6ff00,0xffd12e], NOMS=["TÚ","ROJO","VERDE","AMARILLO"];
 let radio=12;
 const pista=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,48),new THREE.MeshLambertMaterial({color:0x1a1440})); escena.add(pista);
 const borde=new THREE.Mesh(new THREE.TorusGeometry(1,0.02,8,64),new THREE.MeshBasicMaterial({color:0xff3bd4})); borde.rotation.x=Math.PI/2; escena.add(borde);

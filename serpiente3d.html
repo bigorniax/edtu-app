@@ -57,7 +57,7 @@ escena.add(new THREE.HemisphereLight(0xdfe8ff,0x102010,0.75)); const sol=new THR
 const cv=document.createElement("canvas"); cv.width=cv.height=64; const cx=cv.getContext("2d"); cx.fillStyle="#071408"; cx.fillRect(0,0,64,64); cx.fillStyle="#0a1c0c"; cx.fillRect(0,0,32,32); cx.fillRect(32,32,32,32);
 const tex=new THREE.CanvasTexture(cv); tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(N/2,N/2); tex.magFilter=THREE.NearestFilter;
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(N,N),new THREE.MeshLambertMaterial({map:tex})); piso.rotation.x=-Math.PI/2; piso.position.set(N/2-0.5,0,N/2-0.5); escena.add(piso);
-const muroM=new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.55});
+const muroM=new THREE.MeshLambertMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.55});
 [[N/2-0.5,-1,N+2,1],[N/2-0.5,N,N+2,1],[-1,N/2-0.5,1,N],[N,N/2-0.5,1,N]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.2,d),muroM); m.position.set(x,0.6,z); escena.add(m); });
 const geoSeg=new THREE.BoxGeometry(0.86,0.7,0.86), matCabeza=new THREE.MeshStandardMaterial({color:0xb6ff00,emissive:0xb6ff00,emissiveIntensity:0.5,roughness:0.4});
 const geoManz=new THREE.SphereGeometry(0.38,16,12);

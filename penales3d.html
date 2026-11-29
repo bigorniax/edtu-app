@@ -64,7 +64,7 @@ const matPalo=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x555555});
 const trav=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,AA+0.12,10),matPalo); trav.rotation.z=Math.PI/2; trav.position.set(0,AL,ZA); escena.add(trav);
 const red=new THREE.Mesh(new THREE.BoxGeometry(AA,AL,2,24,8,6),new THREE.MeshBasicMaterial({color:0xdfe9ff,wireframe:true,transparent:true,opacity:0.22})); red.position.set(0,AL/2,ZA-1); escena.add(red);
 // tribuna con luces
-for(let i=0;i<40;i++){ const c=new THREE.Mesh(new THREE.BoxGeometry(1.4,1,0.6),new THREE.MeshLambertMaterial({color:[0xff3b5c,0x0cf,0xffd12e,0xb6ff00,0xff3bd4][i%5]})); c.position.set(-28+i*1.45,2+Math.random()*1.5,ZA-9); escena.add(c); }
+for(let i=0;i<40;i++){ const c=new THREE.Mesh(new THREE.BoxGeometry(1.4,1,0.6),new THREE.MeshLambertMaterial({color:[0xff3b5c,0x00ccff,0xffd12e,0xb6ff00,0xff3bd4][i%5]})); c.position.set(-28+i*1.45,2+Math.random()*1.5,ZA-9); escena.add(c); }
 // personas
 function jugador(col){ const g=new THREE.Group();
   const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.32),new THREE.MeshLambertMaterial({color:col})); cuerpo.position.y=1.2; g.add(cuerpo);
@@ -73,7 +73,7 @@ function jugador(col){ const g=new THREE.Group();
   [-0.16,0.16].forEach(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.6,0.2),new THREE.MeshLambertMaterial({color:0xf1c27d})); p.position.set(x,0.3,0); g.add(p); });
   [-0.4,0.4].forEach(x=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.65,0.18),new THREE.MeshLambertMaterial({color:col})); b.position.set(x,1.25,0); g.add(b); g.userData[x<0?"bi":"bd"]=b; });
   escena.add(g); return g; }
-const arquero=jugador(0xffd12e), pateador=jugador(0x0cf);
+const arquero=jugador(0xffd12e), pateador=jugador(0x00ccff);
 const pelota=new THREE.Mesh(new THREE.SphereGeometry(0.11,20,14),new THREE.MeshLambertMaterial({color:0xffffff})); escena.add(pelota);
 const mira=new THREE.Mesh(new THREE.RingGeometry(0.16,0.22,24),new THREE.MeshBasicMaterial({color:0xff3b5c,transparent:true,opacity:0.9})); escena.add(mira);
 

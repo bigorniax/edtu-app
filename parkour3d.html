@@ -103,7 +103,7 @@ function armar(){
 }
 // personaje
 const pj=new THREE.Group();
-const cuerpoP=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.35),new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.25})); cuerpoP.position.y=1.05; pj.add(cuerpoP);
+const cuerpoP=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.35),new THREE.MeshLambertMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.25})); cuerpoP.position.y=1.05; pj.add(cuerpoP);
 const cabezaP=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.45),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabezaP.position.y=1.7; pj.add(cabezaP);
 const ojosP=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.07,0.02),new THREE.MeshBasicMaterial({color:0x111111})); ojosP.position.set(0,1.75,-0.23); pj.add(ojosP);
 const piernas=[-0.15,0.15].map(x=>{ const l=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.65,0.24),new THREE.MeshLambertMaterial({color:0x223355})); l.position.set(x,0.33,0); pj.add(l); return l; });

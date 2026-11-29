@@ -12,7 +12,7 @@ K.hud(["vidasT","puntosT","nivelT"],["rojo","dorado","acento"]); K.palanca();
 const est=new THREE.BufferGeometry(), pe=[]; for(let i=0;i<1500;i++) pe.push((Math.random()-0.5)*240,-30-Math.random()*60,(Math.random()-0.5)*160); est.setAttribute("position",new THREE.Float32BufferAttribute(pe,3));
 escena.add(new THREE.Points(est,new THREE.PointsMaterial({color:0xffffff,size:0.35})));
 const nebTex=(()=>{ const c=document.createElement("canvas"); c.width=c.height=128; const x=c.getContext("2d"), g=x.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,"rgba(255,255,255,1)"); g.addColorStop(1,"rgba(255,255,255,0)"); x.fillStyle=g; x.fillRect(0,0,128,128); return new THREE.CanvasTexture(c); })();
-[[0xff3bd4,-30,-10],[0x0cf,35,12],[0x8a3bff,5,-25]].forEach(([c,x,z])=>{ const n=new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.MeshBasicMaterial({color:c,map:nebTex,transparent:true,opacity:0.22,depthWrite:false})); n.rotation.x=-Math.PI/2; n.position.set(x,-40,z); escena.add(n); });
+[[0xff3bd4,-30,-10],[0x00ccff,35,12],[0x8a3bff,5,-25]].forEach(([c,x,z])=>{ const n=new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.MeshBasicMaterial({color:c,map:nebTex,transparent:true,opacity:0.22,depthWrite:false})); n.rotation.x=-Math.PI/2; n.position.set(x,-40,z); escena.add(n); });
 let HX=30, HZ=17;
 // ---- tu nave ----
 const nave=new THREE.Group(); const casco=new THREE.Mesh(new THREE.ConeGeometry(0.7,2.2,4),K.neon(0x5fe8ff,0.9)); casco.rotation.x=-Math.PI/2; casco.rotation.y=Math.PI/4; casco.scale.set(1,1,0.45); nave.add(casco);
@@ -40,7 +40,7 @@ function romper(r){ const i=rocas.indexOf(r); if(i<0) return; rocas.splice(i,1);
   if(r.tam>1) for(let k=0;k<2;k++) roca(r.tam-1,r.x,r.z); else if(Math.random()<0.12){ const t=["escudo","triple","rapido"][Math.floor(Math.random()*3)], c={escudo:0x3bff8a,triple:0xffd12e,rapido:0xff3bd4}[t];
     const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.7),K.neon(c,0.9)); m.position.set(r.x,0,r.z); escena.add(m); extras.push({m,t,x:r.x,z:r.z,vida:10}); } hud(); }
 function morir(){ if(yo.inv>0||yo.muerto) return; if(yo.escudo>0){ yo.escudo=0; yo.inv=1.2; K.aviso("¡SE ROMPIÓ EL ESCUDO!","#3bff8a",1); return; }
-  vidas--; yo.muerto=true; K.explota(escena,new THREE.Vector3(yo.x,0,yo.z),0x0cf,30,8); K.tono(70,0.8,"sawtooth",0.09,0.3); hud();
+  vidas--; yo.muerto=true; K.explota(escena,new THREE.Vector3(yo.x,0,yo.z),0x00ccff,30,8); K.tono(70,0.8,"sawtooth",0.09,0.3); hud();
   if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"FIN DEL VIAJE","Nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),1000); }
   else setTimeout(()=>{ if(estado!=="jugando") return; Object.assign(yo,{x:0,z:0,vx:0,vz:0,ang:0,inv:3,muerto:false}); },1500); }
 let raton=null, empuje=false, disparando=false;

@@ -25,7 +25,7 @@ function construir(){
   const n=Math.min(7,2+nivel); grilla=laberinto(n); N=grilla.length;
   const base=new THREE.Mesh(new THREE.BoxGeometry(N*T,0.4,N*T),new THREE.MeshLambertMaterial({color:0x2a1e12})); base.position.y=-0.2; tablero.add(base);
   const pisoM=new THREE.Mesh(new THREE.PlaneGeometry(N*T,N*T),new THREE.MeshLambertMaterial({color:0xc8a06a})); pisoM.rotation.x=-Math.PI/2; pisoM.position.y=0.001; tablero.add(pisoM);
-  const muroM=K.neon(0x0cf,0.3), geoM=new THREE.BoxGeometry(T,0.7,T);
+  const muroM=K.neon(0x00ccff,0.3), geoM=new THREE.BoxGeometry(T,0.7,T);
   let nm=0; grilla.forEach(r=>r.forEach(v=>{ if(v) nm++; })); const inst=new THREE.InstancedMesh(geoM,muroM,nm), m4=new THREE.Matrix4(); let i=0;
   for(let z=0;z<N;z++) for(let x=0;x<N;x++) if(grilla[z][x]){ const p=aM(x,z); m4.makeTranslation(p.x,0.35,p.z); inst.setMatrixAt(i++,m4); } tablero.add(inst);
   // meta en la esquina opuesta; hoyos trampa en celdas libres que NO son el camino a la meta

@@ -28,8 +28,8 @@ const PORTALES=[[-22,-22],[22,-22],[-22,22],[22,22]];
 PORTALES.forEach(([x,z])=>{ const r=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.15,8,32),K.neon(0xff3bd4,1)); r.position.set(x,1.8,z); r.rotation.y=Math.atan2(x,z); escena.add(r); r.userData.portal=1; const l=new THREE.PointLight(0xff3bd4,1,12); l.position.set(x,2,z); escena.add(l); });
 // ---- tu arma ----
 const arma=new THREE.Group(); const cuerpoA=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.13,0.45),new THREE.MeshLambertMaterial({color:0x8a8aa8,emissive:0x1a1a30})); arma.add(cuerpoA);
-const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.4,8),K.neon(0x0cf,1)); tubo.rotation.x=Math.PI/2; tubo.position.set(0,0.06,-0.3); arma.add(tubo);
-arma.position.set(0.26,-0.24,-0.6); arma.scale.setScalar(0.75); cam.add(arma); const fogon=new THREE.PointLight(0x0cf,0,6); fogon.position.set(0.3,-0.2,-1); cam.add(fogon);
+const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.4,8),K.neon(0x00ccff,1)); tubo.rotation.x=Math.PI/2; tubo.position.set(0,0.06,-0.3); arma.add(tubo);
+arma.position.set(0.26,-0.24,-0.6); arma.scale.setScalar(0.75); cam.add(arma); const fogon=new THREE.PointLight(0x00ccff,0,6); fogon.position.set(0.3,-0.2,-1); cam.add(fogon);
 // ---- robots ----
 const TIPOS={andador:{hp:4,vel:3,pts:100,col:0xff3bd4},dron:{hp:2,vel:6.5,pts:60,col:0xffd12e},pesado:{hp:14,vel:1.8,pts:300,col:0xff5b1a}};
 function robot(tipo){ const T=TIPOS[tipo], g=new THREE.Group(), mat=K.neon(T.col,tipo==="dron"?0.5:0.25); let ojo;
@@ -58,9 +58,9 @@ const ray=new THREE.Raycaster(), centro=new THREE.Vector2(0,0), geoOrbe=new THRE
 function disparar(){ if(yo.cad>0||yo.energia<7) return; yo.cad=0.15; yo.energia-=7; yo.descanso=0.45; fogon.intensity=3; arma.position.z=-0.5; K.tono(720,0.07,"sawtooth",0.04,0.4);
   ray.setFromCamera(centro,cam); ray.far=90; const objs=[...muros,...robots.map(r=>r.g)]; const h=ray.intersectObjects(objs,true)[0];
   const fin=h?h.point:ray.ray.at(90,new THREE.Vector3()); const ini=new THREE.Vector3(0.3,-0.2,-1).applyMatrix4(cam.matrixWorld);
-  const lg=new THREE.BufferGeometry().setFromPoints([ini,fin]), ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0x0cf,transparent:true})); escena.add(ln); trazos.push({m:ln,t:0.08});
+  const lg=new THREE.BufferGeometry().setFromPoints([ini,fin]), ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0x00ccff,transparent:true})); escena.add(ln); trazos.push({m:ln,t:0.08});
   if(h&&h.object.userData.rob){ const r=robots.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; });
-    if(r){ const cabeza=h.object===r.ojo; r.hp-=cabeza?2:1; r.golpe=0.08; K.explota(escena,fin,cabeza?0xffffff:0x0cf,cabeza?8:4,3); if(cabeza) K.tono(1200,0.05,"square",0.04);
+    if(r){ const cabeza=h.object===r.ojo; r.hp-=cabeza?2:1; r.golpe=0.08; K.explota(escena,fin,cabeza?0xffffff:0x00ccff,cabeza?8:4,3); if(cabeza) K.tono(1200,0.05,"square",0.04);
       if(r.hp<=0){ const T=TIPOS[r.tipo]; puntos+=T.pts; muertos++; K.explota(escena,new THREE.Vector3(r.x,r.y+1.2,r.z),T.col,22,7); K.tono(140,0.3,"sawtooth",0.07,0.4);
         if(Math.random()<0.22){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6),K.neon(0x3bff8a,0.9)); m.position.set(r.x,0.6,r.z); escena.add(m); cosas.push({m,x:r.x,z:r.z,vida:15}); }
         escena.remove(r.g); robots.splice(robots.indexOf(r),1); } } }

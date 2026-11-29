@@ -73,7 +73,7 @@ const isla=new THREE.Mesh(new THREE.BoxGeometry(W/S+3,1,H/S+3),new THREE.MeshLam
 const cesped=new THREE.Mesh(new THREE.PlaneGeometry(W/S,H/S,12,16),new THREE.MeshLambertMaterial({color:0x2e9a46})); cesped.rotation.x=-Math.PI/2; escena.add(cesped);
 for(let i=0;i<16;i++){ const f=new THREE.Mesh(new THREE.PlaneGeometry(W/S,0.5),new THREE.MeshLambertMaterial({color:0x34a84d})); f.rotation.x=-Math.PI/2; f.position.set(0,0.005,aMz(i*40+20)); if(i%2) escena.add(f); }
 // borde exterior de neon
-const bordeMat=new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.6});
+const bordeMat=new THREE.MeshLambertMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.6});
 [[0,-H/S/2,W/S+0.4,0.2],[0,H/S/2,W/S+0.4,0.2],[-W/S/2,0,0.2,H/S],[W/S/2,0,0.2,H/S]].forEach(([x,z,w,d])=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,0.35,d),bordeMat); b.position.set(x,0.17,z); escena.add(b); });
 let grupo=new THREE.Group(); escena.add(grupo);
 const bolaM=new THREE.Mesh(new THREE.SphereGeometry(R/S,20,14),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x333333,roughness:0.3})); escena.add(bolaM);

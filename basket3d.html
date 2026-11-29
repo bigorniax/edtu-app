@@ -12,7 +12,7 @@ K.hud(["tiempoT","puntosT","rachaT"],["","dorado","acento"]);
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshLambertMaterial({color:0x8a5a2b})); piso.rotation.x=-Math.PI/2; escena.add(piso);
 for(let i=0;i<15;i++){ const t=new THREE.Mesh(new THREE.PlaneGeometry(30,0.03),new THREE.MeshBasicMaterial({color:0x6b4520})); t.rotation.x=-Math.PI/2; t.position.set(0,0.002,-15+i*2); escena.add(t); }
 const pared=new THREE.Mesh(new THREE.PlaneGeometry(30,14),new THREE.MeshLambertMaterial({color:0x140c28})); pared.position.set(0,7,-9); escena.add(pared);
-for(let i=0;i<30;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.15,6,4),new THREE.MeshBasicMaterial({color:[0xff3bd4,0x0cf,0xffd12e][i%3]})); l.position.set(-14+i,11,-8.9); escena.add(l); }
+for(let i=0;i<30;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.15,6,4),new THREE.MeshBasicMaterial({color:[0xff3bd4,0x00ccff,0xffd12e][i%3]})); l.position.set(-14+i,11,-8.9); escena.add(l); }
 // tablero, aro y red (el aro esta en z=0; el tirador se mueve)
 const tablero=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.05,0.05),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85})); tablero.position.set(0,YARO+0.45,-0.38); escena.add(tablero);
 const cuadro=new THREE.Mesh(new THREE.PlaneGeometry(0.59,0.45),new THREE.MeshBasicMaterial({color:0xff3b5c,wireframe:true})); cuadro.position.set(0,YARO+0.25,-0.35); escena.add(cuadro);

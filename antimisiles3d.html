@@ -19,7 +19,7 @@ const XC=[-44,-30,-16,16,30,44], XB=[-58,0,58];
 let ciudades=[], baterias=[];
 function hacerCiudad(x){ const g=new THREE.Group(); for(let k=0;k<6;k++){ const h=2+Math.random()*5, w=1.6+Math.random()*1.2; const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,2),new THREE.MeshLambertMaterial({color:0x3a4a6a,emissive:0x0a1a2a})); m.position.set(-4+k*1.6,h/2,0); g.add(m);
     for(let v=0;v<Math.floor(h);v++){ const ven=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.4),new THREE.MeshBasicMaterial({color:Math.random()<0.7?0xffd880:0x223344})); ven.position.set(m.position.x,0.8+v,1.01); g.add(ven); } }
-  const dom=new THREE.Mesh(new THREE.SphereGeometry(5.5,20,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x0cf,transparent:true,opacity:0.08,depthWrite:false})); g.add(dom);
+  const dom=new THREE.Mesh(new THREE.SphereGeometry(5.5,20,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0x00ccff,transparent:true,opacity:0.08,depthWrite:false})); g.add(dom);
   g.position.set(x,0,0); escena.add(g); return {x,g,viva:true}; }
 function hacerBateria(x){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(3,4,2.4,8),new THREE.MeshLambertMaterial({color:0x5a6a5a})); b.position.y=1.2; g.add(b);
   const c=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.5,4,8),new THREE.MeshLambertMaterial({color:0x2a2a2a})); c.position.y=3.5; g.add(c); g.userData.canon=c; g.position.set(x,0,0); escena.add(g); return {x,g,balas:10,viva:true}; }

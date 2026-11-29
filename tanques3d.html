@@ -28,12 +28,12 @@ const plano=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 function libre(x,z,r){ if(Math.abs(x)>A-0.5-r||Math.abs(z)>A-0.5-r) return false; return !cajas.some(c=>Math.abs(x-c.x)<c.r+r&&Math.abs(z-c.z)<c.r+r); }
 function empezar(){
   enemigos.forEach(e=>escena.remove(e.m)); balas.forEach(b=>escena.remove(b.m)); enemigos=[]; balas=[];
-  if(yo) escena.remove(yo.m); yo={m:tanque(0x0cf),x:0,z:14,ang:0,vida:6}; puntos=0; ola=0; estado="jugando"; nuevaOla(); hud();
+  if(yo) escena.remove(yo.m); yo={m:tanque(0x00ccff),x:0,z:14,ang:0,vida:6}; puntos=0; ola=0; estado="jugando"; nuevaOla(); hud();
 }
 function nuevaOla(){ ola++; const n=1+ola; for(let i=0;i<n;i++){ let x,z; do{ x=(Math.random()-0.5)*(A*2-6); z=-A+3+Math.random()*8; }while(!libre(x,z,1.2));
   enemigos.push({m:tanque(ola%3===0&&i===0?0xff3bd4:0xff3b5c),x,z,ang:Math.PI,vida:ola%3===0&&i===0?6:2,cad:1+Math.random()*2,meta:null,t:0}); } K.aviso("OLA "+ola,"#b6ff00"); hud(); }
 function hud(){ K.pon("vidaT","❤".repeat(Math.max(0,yo?yo.vida:0))); K.pon("puntosT",puntos); K.pon("olaT","OLA "+ola); }
-function disparar(t,dx,dz,mio){ const d=Math.hypot(dx,dz)||1, m=new THREE.Mesh(geoBala,new THREE.MeshBasicMaterial({color:mio?0x0cf:0xff3b5c}));
+function disparar(t,dx,dz,mio){ const d=Math.hypot(dx,dz)||1, m=new THREE.Mesh(geoBala,new THREE.MeshBasicMaterial({color:mio?0x00ccff:0xff3b5c}));
   const x=t.x+dx/d*1.4, z=t.z+dz/d*1.4; m.position.set(x,0.85,z); escena.add(m); balas.push({m,x,z,vx:dx/d*(mio?22:14),vz:dz/d*(mio?22:14),mio,rebotes:1,vida:3}); K.tono(mio?220:160,0.1,"sawtooth",0.05,0.5); }
 function paso(dt){
   // mover el tanque (relativo a la pantalla)
@@ -63,7 +63,7 @@ function paso(dt){
   if(!enemigos.length&&estado==="jugando"){ puntos+=ola*20; K.fanfarria(); yo.vida=Math.min(6,yo.vida+1); nuevaOla(); }
   hud();
 }
-function perder(){ estado="fin"; K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x0cf,30,9); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+function perder(){ estado="fin"; K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x00ccff,30,9); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
   setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"TANQUE DESTRUIDO",puntos+" puntos · llegaste a la ola "+ola+" · récord "+K.leer(CLAVE)),800); }
 K.bucle(dt=>{ if(estado==="jugando") paso(dt); K.moverChispas(dt);
   if(yo){ yo.m.position.set(yo.x,0,yo.z); yo.m.rotation.y=yo.ang; yo.m.userData.torre.rotation.y=Math.atan2(-(apunta.x-yo.x),-(apunta.z-yo.z))-yo.ang; yo.m.visible=estado!=="fin";

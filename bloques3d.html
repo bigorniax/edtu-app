@@ -52,12 +52,12 @@ const cam=new THREE.PerspectiveCamera(55,1,0.1,100);
 escena.add(new THREE.HemisphereLight(0xdfe0ff,0x101020,0.8)); const luz=new THREE.DirectionalLight(0xffffff,0.6); luz.position.set(2,12,4); escena.add(luz);
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(AX*2,-ZF+2),new THREE.MeshLambertMaterial({color:0x080818})); piso.rotation.x=-Math.PI/2; piso.position.z=ZF/2; escena.add(piso);
 const grilla=new THREE.GridHelper(40,40,0x1a2a5a,0x101836); grilla.position.set(0,0.01,ZF/2); escena.add(grilla);
-const muroM=new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.5,transparent:true,opacity:0.6});
+const muroM=new THREE.MeshLambertMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.5,transparent:true,opacity:0.6});
 [[-AX-0.25,ZF/2,0.5,-ZF],[AX+0.25,ZF/2,0.5,-ZF]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.8,d),muroM); m.position.set(x,0.4,z); escena.add(m); });
 const fondoM=new THREE.Mesh(new THREE.BoxGeometry(AX*2+1,0.8,0.5),muroM); fondoM.position.set(0,0.4,ZF-0.25); escena.add(fondoM);
 const paleta=new THREE.Mesh(new THREE.BoxGeometry(1,0.4,0.5),new THREE.MeshStandardMaterial({color:0xff3bd4,emissive:0xff3bd4,emissiveIntensity:0.6,roughness:0.3})); paleta.position.set(0,0.3,ZP); escena.add(paleta);
 const geoBola=new THREE.SphereGeometry(RB,20,14), matBola=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x88ccff,emissiveIntensity:0.6});
-const COLORES=[0xff3b5c,0xff8a1a,0xffd12e,0xb6ff00,0x0cf,0xb46bff];
+const COLORES=[0xff3b5c,0xff8a1a,0xffd12e,0xb6ff00,0x00ccff,0xb46bff];
 
 let bloques=[], bolas=[], poderes=[], pX=0, ancho=2.6, anchoMeta=2.6, tGrande=0, vidas=3, puntos=0, nivel=1, estado="menu", pegada=true, chispas=[], tAviso=0, ultimo=0;
 const tecla={};

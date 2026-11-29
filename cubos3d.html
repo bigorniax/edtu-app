@@ -6,13 +6,13 @@
 <script>
 K.estilo("#ff3bd4");
 const CLAVE="edtu_cubos3d_mejor";
-const FASES=[{piso:0x101828,cubo:0x0cf,fondo:0x03050c},{piso:0x1a0d24,cubo:0xff3bd4,fondo:0x07030c},{piso:0x0f1f10,cubo:0xb6ff00,fondo:0x030803},{piso:0x24180a,cubo:0xffd12e,fondo:0x0a0702},{piso:0x240a0e,cubo:0xff3b5c,fondo:0x0a0204}];
+const FASES=[{piso:0x101828,cubo:0x00ccff,fondo:0x03050c},{piso:0x1a0d24,cubo:0xff3bd4,fondo:0x07030c},{piso:0x0f1f10,cubo:0xb6ff00,fondo:0x030803},{piso:0x24180a,cubo:0xffd12e,fondo:0x0a0702},{piso:0x240a0e,cubo:0xff3b5c,fondo:0x0a0204}];
 const {render,escena,cam}=K.escena({fondo:0x03050c,niebla:[20,95],fov:68});
 K.hud(["metrosT","faseT","recT"],["acento","","dorado"]);
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x101828})); piso.rotation.x=-Math.PI/2; escena.add(piso);
 const grid=new THREE.GridHelper(400,100,0x223355,0x162235); escena.add(grid);
 const nave=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.4,3),K.neon(0xffffff,0.6)); nave.rotation.x=-Math.PI/2; escena.add(nave);
-const N=260, geo=new THREE.BoxGeometry(1.4,1.4,1.4), mat=K.neon(0x0cf,0.35); const cubos=new THREE.InstancedMesh(geo,mat,N); escena.add(cubos);
+const N=260, geo=new THREE.BoxGeometry(1.4,1.4,1.4), mat=K.neon(0x00ccff,0.35); const cubos=new THREE.InstancedMesh(geo,mat,N); escena.add(cubos);
 const cs=[]; const m4=new THREE.Matrix4();
 for(let i=0;i<N;i++){ m4.makeTranslation((Math.random()-0.5)*90,0.7,-20-Math.random()*100); cubos.setMatrixAt(i,m4); }   /* campo de muestra detras del menu */
 let x=0, z=0, vx=0, vel=16, metros=0, fase=0, estado="menu", inclina=0;

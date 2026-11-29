@@ -12,13 +12,13 @@ const fondo=new THREE.Mesh(new THREE.PlaneGeometry(MAR*2,MAR*2,30,30),new THREE.
 for(let i=0;i<70;i++){ const h=2+Math.random()*4, a=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.12,h,5),new THREE.MeshLambertMaterial({color:0x2f8a3a})); a.position.set((Math.random()-0.5)*MAR*1.8,-4+h/2,(Math.random()-0.5)*MAR*1.8); a.userData.f=Math.random()*6; escena.add(a); a.userData.alga=true; }
 for(let i=0;i<30;i++){ const c=new THREE.Mesh(new THREE.DodecahedronGeometry(0.6+Math.random()*0.8,0),new THREE.MeshLambertMaterial({color:[0xff5b6e,0xff8a1a,0xb46bff,0x9a9a9a][i%4],flatShading:true})); c.position.set((Math.random()-0.5)*MAR*1.8,-3.6,(Math.random()-0.5)*MAR*1.8); escena.add(c); }
 const burbujas=[]; for(let i=0;i<60;i++){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4),new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:0.6})); b.position.set((Math.random()-0.5)*40,-4+Math.random()*8,(Math.random()-0.5)*40); escena.add(b); burbujas.push(b); }
-const COLS=[0xffd12e,0xff8a1a,0xff3bd4,0x0cf,0xb6ff00,0xb46bff,0xff5b6e];
+const COLS=[0xffd12e,0xff8a1a,0xff3bd4,0x00ccff,0xb6ff00,0xb46bff,0xff5b6e];
 function pez(col,tam){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.5,14,10),K.neon(col,0.3)); c.scale.set(0.6,0.7,1.2); g.add(c);
   const cola=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.6,4),K.neon(col,0.3)); cola.rotation.x=Math.PI/2; cola.position.z=0.8; g.add(cola); g.userData.cola=cola;
   [-0.18,0.18].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.08,8,6),new THREE.MeshBasicMaterial({color:0x111111})); o.position.set(x,0.12,-0.45); g.add(o); });
   const aro=new THREE.Mesh(new THREE.RingGeometry(0.75,0.85,24),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.6,side:THREE.DoubleSide})); aro.rotation.x=-Math.PI/2; aro.position.y=-0.3; g.add(aro); g.userData.aro=aro;
   g.scale.setScalar(tam); escena.add(g); return g; }
-const yoM=pez(0x0cf,1); yoM.userData.aro.visible=false;
+const yoM=pez(0x00ccff,1); yoM.userData.aro.visible=false;
 let peces=[], yo={x:0,z:0,ang:0,tam:1,vx:0,vz:0}, vidas=3, comidos=0, estado="menu", inv=0, meta=null;
 function nuevoPez(){ let x,z; do{ x=(Math.random()-0.5)*MAR*1.8; z=(Math.random()-0.5)*MAR*1.8; } while(Math.hypot(x-yo.x,z-yo.z)<16);
   const r=Math.random(), tam=r<0.55?yo.tam*(0.35+Math.random()*0.55):r<0.85?yo.tam*(1.1+Math.random()*0.8):Math.max(yo.tam*2.2,4)*(0.9+Math.random()*0.3);

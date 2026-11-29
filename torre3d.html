@@ -51,7 +51,7 @@ const cam=new THREE.PerspectiveCamera(40,1,0.1,100);
 escena.add(new THREE.AmbientLight(0x6070a0,0.7));
 const sol=new THREE.DirectionalLight(0xffffff,0.9); sol.position.set(6,12,4); escena.add(sol);
 // piso con cuadricula neon
-const grid=new THREE.GridHelper(40,40,0x0cf,0x0a2a3a); grid.position.y=-ALTO/2-0.01; escena.add(grid);
+const grid=new THREE.GridHelper(40,40,0x00ccff,0x0a2a3a); grid.position.y=-ALTO/2-0.01; escena.add(grid);
 
 let pila=[], movil=null, caidas=[], eje="x", dir=1, vel=0.07, puntos=0, combo=0, vivo=false, camY=4, hue=0.52;
 function color(n){ return new THREE.Color().setHSL((hue+n*0.035)%1,0.85,0.55); }

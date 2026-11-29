@@ -56,15 +56,15 @@ escena.add(new THREE.HemisphereLight(0xdfe0ff,0x201020,0.7)); const foco=new THR
 // galeria: piso, paredes y lineas de neon
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(30,60),new THREE.MeshLambertMaterial({color:0x0d0b1c})); piso.rotation.x=-Math.PI/2; piso.position.z=-28; escena.add(piso);
 [-10,10].forEach(x=>{ const p=new THREE.Mesh(new THREE.PlaneGeometry(60,7),new THREE.MeshLambertMaterial({color:0x100d24,side:THREE.DoubleSide})); p.rotation.y=Math.PI/2; p.position.set(x,3.5,-28); escena.add(p);
-  for(let k=0;k<3;k++){ const l=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,60),new THREE.MeshBasicMaterial({color:k===1?0xff3bd4:0x0cf})); l.position.set(x*0.99,1+k*2,-28); escena.add(l); } });
+  for(let k=0;k<3;k++){ const l=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,60),new THREE.MeshBasicMaterial({color:k===1?0xff3bd4:0x00ccff})); l.position.set(x*0.99,1+k*2,-28); escena.add(l); } });
 const fondo=new THREE.Mesh(new THREE.PlaneGeometry(20,7),new THREE.MeshLambertMaterial({color:0x140f2c})); fondo.position.set(0,3.5,-50); escena.add(fondo);
 // barreras para esconderse (en tres distancias)
-const FILAS=[{z:-10,col:0x0cf},{z:-20,col:0xb6ff00},{z:-32,col:0xff3bd4}];
+const FILAS=[{z:-10,col:0x00ccff},{z:-20,col:0xb6ff00},{z:-32,col:0xff3bd4}];
 FILAS.forEach(f=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(19,1.1,0.4),new THREE.MeshLambertMaterial({color:0x1b1736,emissive:f.col,emissiveIntensity:0.12})); b.position.set(0,0.55,f.z); escena.add(b);
   const borde=new THREE.Mesh(new THREE.BoxGeometry(19,0.06,0.45),new THREE.MeshBasicMaterial({color:f.col})); borde.position.set(0,1.12,f.z); escena.add(borde); });
 // pistola
 const arma=new THREE.Group(); const cuerpoA=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.16,0.55),new THREE.MeshLambertMaterial({color:0x2a2f45})); arma.add(cuerpoA);
-const canon=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.4,10),new THREE.MeshLambertMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.5})); canon.rotation.x=Math.PI/2; canon.position.set(0,0.03,-0.42); arma.add(canon);
+const canon=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.4,10),new THREE.MeshLambertMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.5})); canon.rotation.x=Math.PI/2; canon.position.set(0,0.03,-0.42); arma.add(canon);
 const fogonazo=new THREE.PointLight(0xffd12e,0,6); fogonazo.position.set(0,0.05,-0.7); arma.add(fogonazo);
 cam.add(arma); arma.position.set(0.3,-0.27,-0.75); arma.scale.setScalar(0.6); escena.add(cam);
 

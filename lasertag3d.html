@@ -13,7 +13,7 @@ const CLAVE="edtu_lasertag3d_mejor", N=9, S=5, META=10;
 const {render,escena,cam}=K.escena({fondo:0x05031a,niebla:[10,38],fov:75,suelo:0x101030,amb:0.6}); escena.add(cam);
 K.hud(["estadoT","puntosT","x"],["acento","dorado",""]); K.mira("#0cf"); K.palanca();
 let estado="menu", pausado=false;
-const pistola=new THREE.Group(); { const c=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.12,0.4),new THREE.MeshLambertMaterial({color:0xdde4ff,emissive:0x222244})); pistola.add(c); const p=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.3),K.neon(0x0cf,1)); p.position.set(0,0.07,-0.1); pistola.add(p); } pistola.position.set(0.24,-0.24,-0.55); cam.add(pistola);
+const pistola=new THREE.Group(); { const c=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.12,0.4),new THREE.MeshLambertMaterial({color:0xdde4ff,emissive:0x222244})); pistola.add(c); const p=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.3),K.neon(0x00ccff,1)); p.position.set(0,0.07,-0.1); pistola.add(p); } pistola.position.set(0.24,-0.24,-0.55); cam.add(pistola);
 const ver=K.mirar({activo:()=>estado==="jugando",alSoltar:()=>{ if(estado==="jugando") pausado=true; }});
 // ---- laberinto ----
 const centro=(i,j)=>new THREE.Vector3((i-(N-1)/2)*S,0,(j-(N-1)/2)*S);
@@ -22,12 +22,12 @@ const muroE=[], muroS=[]; for(let i=0;i<N;i++){ muroE.push(Array(N).fill(true));
 (function cavar(){ const vis=new Set(["0,0"]), pila=[[0,0]]; while(pila.length){ const [i,j]=pila[pila.length-1]; const v=[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>[i+a,j+b,a,b]).filter(([a,b])=>a>=0&&b>=0&&a<N&&b<N&&!vis.has(a+","+b));
   if(!v.length){ pila.pop(); continue; } const [a,b,da,db]=v[Math.floor(Math.random()*v.length)]; if(da===1) muroE[i][j]=false; if(da===-1) muroE[a][b]=false; if(db===1) muroS[i][j]=false; if(db===-1) muroS[a][b]=false; vis.add(a+","+b); pila.push([a,b]); } })();
 for(let i=0;i<N;i++) for(let j=0;j<N;j++){ if(i<N-1&&Math.random()<0.3) muroE[i][j]=false; if(j<N-1&&Math.random()<0.3) muroS[i][j]=false; }
-const cajas=[], muros=[]; const COLS=[0x0cf,0xff3bd4,0xb6ff00,0x8a3bff];
+const cajas=[], muros=[]; const COLS=[0x00ccff,0xff3bd4,0xb6ff00,0x8a3bff];
 const matMuro=new THREE.MeshStandardMaterial({color:0x1a1840,roughness:0.6});
 function pared(x,z,w,d,col){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,3,d),matMuro); m.position.set(x,1.5,z); escena.add(m); muros.push(m); cajas.push({x,z,w,d});
   const b=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:col})); b.position.copy(m.position); escena.add(b); }
 for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const c=centro(i,j), col=COLS[(i+j)%4]; if(i<N-1&&muroE[i][j]) pared(c.x+S/2,c.z,0.4,S+0.4,col); if(j<N-1&&muroS[i][j]) pared(c.x,c.z+S/2,S+0.4,0.4,col); }
-const L=N*S; pared(0,-L/2,L+0.4,0.4,0x0cf); pared(0,L/2,L+0.4,0.4,0x0cf); pared(-L/2,0,0.4,L+0.4,0x0cf); pared(L/2,0,0.4,L+0.4,0x0cf);
+const L=N*S; pared(0,-L/2,L+0.4,0.4,0x00ccff); pared(0,L/2,L+0.4,0.4,0x00ccff); pared(-L/2,0,0.4,L+0.4,0x00ccff); pared(L/2,0,0.4,L+0.4,0x00ccff);
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(L,L),new THREE.MeshStandardMaterial({color:0x0d0b24,roughness:0.9})); piso.rotation.x=-Math.PI/2; escena.add(piso);
 const grid=new THREE.GridHelper(L,N,0x2a2a6a,0x2a2a6a); grid.position.y=0.01; escena.add(grid);
 const techo=new THREE.Mesh(new THREE.PlaneGeometry(L,L),new THREE.MeshBasicMaterial({color:0x05031a})); techo.rotation.x=Math.PI/2; techo.position.y=3; escena.add(techo);
@@ -38,7 +38,7 @@ function camino(de,a){ const k=(p)=>p[0]+","+p[1], prev={}, cola=[de]; prev[k(de
   const r=[]; let c=a; while(c&&k(c)!==k(de)){ r.unshift(c); c=prev[k(c)]; if(c===undefined) return []; } return r; }
 function empuja(o,r){ for(const c of cajas){ const hx=c.w/2+r, hz=c.d/2+r, dx=o.x-c.x, dz=o.z-c.z; if(Math.abs(dx)<hx&&Math.abs(dz)<hz){ if(hx-Math.abs(dx)<hz-Math.abs(dz)) o.x=c.x+Math.sign(dx||1)*hx; else o.z=c.z+Math.sign(dz||1)*hz; } } }
 // ---- jugadores ----
-const EQUIPOS=[{nom:"TÚ",col:0x0cf,css:"#0cf"},{nom:"ROJO",col:0xff3b5c,css:"#ff3b5c"},{nom:"VERDE",col:0xb6ff00,css:"#b6ff00"},{nom:"AMARILLO",col:0xffd12e,css:"#ffd12e"}];
+const EQUIPOS=[{nom:"TÚ",col:0x00ccff,css:"#0cf"},{nom:"ROJO",col:0xff3b5c,css:"#ff3b5c"},{nom:"VERDE",col:0xb6ff00,css:"#b6ff00"},{nom:"AMARILLO",col:0xffd12e,css:"#ffd12e"}];
 let jug=[], rayos=[], ganador=null;
 const flash=K.$("flash"), pista=K.$("pista"), tabla=K.$("tabla"), ray=new THREE.Raycaster();
 function lugarLejos(){ let mejor=null, md=-1; for(let k=0;k<12;k++){ const c=centro(Math.floor(Math.random()*N),Math.floor(Math.random()*N)); const d=Math.min(...jug.filter(q=>q.vivo).map(q=>Math.hypot(q.p.x-c.x,q.p.z-c.z)),99); if(d>md){ md=d; mejor=c; } } return mejor; }
@@ -59,7 +59,7 @@ function marcar(tirador,blanco){ blanco.vivo=false; blanco.muerto=2.2; tirador.p
     setTimeout(()=>K.finJuego(gane?"¡GANASTE EL LÁSER TAG!":"GANÓ "+tirador.e.nom,"Marcador: "+jug.map(q=>q.e.nom+" "+q.puntos).join(" · ")+" · victorias tuyas: "+K.leer(CLAVE)),900); } hud(); }
 function dispararYo(){ const yo=jug[0]; if(estado!=="jugando"||!yo.vivo||yo.cad>0) return; yo.cad=0.35; pistola.position.z=-0.47; K.tono(900,0.08,"sawtooth",0.04,0.4); ray.setFromCamera(new THREE.Vector2(0,0),cam); ray.far=60;
   const objs=[...muros,...jug.filter(q=>q.g&&q.vivo).map(q=>q.g)]; const h=ray.intersectObjects(objs,true)[0]; const ini=new THREE.Vector3(0.25,-0.25,-0.6).applyMatrix4(cam.matrixWorld); const fin=h?h.point:ray.ray.at(60,new THREE.Vector3());
-  laser(ini,fin,0x0cf); if(h){ const q=jug.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; }); if(q&&q.inv<=0) marcar(yo,q); else K.explota(escena,fin,0x0cf,3,2); } hud(); }
+  laser(ini,fin,0x00ccff); if(h){ const q=jug.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; }); if(q&&q.inv<=0) marcar(yo,q); else K.explota(escena,fin,0x00ccff,3,2); } hud(); }
 K.bucle(dt=>{
   const t=performance.now()/1000;
   pista.style.display=estado==="jugando"&&!ver.bloq&&!K.tactil?"block":"none"; if(pausado&&ver.bloq) pausado=false;

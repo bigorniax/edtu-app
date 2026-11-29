@@ -51,14 +51,14 @@ escena.add(new THREE.AmbientLight(0x8080c0,0.6)); const luz=new THREE.Directiona
 const piso=new THREE.Mesh(new THREE.PlaneGeometry(7.5,400),new THREE.MeshStandardMaterial({color:0x070818,roughness:0.9})); piso.rotation.x=-Math.PI/2; piso.position.z=-150; escena.add(piso);
 const lineas=[]; for(let i=0;i<60;i++){ const l=new THREE.Mesh(new THREE.BoxGeometry(7.5,0.02,0.06),new THREE.MeshBasicMaterial({color:0x2a1f5e})); l.position.set(0,0.01,-i*5); escena.add(l); lineas.push(l); }
 [-3.75,3.75].forEach(x=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,400),new THREE.MeshBasicMaterial({color:0xff3bd4})); r.position.set(x,0.06,-150); escena.add(r); });
-[-1.1,1.1].forEach(x=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.02,400),new THREE.MeshBasicMaterial({color:0x0cf,transparent:true,opacity:0.35})); r.position.set(x,0.02,-150); escena.add(r); });
+[-1.1,1.1].forEach(x=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.02,400),new THREE.MeshBasicMaterial({color:0x00ccff,transparent:true,opacity:0.35})); r.position.set(x,0.02,-150); escena.add(r); });
 // edificios de fondo
 for(let i=0;i<70;i++){ const h=4+Math.random()*18, lado=Math.random()<0.5?-1:1; const b=new THREE.Mesh(new THREE.BoxGeometry(2+Math.random()*3,h,2+Math.random()*3),new THREE.MeshBasicMaterial({color:0x0a0a1e}));
   b.position.set(lado*(9+Math.random()*14),h/2,-Math.random()*190); escena.add(b);
   const e=new THREE.LineSegments(new THREE.EdgesGeometry(b.geometry),new THREE.LineBasicMaterial({color:i%3?0x2244aa:0x8a2a8a})); b.add(e); }
 // jugador
-const jug=new THREE.Mesh(new THREE.SphereGeometry(0.45,24,16),new THREE.MeshStandardMaterial({color:0x0cf,emissive:0x0cf,emissiveIntensity:0.6,roughness:0.3}));
-escena.add(jug); const halo=new THREE.PointLight(0x0cf,1.2,6); jug.add(halo);
+const jug=new THREE.Mesh(new THREE.SphereGeometry(0.45,24,16),new THREE.MeshStandardMaterial({color:0x00ccff,emissive:0x00ccff,emissiveIntensity:0.6,roughness:0.3}));
+escena.add(jug); const halo=new THREE.PointLight(0x00ccff,1.2,6); jug.add(halo);
 
 let obst=[], vel=0.35, dist=0, monedas=0, carril=1, x=0, y=0, vy=0, agacha=0, vivo=false, proxima=30, t=0;
 function caja(w,h,d,col){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.45,roughness:0.5}));

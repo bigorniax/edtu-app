@@ -22,7 +22,7 @@ let muros=[];
 const matMuro=new THREE.MeshLambertMaterial({color:0xa8d0f4});
 function ponerMuros(){ muros.forEach(m=>escena.remove(m.m)); muros=[]; [[-12,6],[-4,8],[4,6],[12,8.5],[-12,-6],[-4,-8],[4,-6],[12,-8.5]].forEach(([x,z])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.45,0.9),matMuro); m.position.set(x,0.72,z); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x5a8ac0}))); escena.add(m); muros.push({m,x,z,w:3.4,d:0.9,h:1.45,hp:6}); }); }
 // ---- jugadores ----
-const EQ={azul:{col:0x2a7aff,gorro:0x0cf},rojo:{col:0xd03030,gorro:0xff3b5c}};
+const EQ={azul:{col:0x2a7aff,gorro:0x00ccff},rojo:{col:0xd03030,gorro:0xff3b5c}};
 let jug=[], bolas=[], estado="menu", fase="", faseT=0, ronda=0, gan={azul:0,rojo:0}, raton=null, agachoMouse=false;
 function persona(eq,yo){ const g=K.persona({piel:0xf0c8a0,ropa:EQ[eq].col,pantalon:0x2a3a5a}); const go=new THREE.Mesh(new THREE.SphereGeometry(0.25,10,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:EQ[eq].gorro})); go.position.y=1.84; go.scale.set(1.05,1.2,1.05); g.add(go);
   const po=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshLambertMaterial({color:0xffffff})); po.position.y=2.14; g.add(po); const bu=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.12,0.42),new THREE.MeshLambertMaterial({color:yo?0xffd12e:0xffffff})); bu.position.y=1.42; g.add(bu);

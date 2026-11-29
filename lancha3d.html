@@ -17,7 +17,7 @@ const arboles=[]; for(let i=0;i<70;i++){ const a=new THREE.Group(); const tr=new
 const lancha=new THREE.Group(); const casco=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.5,3),new THREE.MeshLambertMaterial({color:0xffffff})); casco.position.y=0.3; lancha.add(casco);
 const proa=new THREE.Mesh(new THREE.ConeGeometry(0.7,1.2,4),new THREE.MeshLambertMaterial({color:0xffffff})); proa.rotation.x=-Math.PI/2; proa.rotation.y=Math.PI/4; proa.position.set(0,0.3,-2); lancha.add(proa);
 const franja=new THREE.Mesh(new THREE.BoxGeometry(1.45,0.12,3),K.neon(0xff3b5c,0.4)); franja.position.y=0.45; lancha.add(franja);
-const piloto=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),K.neon(0x0cf,0.3)); piloto.position.set(0,0.9,0.4); lancha.add(piloto); escena.add(lancha);
+const piloto=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),K.neon(0x00ccff,0.3)); piloto.position.set(0,0.9,0.4); lancha.add(piloto); escena.add(lancha);
 const estela=[]; for(let i=0;i<30;i++){ const e=new THREE.Mesh(new THREE.CircleGeometry(0.3,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5})); e.rotation.x=-Math.PI/2; escena.add(e); estela.push({m:e,vida:0}); }
 let cosas=[], x=0, z=0, v=14, ang=0, vidas=3, metros=0, monedas=0, nafta=100, estado="menu", proxima=0, inv=0, dedo=0, ne=0;
 function nuevaCosa(zz){ const c=centro(zz), r=Math.random(); let tipo, m;

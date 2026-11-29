@@ -11,7 +11,7 @@
 <script>
 K.estilo("#b6ff00");
 const CLAVE_MUNDO="edtu_construye3d_mundo", T=16, MAXB=4000;
-const COLORES=[0x6b4423,0x5aa040,0x8a8a96,0xf0e6c8,0xff3b5c,0xff8a1a,0xffd12e,0x0cf,0x3b7bff,0xb46bff,0xff3bd4,0xffffff,0x222233,0x9fe8ff];
+const COLORES=[0x6b4423,0x5aa040,0x8a8a96,0xf0e6c8,0xff3b5c,0xff8a1a,0xffd12e,0x00ccff,0x3b7bff,0xb46bff,0xff3bd4,0xffffff,0x222233,0x9fe8ff];
 const {render,escena,cam}=K.escena({fondo:0x9fd8ff,fov:55,suelo:0x507040,amb:1,sol:0.8});
 K.hud(["bloquesT","modoT"],["acento","dorado"]);
 const base=new THREE.Mesh(new THREE.BoxGeometry(T,0.5,T),new THREE.MeshLambertMaterial({color:0x5aa040})); base.position.y=-0.25; escena.add(base);

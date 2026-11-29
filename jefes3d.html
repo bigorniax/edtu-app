@@ -18,7 +18,7 @@ const borde=new THREE.Mesh(new THREE.TorusGeometry(A+0.5,0.25,8,80),K.neon(0xff3
 for(let r=4;r<A;r+=4){ const a=new THREE.Mesh(new THREE.RingGeometry(r,r+0.05,64),new THREE.MeshBasicMaterial({color:0x3a1a6a})); a.rotation.x=-Math.PI/2; a.position.y=0.01; escena.add(a); }
 const eg=new THREE.BufferGeometry(), ep=[]; for(let i=0;i<800;i++){ const a=Math.random()*6.3, r=40+Math.random()*80; ep.push(Math.cos(a)*r,-10-Math.random()*40,Math.sin(a)*r); } eg.setAttribute("position",new THREE.Float32BufferAttribute(ep,3)); escena.add(new THREE.Points(eg,new THREE.PointsMaterial({color:0xb46bff,size:0.5})));
 // tu nave
-const nave=new THREE.Group(); const nc=new THREE.Mesh(new THREE.ConeGeometry(0.45,1.3,6),K.neon(0x0cf,0.8)); nc.rotation.x=-Math.PI/2; nave.add(nc);
+const nave=new THREE.Group(); const nc=new THREE.Mesh(new THREE.ConeGeometry(0.45,1.3,6),K.neon(0x00ccff,0.8)); nc.rotation.x=-Math.PI/2; nave.add(nc);
 const na=new THREE.Mesh(new THREE.TorusGeometry(0.6,0.07,6,20),K.neon(0x5fe8ff,1)); na.rotation.x=Math.PI/2; nave.add(na); const nucleo=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),new THREE.MeshBasicMaterial({color:0xffffff})); nucleo.position.y=0.3; nave.add(nucleo); escena.add(nave);
 // balas
 const geoB=new THREE.SphereGeometry(0.28,10,8), geoMia=new THREE.SphereGeometry(0.14,6,4), matMia=new THREE.MeshBasicMaterial({color:0x9fe8ff}); const matsB={};
@@ -30,7 +30,7 @@ function modeloJefe(n){ const g=new THREE.Group(), c=JEFES[n].col;
   else if(n===1){ const m=new THREE.Mesh(new THREE.SphereGeometry(2,24,16),new THREE.MeshStandardMaterial({color:0xf0f0f0,roughness:0.3})); g.add(m); const i=new THREE.Mesh(new THREE.SphereGeometry(0.9,16,12),K.neon(c,0.9)); i.position.z=1.4; i.scale.z=0.4; g.add(i); const p=new THREE.Mesh(new THREE.SphereGeometry(0.4,12,8),new THREE.MeshBasicMaterial({color:0x000000})); p.position.z=1.75; g.add(p); g.userData.mira=true; }
   else if(n===2){ const m=new THREE.Mesh(new THREE.SphereGeometry(1.4,14,10),K.neon(c,0.4)); m.scale.y=0.6; g.add(m); for(let k=0;k<8;k++){ const a=k/8*Math.PI*2; const p=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.2,0.2),new THREE.MeshLambertMaterial({color:0x5a5a6a})); p.position.set(Math.cos(a)*1.8,-0.2,Math.sin(a)*1.8); p.rotation.y=-a; p.rotation.z=-0.4; g.add(p); } }
   else if(n===3){ [-1,1].forEach(s=>{ const p=new THREE.Mesh(new THREE.ConeGeometry(1.5,2.6,4),K.neon(c,0.5)); p.position.x=s*2.5; g.add(p); }); }
-  else { const m=new THREE.Mesh(new THREE.IcosahedronGeometry(2.2,1),K.neon(c,0.6)); g.add(m); [0,1,2].forEach(k=>{ const r=new THREE.Mesh(new THREE.TorusGeometry(3+k*0.6,0.1,6,40),K.neon([0xff3bd4,0x0cf,0xffd12e][k],1)); r.rotation.x=k; g.add(r); g.userData["r"+k]=r; }); }
+  else { const m=new THREE.Mesh(new THREE.IcosahedronGeometry(2.2,1),K.neon(c,0.6)); g.add(m); [0,1,2].forEach(k=>{ const r=new THREE.Mesh(new THREE.TorusGeometry(3+k*0.6,0.1,6,40),K.neon([0xff3bd4,0x00ccff,0xffd12e][k],1)); r.rotation.x=k; g.add(r); g.userData["r"+k]=r; }); }
   g.position.y=1.8; escena.add(g); return g; }
 function limpiar(){ [...mias,...balas,...minis].forEach(o=>escena.remove(o.m)); laseres.forEach(l=>escena.remove(l.m)); mias=[]; balas=[]; minis=[]; laseres=[]; if(jefe) escena.remove(jefe.g); jefe=null; }
 function empezar(){ limpiar(); yo={x:0,z:10,vida:6,inv:0,dash:0,dashCd:0,dx:0,dz:0}; numJefe=-1; puntos=0; tiempo=0; estado="jugando"; siguienteJefe(); }
@@ -53,12 +53,12 @@ function patrones(dt){ const j=jefe, f=j.hp/j.max<0.5, n=numJefe; j.t+=dt; j.c1-
     if(j.c2<=0){ j.c2=f?0.08:0.12; p.forEach((q,k)=>{ const m=new THREE.Mesh(geoB,matB(k?0xb46bff:0xff3bd4)); m.position.set(q.x,1,q.z); escena.add(m); const a=j.t*2.2+k*Math.PI; balas.push({m,x:q.x,z:q.z,vx:Math.sin(a)*6,vz:Math.cos(a)*6,r:0.28,t:7}); }); }
     if(j.c1<=0){ j.c1=3; apuntado(1,0,5,0xffffff); balas[balas.length-1].sigue=2.5; balas[balas.length-1].m.scale.setScalar(1.8); balas[balas.length-1].r=0.5; } }
   else { j.g.rotation.y+=dt; ["r0","r1","r2"].forEach((k,i)=>{ j.g.userData[k].rotation.y+=dt*(i+1); }); j.x=Math.sin(j.t*0.35)*3; j.z=-3+Math.cos(j.t*0.5)*2; const fase=j.hp/j.max<0.33?3:f?2:1;
-    if(j.c1<=0){ j.c1=fase===3?0.9:1.3; anillo(fase===3?24:16,5.5,0xff3bd4,j.t*0.7); } if(fase>=2&&j.c2<=0){ j.c2=1.6; apuntado(5,0.18,10,0x0cf); }
+    if(j.c1<=0){ j.c1=fase===3?0.9:1.3; anillo(fase===3?24:16,5.5,0xff3bd4,j.t*0.7); } if(fase>=2&&j.c2<=0){ j.c2=1.6; apuntado(5,0.18,10,0x00ccff); }
     if(j.c3<=0){ j.c3=fase===3?4.5:7; laser(Math.random()*6,0.7*(Math.random()<0.5?-1:1),2.2); if(fase>=2&&minis.length<4) mini(); } }
   const dd=Math.hypot(j.x,j.z); if(dd>A-3){ j.x*=(A-3)/dd; j.z*=(A-3)/dd; } j.g.position.set(j.x,1.8+Math.sin(j.t*2)*0.2,j.z);
   j.g.traverse(o=>{ if(o.isMesh&&o.material.emissive) o.material.emissive.setHex(j.golpe>0?0xffffff:JEFES[n].col); }); if(j.golpe>0) j.golpe-=dt;
   if(Math.hypot(yo.x-j.x,yo.z-j.z)<(n===3?3:2.3)) golpe(); }
-function golpe(){ if(yo.inv>0||yo.dash>0||estado!=="jugando") return; yo.vida--; yo.inv=1.3; sinGolpe=false; K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x0cf,14,5); K.tono(110,0.35,"sawtooth",0.08,0.5); hud();
+function golpe(){ if(yo.inv>0||yo.dash>0||estado!=="jugando") return; yo.vida--; yo.inv=1.3; sinGolpe=false; K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x00ccff,14,5); K.tono(110,0.35,"sawtooth",0.08,0.5); hud();
   if(yo.vida<=0){ estado="fin"; nave.visible=false; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"DERROTADO","Llegaste al jefe "+(numJefe+1)+": "+JEFES[numJefe].nom+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),1000); } }
 function ganar(){ estado="fin"; K.$("barraJefe").style.display="none"; const bono=Math.max(0,5000-Math.floor(tiempo)*10); puntos+=bono; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.fanfarria();
   K.finJuego("¡VENCISTE A LOS 5 JEFES!","Tiempo: "+Math.floor(tiempo)+" s (bono +"+bono+") · "+puntos+" puntos · récord "+K.leer(CLAVE)); }

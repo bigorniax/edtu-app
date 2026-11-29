@@ -61,7 +61,7 @@ function texturaPared(){ const c=document.createElement("canvas"); c.width=c.hei
   x.strokeStyle="rgba(0,204,255,.25)"; x.lineWidth=2; x.beginPath(); x.moveTo(4,64); x.lineTo(124,64); x.stroke(); return new THREE.CanvasTexture(c); }
 function texturaPiso(){ const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d"); x.fillStyle="#04050c"; x.fillRect(0,0,64,64); x.strokeStyle="rgba(180,107,255,.45)"; x.lineWidth=2; x.strokeRect(0,0,64,64);
   const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
-const matPared=new THREE.MeshLambertMaterial({map:texturaPared(),emissive:0x0cf,emissiveMap:texturaPared(),emissiveIntensity:0.55});
+const matPared=new THREE.MeshLambertMaterial({map:texturaPared(),emissive:0x00ccff,emissiveMap:texturaPared(),emissiveIntensity:0.55});
 const texPiso=texturaPiso();
 
 let grilla=[], N=0, mundo=new THREE.Group(), gemas=[], portal=null, jug={x:0,z:0,ang:0}, nivel=1, juntadas=0, visto=new Set(), t0=0, jugando=false, t=0;

@@ -57,7 +57,7 @@ for(let i=0;i<14;i++){ const m=new THREE.Mesh(new THREE.ConeGeometry(18+Math.ran
 const esq=new THREE.Group();
 const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.8,0.35),new THREE.MeshLambertMaterial({color:0xff3b5c})); cuerpo.position.y=1.05; esq.add(cuerpo);
 const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.22,12,10),new THREE.MeshLambertMaterial({color:0xf1c27d})); cabeza.position.y=1.65; esq.add(cabeza);
-const gorro=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.35,10),new THREE.MeshLambertMaterial({color:0x0cf})); gorro.position.y=1.92; esq.add(gorro);
+const gorro=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.35,10),new THREE.MeshLambertMaterial({color:0x00ccff})); gorro.position.y=1.92; esq.add(gorro);
 const piernas=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.6,0.3),new THREE.MeshLambertMaterial({color:0x223355})); piernas.position.y=0.4; esq.add(piernas);
 [-0.16,0.16].forEach(x=>{ const s=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.05,1.8),new THREE.MeshLambertMaterial({color:0xffd12e})); s.position.set(x,0.05,-0.1); esq.add(s); });
 escena.add(esq);

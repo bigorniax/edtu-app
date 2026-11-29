@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Carrera Galáctica 3D</title>
+<style>#tabla{position:absolute;top:46px;right:16px;font-weight:900;font-size:14px;text-align:right;line-height:1.45;pointer-events:none;z-index:3;text-shadow:0 0 6px #000}
+#velo{position:absolute;left:16px;bottom:14px;font-weight:900;font-size:26px;color:#0cf;text-shadow:0 0 10px #0cf;pointer-events:none;z-index:3}</style></head>
+<body>
+<div id="tabla"></div><div id="velo"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_carrera3d_mejor", ANCHO=9, VUELTAS=3, VMAX=62;
+const {render,escena,cam}=K.escena({fondo:0x04021a,niebla:[80,320],fov:70,lejos:900,amb:0.7,sol:0.6});
+K.hud(["posT","vueltaT","armaT"],["acento","dorado",""]); K.palanca();
+// estrellas y planetas
+const eg=new THREE.BufferGeometry(), ep=[]; for(let i=0;i<2500;i++){ const v=new THREE.Vector3(Math.random()-0.5,Math.random()-0.5,Math.random()-0.5).normalize().multiplyScalar(500+Math.random()*200); ep.push(v.x,v.y,v.z); } eg.setAttribute("position",new THREE.Float32BufferAttribute(ep,3)); escena.add(new THREE.Points(eg,new THREE.PointsMaterial({color:0xffffff,size:1.2,fog:false})));
+[[0xff8a3b,-260,60,-300,60],[0x3b8aff,300,-40,200,40],[0xb46bff,80,150,350,25]].forEach(([c,x,y,z,r])=>{ const p=new THREE.Mesh(new THREE.SphereGeometry(r,32,20),new THREE.MeshLambertMaterial({color:c,emissive:c,emissiveIntensity:0.25,fog:false})); p.position.set(x,y,z); escena.add(p); });
+// ---- la pista: un circuito cerrado en el espacio ----
+const PTS=[[0,0,0],[90,10,-40],[160,30,20],[150,10,120],[80,-20,170],[0,0,140],[-60,30,90],[-140,20,140],[-200,-10,60],[-150,0,-40],[-80,20,-90]].map(p=>new THREE.Vector3(...p));
+const curva=new THREE.CatmullRomCurve3(PTS,true,"catmullrom",0.5); const LARGO=curva.getLength(), N=600;
+const marcos=curva.computeFrenetFrames(N,true);
+function lado(i){ const tg=marcos.tangents[i]; const l=new THREE.Vector3().crossVectors(tg,new THREE.Vector3(0,1,0)).normalize(); return l; }
+function enPista(s,x,h){ const u=((s%LARGO)+LARGO)%LARGO/LARGO; const i=Math.round(u*N)%N; const p=curva.getPointAt(u); const l=lado(i); return p.addScaledVector(l,x).add(new THREE.Vector3(0,h||0,0)); }
+function tangente(s){ return curva.getTangentAt((((s%LARGO)+LARGO)%LARGO)/LARGO); }
+{ const pos=[], idx=[], col=[]; for(let i=0;i<=N;i++){ const u=i/N, p=curva.getPointAt(u%1), l=lado(i%N); [-ANCHO,ANCHO].forEach(x=>{ const q=p.clone().addScaledVector(l,x); pos.push(q.x,q.y-0.2,q.z); const c=i%20<10?[0.12,0.08,0.3]:[0.08,0.05,0.22]; col.push(...c); }); if(i<N){ const a=i*2; idx.push(a,a+1,a+2,a+1,a+3,a+2); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx); g.computeVertexNormals();
+  escena.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  [-ANCHO,ANCHO].forEach((x,k)=>{ const ps=[]; for(let i=0;i<=N;i++){ const p=curva.getPointAt((i/N)%1).addScaledVector(lado(i%N),x); ps.push(p.x,p.y,p.z); } const lg=new THREE.BufferGeometry(); lg.setAttribute("position",new THREE.Float32BufferAttribute(ps,3)); escena.add(new THREE.Line(lg,new THREE.LineBasicMaterial({color:k?0xff3bd4:0x00ccff}))); });
+  for(let i=0;i<N;i+=15){ const p=curva.getPointAt(i/N), l=lado(i); [-1,1].forEach(s=>{ const q=new THREE.Mesh(new THREE.BoxGeometry(0.4,2.5,0.4),K.neon(s<0?0x00ccff:0xff3bd4,1)); q.position.copy(p).addScaledVector(l,s*(ANCHO+0.6)); q.position.y+=1; escena.add(q); }); } }
+// meta
+{ const p=curva.getPointAt(0), l=lado(0); const arco=new THREE.Mesh(new THREE.TorusGeometry(ANCHO+2,0.5,8,40,Math.PI),K.neon(0xffd12e,1)); arco.position.copy(p); arco.lookAt(p.clone().add(curva.getTangentAt(0))); escena.add(arco); }
+// turbos y cajas de armas
+const turbos=[], cajas=[];
+for(let k=0;k<10;k++){ const s=LARGO*(0.06+k*0.094), x=(Math.random()-0.5)*ANCHO*1.2; const m=new THREE.Mesh(new THREE.PlaneGeometry(4,5),new THREE.MeshBasicMaterial({color:0x3bff8a,transparent:true,opacity:0.7,side:THREE.DoubleSide}));
+  const p=enPista(s,x,0.05); m.position.copy(p); m.lookAt(p.clone().add(new THREE.Vector3(0,1,0))); m.rotateZ(Math.atan2(tangente(s).x,tangente(s).z)); escena.add(m); turbos.push({s,x}); }
+for(let k=0;k<6;k++){ const s=LARGO*(0.12+k*0.16); [-5,0,5].forEach(x=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,1.6),K.neon(0xffd12e,0.7)); m.position.copy(enPista(s,x,1.3)); escena.add(m); cajas.push({m,s,x,t:0}); }); }
+// ---- naves ----
+const COLS=[[0x00ccff,"TÚ"],[0xff3b5c,"ROJA"],[0xb6ff00,"VERDE"],[0xffd12e,"DORADA"],[0xb46bff,"VIOLETA"],[0xff8a1a,"NARANJA"]];
+function nave(c){ const g=new THREE.Group(); const cu=new THREE.Mesh(new THREE.ConeGeometry(0.9,4.2,4),K.neon(c,0.45)); cu.rotation.x=-Math.PI/2; cu.rotation.y=Math.PI/4; cu.scale.set(1.2,1,0.45); g.add(cu);
+  [-1,1].forEach(s=>{ const a=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.25,2.2),K.neon(c,0.3)); a.position.set(s*1.4,0,0.8); g.add(a); const mo=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.45,1.3,10),new THREE.MeshLambertMaterial({color:0x333344})); mo.rotation.x=Math.PI/2; mo.position.set(s*1.4,0,1.9); g.add(mo); });
+  const fu=new THREE.Mesh(new THREE.ConeGeometry(0.5,2,10),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.7})); fu.rotation.x=-Math.PI/2; fu.position.z=3.2; g.add(fu); g.userData.fuego=fu;
+  const ca=new THREE.Mesh(new THREE.SphereGeometry(0.45,10,8),new THREE.MeshLambertMaterial({color:0x9fe8ff,emissive:0x1a3a4a})); ca.scale.z=1.6; ca.position.set(0,0.35,-0.3); g.add(ca); escena.add(g); return g; }
+let naves=[], rayos=[], estado="menu", cuenta=0, t0=0, tiempo=0, lugar=1;
+function empezar(){ naves.forEach(n=>escena.remove(n.g)); rayos.forEach(r=>escena.remove(r.m)); rayos=[];
+  naves=COLS.map(([c,nom],i)=>({g:nave(c),c,nom,yo:i===0,s:-6-Math.floor(i/2)*9,x:(i%2?3.5:-3.5),v:0,vueltas:0,giro:0,turbo:0,aturdido:0,arma:null,habil:i?0.9+Math.random()*0.09:1,objetivoX:0,fin:false,meta:0}));
+  estado="jugando"; cuenta=3.5; tiempo=0; hud(); }
+function hud(){ const yo=naves[0]; const orden=naves.slice().sort((a,b)=>(b.fin?1e9-b.meta:b.vueltas*LARGO+b.s)-(a.fin?1e9-a.meta:a.vueltas*LARGO+a.s)); lugar=orden.indexOf(yo)+1;
+  K.pon("posT",lugar+"° LUGAR"); K.pon("vueltaT","VUELTA "+Math.min(VUELTAS,yo.vueltas+1)+"/"+VUELTAS+" · ⏱ "+tiempo.toFixed(1)); K.pon("armaT",yo.arma?"⚡ RAYO listo (clic / ESPACIO)":"");
+  K.$("tabla").innerHTML=orden.map((n,i)=>"<div style='color:#"+n.c.toString(16).padStart(6,"0")+"'>"+(i+1)+". "+n.nom+(n.fin?" 🏁":"")+"</div>").join(""); K.pon("velo",Math.round(naves[0].v*4.5)+" km/h"); }
+function disparar(n){ if(!n.arma||estado!=="jugando") return; n.arma=null; const ade=naves.filter(o=>o!==n&&!o.fin).map(o=>({o,d:((o.vueltas*LARGO+o.s)-(n.vueltas*LARGO+n.s))})).filter(q=>q.d>0).sort((a,b)=>a.d-b.d)[0];
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.6,10,8),new THREE.MeshBasicMaterial({color:0xffd12e})); escena.add(m); rayos.push({m,s:n.s,x:n.x,vueltas:n.vueltas,blanco:ade?ade.o:null,de:n,t:6}); if(n.yo) K.tono(900,0.3,"sawtooth",0.05,0.4); hud(); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    if(cuenta>0){ const c0=Math.ceil(cuenta); cuenta-=dt; const c1=Math.ceil(cuenta); if(c1!==c0) { K.aviso(c1>0?String(c1):"¡YA!",c1>0?"#ffd12e":"#3bff8a",0.9); K.tono(c1>0?440:880,0.3,"square",0.06); } }
+    else tiempo+=dt;
+    naves.forEach(n=>{ if(n.aturdido>0) n.aturdido-=dt; if(n.turbo>0) n.turbo-=dt;
+      let acel=0, lat=0;
+      if(cuenta<=0){ if(n.yo){ const e=K.ejes(); acel=n.fin?0.6:(e.y<0?-0.6:1); lat=e.x; if(raton&&!e.x&&!K.palancaXY){ lat=Math.max(-1,Math.min(1,(raton.clientX/innerWidth-0.5)*2.4)); } }
+        else { acel=1; const lider=naves[0], dif=(lider.vueltas*LARGO+lider.s)-(n.vueltas*LARGO+n.s); n.goma=dif>60?1.08:dif<-80?0.93:1;
+          const tb=turbos.find(q=>{ const d=((q.s-n.s)%LARGO+LARGO)%LARGO; return d<40&&d>5; }); n.objetivoX=tb?tb.x:Math.sin(t*0.3+n.c)*ANCHO*0.5; if(!n.arma){ const cj=cajas.find(q=>q.t<=0&&(((q.s-n.s)%LARGO+LARGO)%LARGO)<30); if(cj) n.objetivoX=cj.x; }
+          lat=Math.max(-1,Math.min(1,(n.objetivoX-n.x)*0.4)); if(n.arma&&Math.random()<dt*0.5) disparar(n); } }
+      const vmax=VMAX*(n.yo?1:n.habil*(n.goma||1))*(n.turbo>0?1.45:1)*(n.aturdido>0?0.35:1);
+      n.v+=(acel>0?(vmax-n.v)*0.5:acel<0?-30:-8)*dt; n.v=Math.max(0,n.v); if(n.v>vmax) n.v+=(vmax-n.v)*dt*2;
+      n.giro+=(lat-n.giro)*Math.min(1,dt*6); n.x+=n.giro*16*dt; if(Math.abs(n.x)>ANCHO-1.2){ n.x=Math.sign(n.x)*(ANCHO-1.2); n.v*=Math.pow(0.6,dt); if(n.yo&&Math.random()<0.1) K.tono(90,0.05,"square",0.03); }
+      const ant=n.s; n.s+=n.v*dt; if(n.s>=LARGO){ n.s-=LARGO; n.vueltas++; if(n.vueltas>=VUELTAS&&!n.fin){ n.fin=true; n.meta=tiempo; if(n.yo) llegar(); } else if(n.yo) { K.aviso("VUELTA "+(n.vueltas+1)+"/"+VUELTAS,"#ffd12e",1.2); K.tono(660,0.2,"triangle",0.05,1.5); } }
+      turbos.forEach(q=>{ const d=q.s-n.s; if(Math.abs(d)<3&&Math.abs(q.x-n.x)<2.4&&n.turbo<0.5){ n.turbo=1.3; if(n.yo){ K.tono(300,0.4,"sawtooth",0.05,3); K.aviso("¡TURBO!","#3bff8a",0.6); } } });
+      cajas.forEach(q=>{ if(q.t<=0&&Math.abs(q.s-n.s)<2.5&&Math.abs(q.x-n.x)<2&&!n.arma){ q.t=5; q.m.visible=false; n.arma="rayo"; if(n.yo){ K.tono(1000,0.15,"triangle",0.06,1.5); hud(); } } });
+      const p=enPista(n.s,n.x,1.2+Math.sin(t*4+n.c)*0.15); n.g.position.copy(p); n.g.lookAt(p.clone().add(tangente(n.s))); n.g.rotateZ(-n.giro*0.5+(n.aturdido>0?t*20:0)); n.g.userData.fuego.scale.setScalar(0.6+n.v/VMAX*(n.turbo>0?1.6:0.8)); });
+    // choques entre naves
+    for(let i=0;i<naves.length;i++) for(let j=i+1;j<naves.length;j++){ const a=naves[i], b=naves[j]; const ds=b.s-a.s; if(Math.abs(ds)<3.5&&Math.abs(b.x-a.x)<2.6){ const s=Math.sign(b.x-a.x)||1; a.x-=s*0.15; b.x+=s*0.15; if(ds>0) a.v*=0.985; else b.v*=0.985; } }
+    cajas.forEach(q=>{ if(q.t>0){ q.t-=dt; if(q.t<=0) q.m.visible=true; } q.m.rotation.y+=dt*2; q.m.rotation.x+=dt; });
+    rayos=rayos.filter(r=>{ r.t-=dt; if(r.blanco){ const meta=r.blanco.vueltas*LARGO+r.blanco.s, mio=r.vueltas*LARGO+r.s; r.s+=100*dt; r.x+=(r.blanco.x-r.x)*Math.min(1,dt*4); if(r.s>=LARGO){ r.s-=LARGO; r.vueltas++; }
+        if(Math.abs(meta-(r.vueltas*LARGO+r.s))<2.5){ r.blanco.aturdido=1.4; K.explota(escena,r.blanco.g.position.clone(),0xffd12e,20,6); if(r.blanco.yo){ K.aviso("¡TE DIERON CON UN RAYO!","#ff3b5c",1); K.tono(100,0.4,"sawtooth",0.07,0.5); } else if(r.de.yo){ K.aviso("¡LE DISTE A "+r.blanco.nom+"!","#ffd12e",1); K.tono(1200,0.12,"square",0.05,0.5); } escena.remove(r.m); return false; } }
+      else r.s+=100*dt; r.m.position.copy(enPista(r.s,r.x,1.4)); if(r.t<=0){ escena.remove(r.m); return false; } return true; });
+    hud();
+  }
+  K.moverChispas(dt);
+  if(naves.length){ const n=naves[0], tg=tangente(n.s); const p=n.g.position; cam.position.lerp(p.clone().addScaledVector(tg,-11).add(new THREE.Vector3(0,4.2,0)),Math.min(1,dt*8)); cam.lookAt(p.clone().addScaledVector(tg,12).add(new THREE.Vector3(0,1,0))); cam.fov+=((n.turbo>0?88:72)-cam.fov)*Math.min(1,dt*3); cam.updateProjectionMatrix(); }
+  else { const p=curva.getPointAt((t*0.02)%1); cam.position.copy(p).add(new THREE.Vector3(0,60,80)); cam.lookAt(p); }
+  render.render(escena,cam);
+});
+function llegar(){ estado="fin"; const pts=Math.max(0,(7-lugar)*500+Math.max(0,3000-Math.round(tiempo*10))); const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts); if(lugar===1) K.fanfarria();
+  setTimeout(()=>K.finJuego(lugar===1?"¡PRIMER LUGAR!":lugar+"° LUGAR","Tiempo "+tiempo.toFixed(1)+" s · "+pts+" puntos"+(nuevo?" · ¡NUEVO RÉCORD!":"")+" · récord "+K.leer(CLAVE)),800); }
+let raton=null;
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ if(K.esPalanca(e)) return; disparar(naves[0]); });
+addEventListener("keydown",e=>{ if(e.key===" "&&naves[0]) disparar(naves[0]); });
+K.pantallas({titulo:"CARRERA GALÁCTICA 3D",texto:"Carrera de naves antigravedad por una pista en el espacio: 3 vueltas contra 5 rivales. Pasa por las <b style='color:#3bff8a'>flechas verdes</b> para tener turbo y toma las <b style='color:#ffd12e'>cajas doradas</b>: te dan un <b>rayo</b> que persigue a la nave que va delante tuyo y la deja girando. ¡Cuidado, los rivales también disparan!",
+  teclas:"A/D o ←/→ (o el mouse a los lados): moverte · W: acelerar (va solo) · S: frenar · clic o ESPACIO: disparar el rayo · en el celu: palanca a la izquierda y toca a la derecha para disparar",boton:"¡A CORRER!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

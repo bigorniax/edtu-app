@@ -12,13 +12,13 @@ const mesa=new THREE.Mesh(new THREE.BoxGeometry(AX*2,0.2,AZ*2),new THREE.MeshLam
 for(let i=-5;i<=5;i++) for(let j=-9;j<=9;j++){ const h=new THREE.Mesh(new THREE.CircleGeometry(0.03,6),new THREE.MeshBasicMaterial({color:0x1d3a6a})); h.rotation.x=-Math.PI/2; h.position.set(i*0.5,0.002,j*0.55); escena.add(h); }
 const raya=(x,z,w,d,col)=>{ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({color:col})); m.rotation.x=-Math.PI/2; m.position.set(x,0.003,z); escena.add(m); };
 raya(0,0,AX*2,0.05,0xff3bd4); const circ=new THREE.Mesh(new THREE.RingGeometry(0.9,0.95,40),new THREE.MeshBasicMaterial({color:0xff3bd4})); circ.rotation.x=-Math.PI/2; circ.position.y=0.003; escena.add(circ);
-const bandaM=K.neon(0x0cf,0.6);
+const bandaM=K.neon(0x00ccff,0.6);
 [[-AX-0.1,0,0.2,AZ*2],[AX+0.1,0,0.2,AZ*2]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.3,d),bandaM); m.position.set(x,0.15,z); escena.add(m); });
 [-1,1].forEach(s=>[-1,1].forEach(l=>{ const w=AX-ARCO; const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.3,0.2),bandaM); m.position.set(l*(ARCO+w/2),0.15,s*(AZ+0.1)); escena.add(m); }));
-[-1,1].forEach(s=>{ const a=new THREE.Mesh(new THREE.BoxGeometry(ARCO*2,0.05,0.25),new THREE.MeshBasicMaterial({color:s>0?0x0cf:0xff3b5c})); a.position.set(0,0.02,s*(AZ+0.15)); escena.add(a); });
+[-1,1].forEach(s=>{ const a=new THREE.Mesh(new THREE.BoxGeometry(ARCO*2,0.05,0.25),new THREE.MeshBasicMaterial({color:s>0?0x00ccff:0xff3b5c})); a.position.set(0,0.02,s*(AZ+0.15)); escena.add(a); });
 function mazo(col){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(RM,RM,0.15,28),K.neon(col,0.5)); b.position.y=0.08; g.add(b);
   const m=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.22,0.35,16),K.neon(col,0.3)); m.position.y=0.3; g.add(m); escena.add(g); return g; }
-const mYo=mazo(0x0cf), mCpu=mazo(0xff3b5c);
+const mYo=mazo(0x00ccff), mCpu=mazo(0xff3b5c);
 const disco=new THREE.Mesh(new THREE.CylinderGeometry(RD,RD,0.08,28),new THREE.MeshStandardMaterial({color:0xffd12e,emissive:0xffd12e,emissiveIntensity:0.6})); escena.add(disco);
 let d={x:0,z:0,vx:0,vz:0}, yo={x:0,z:4,vx:0,vz:0}, cpu={x:0,z:-4,vx:0,vz:0}, meta={x:0,z:4}, goles={yo:0,cpu:0}, estado="menu", pausa=0;
 function saque(hacia){ d={x:0,z:hacia>0?1.2:-1.2,vx:0,vz:0}; pausa=0.8; }
