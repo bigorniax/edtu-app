@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Arquería 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_arqueria3d_mejor", G=9.8, DIST=[18,30,50], RT=0.61;   // diana de 122 cm
+const {render,escena,cam}=K.escena({fondo:0x9fd4ff,niebla:[60,160],fov:45,suelo:0x3a6a2a,amb:1});
+K.hud(["rondaT","puntosT","vientoT"],["acento","dorado",""]);
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0x4f9a3a})); pasto.rotation.x=-Math.PI/2; pasto.position.z=-60; escena.add(pasto);
+for(let i=0;i<40;i++){ const a=new THREE.Group(); const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,3,6),new THREE.MeshLambertMaterial({color:0x6b4423})); tr.position.y=1.5; a.add(tr); const co=new THREE.Mesh(new THREE.ConeGeometry(2,5,7),new THREE.MeshLambertMaterial({color:0x2f7a3a})); co.position.y=5; a.add(co); a.position.set((Math.random()<0.5?-1:1)*(14+Math.random()*25),0,-Math.random()*110-5); escena.add(a); }
+function texDiana(){ const N=512,c=document.createElement("canvas"); c.width=c.height=N; const x=c.getContext("2d"), cols=["#fff","#fff","#111","#111","#1e6fd9","#1e6fd9","#e0283c","#e0283c","#ffd12e","#ffd12e"];
+  for(let i=0;i<10;i++){ x.fillStyle=cols[i]; x.beginPath(); x.arc(N/2,N/2,N/2*(1-i/10),0,7); x.fill(); x.strokeStyle=i===2||i===3?"#555":"#222"; x.lineWidth=2; x.stroke(); } return new THREE.CanvasTexture(c); }
+const diana=new THREE.Group(); const cara=new THREE.Mesh(new THREE.CircleGeometry(RT,64),new THREE.MeshBasicMaterial({map:texDiana()})); diana.add(cara);
+const fardo=new THREE.Mesh(new THREE.CylinderGeometry(RT+0.1,RT+0.1,0.4,32),new THREE.MeshLambertMaterial({color:0xc9a45a})); fardo.rotation.x=Math.PI/2; fardo.position.z=-0.21; diana.add(fardo);
+const pata=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.6,0.1),new THREE.MeshLambertMaterial({color:0x6b4423})); pata.position.set(0,-1,-0.3); diana.add(pata); escena.add(diana);
+const bandera=new THREE.Mesh(new THREE.PlaneGeometry(0.8,0.5),new THREE.MeshLambertMaterial({color:0xff3b5c,side:THREE.DoubleSide})); escena.add(bandera);
+const palo=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,4,6),new THREE.MeshLambertMaterial({color:0xffffff})); escena.add(palo);
+function flecha(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.75,6),new THREE.MeshLambertMaterial({color:0x8a5a2b})); c.rotation.x=Math.PI/2; g.add(c);
+  const p=new THREE.Mesh(new THREE.ConeGeometry(0.015,0.06,6),new THREE.MeshLambertMaterial({color:0x999999})); p.rotation.x=-Math.PI/2; p.position.z=-0.4; g.add(p);
+  [0,2.1,4.2].forEach(r=>{ const pl=new THREE.Mesh(new THREE.PlaneGeometry(0.04,0.1),new THREE.MeshBasicMaterial({color:0xff3bd4,side:THREE.DoubleSide})); pl.rotation.set(Math.PI/2,0,r); pl.position.z=0.32; g.add(pl); }); escena.add(g); return g; }
+let ronda=0, tiro=0, puntos=0, viento=0, estado="menu", apunta={x:0,y:1.5}, carga=0, cargando=false, vuelo=null, clavadas=[], t=0;
+const SALIDA=new THREE.Vector3(0.12,1.5,-0.3);
+function prepararRonda(){ diana.position.set(0,1.5,-DIST[ronda]); viento=(Math.random()-0.5)*(2+ronda*2.5); palo.position.set(4,2,-DIST[ronda]*0.6); bandera.position.set(4.4,3.7,-DIST[ronda]*0.6); clavadas.forEach(f=>escena.remove(f)); clavadas=[]; K.aviso(DIST[ronda]+" METROS","#b6ff00"); hud(); }
+function empezar(){ ronda=0; tiro=0; puntos=0; estado="jugando"; prepararRonda(); }
+function hud(){ K.pon("rondaT",DIST[ronda]+" m · flecha "+Math.min(3,tiro+1)+"/3"); K.pon("puntosT",puntos+" pts"); K.pon("vientoT","viento "+(viento<0?"◄ ":"")+Math.abs(viento).toFixed(1)+(viento>0?" ►":"")+" m/s"); }
+function soltar(){ if(!cargando||vuelo) return; cargando=false; if(carga<0.1){ carga=0; return; }
+  const dir=new THREE.Vector3(apunta.x-SALIDA.x,apunta.y-SALIDA.y,-DIST[ronda]-SALIDA.z).normalize(), vel=30+carga*45;
+  const f=flecha(); f.position.copy(SALIDA); vuelo={f,p:SALIDA.clone(),v:dir.multiplyScalar(vel)}; carga=0; K.tono(300,0.12,"triangle",0.06,2); }
+function resolver(p){ // p: punto donde cruzo el plano de la diana
+  const r=Math.hypot(p.x-diana.position.x,p.y-diana.position.y), anillo=r<=RT?Math.max(1,10-Math.floor(r/RT*10)):0;
+  puntos+=anillo; tiro++; K.aviso(anillo===10?"¡10! ¡AL CENTRO!":anillo?"+"+anillo:"¡FALLASTE!",anillo>=9?"#ffd12e":anillo?"#0cf":"#ff3b5c",1.2); K.tono(anillo?500+anillo*50:150,0.12,anillo?"sine":"sawtooth",0.06);
+  if(tiro>=3){ tiro=0; ronda++; if(ronda>=DIST.length){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡BIEN DISPARADO!",puntos+" de 90 puntos · récord "+K.leer(CLAVE)),1200); return; } setTimeout(prepararRonda,1300); }
+  hud(); }
+K.bucle(dt=>{ t+=dt;
+  if(cargando) carga=Math.min(1,carga+dt*0.9);
+  if(vuelo){ const v=vuelo.v, zAntes=vuelo.p.z; for(let s=0;s<4;s++){ const h=dt/4; v.y-=G*h; v.x+=viento*0.35*h; vuelo.p.addScaledVector(v,h); }
+    vuelo.f.position.copy(vuelo.p); vuelo.f.lookAt(vuelo.p.clone().add(v)); vuelo.f.rotateY(Math.PI);
+    const zD=diana.position.z+0.02; if(zAntes>zD&&vuelo.p.z<=zD){ const k=(zAntes-zD)/(zAntes-vuelo.p.z), p=vuelo.p.clone(); resolver(p); if(Math.hypot(p.x,p.y-diana.position.y)<=RT+0.1){ vuelo.f.position.set(p.x,p.y,zD); clavadas.push(vuelo.f); } else escena.remove(vuelo.f); vuelo=null; }
+    else if(vuelo.p.y<0||vuelo.p.z<-80){ escena.remove(vuelo.f); resolver({x:99,y:99}); vuelo=null; } }
+  bandera.rotation.y=viento>0?0:Math.PI; bandera.scale.x=0.5+Math.min(1,Math.abs(viento)/5); bandera.rotation.z=Math.sin(t*6)*0.08;
+  cam.position.set(0,1.62,0.6); const mx=apunta.x*0.02, my=(apunta.y-1.5)*0.02; cam.lookAt(mx*10,1.55+my*10,-DIST[ronda]); cam.fov=cargando?40-carga*14:45; cam.updateProjectionMatrix();
+  render.render(escena,cam); });
+// mira en el plano de la diana
+const mira=document.createElement("div"); mira.style.cssText="position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border:2px solid #b6ff00;border-radius:50%;pointer-events:none;box-shadow:0 0 8px #b6ff00;left:50%;top:50%"; document.body.appendChild(mira);
+const barra=document.createElement("div"); barra.style.cssText="position:absolute;left:50%;bottom:30px;width:200px;margin-left:-100px;height:10px;border-radius:5px;background:rgba(0,0,0,.4);overflow:hidden"; barra.innerHTML="<i style='display:block;height:100%;width:0;background:linear-gradient(90deg,#b6ff00,#ffd12e,#ff3b5c)'></i>"; document.body.appendChild(barra);
+setInterval(()=>{ barra.firstChild.style.width=(carga*100)+"%"; },30);
+addEventListener("pointermove",e=>{ mira.style.left=e.clientX+"px"; mira.style.top=e.clientY+"px"; const p=K.alPlano(e,cam,new THREE.Plane(new THREE.Vector3(0,0,1),DIST[ronda])); if(p){ apunta.x=p.x; apunta.y=p.y; } });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||vuelo) return; mira.style.left=e.clientX+"px"; mira.style.top=e.clientY+"px"; const p=K.alPlano(e,cam,new THREE.Plane(new THREE.Vector3(0,0,1),DIST[ronda])); if(p){ apunta.x=p.x; apunta.y=p.y; } cargando=true; carga=0; K.tono(200,0.3,"triangle",0.03,1.5); });
+addEventListener("pointerup",soltar);
+addEventListener("keydown",e=>{ if(e.key===" "&&!e.repeat&&estado==="jugando"&&!vuelo){ cargando=true; carga=0; } });
+addEventListener("keyup",e=>{ if(e.key===" ") soltar(); });
+K.pantallas({titulo:"ARQUERÍA 3D",texto:"Tres distancias (18, 30 y 50 metros) con 3 flechas cada una. Apunta con el mouse, <b>mantén apretado</b> para tensar el arco y suelta. Poca fuerza = la flecha cae más. Mira la bandera: el viento empuja la flecha hacia un lado. El centro amarillo vale 10.",
+  teclas:"mouse para apuntar · mantén clic (o ESPACIO) para tensar y suelta para disparar",boton:"TENSAR EL ARCO",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" de 90"});
+</script>
+</body></html>

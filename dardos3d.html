@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Dardos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3b5c");
+const CLAVE="edtu_dardos3d_mejor", DIST=2.37, ALTO=1.73;
+const ORDEN=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+/* radios oficiales en metros */
+const R_BULL=0.00635, R_25=0.0159, R_T1=0.099, R_T2=0.107, R_D1=0.162, R_D2=0.170, R_TAB=0.225;
+const {render,escena,cam}=K.escena({fondo:0x08060f,niebla:[6,16],fov:22});
+K.hud(["dardosT","puntosT","ultimoT"],["","dorado","acento"]);
+// tablero dibujado en un canvas
+function texTablero(){ const N=1024, c=document.createElement("canvas"); c.width=c.height=N; const x=c.getContext("2d"), m=N/2, k=N/2/R_TAB;
+  x.fillStyle="#111"; x.beginPath(); x.arc(m,m,N/2,0,7); x.fill();
+  const anillo=(r1,r2,colA,colB)=>{ for(let i=0;i<20;i++){ const a0=-Math.PI/2+(i-0.5)*Math.PI/10, a1=a0+Math.PI/10; x.fillStyle=i%2?colB:colA; x.beginPath(); x.arc(m,m,r2*k,a0,a1); x.arc(m,m,r1*k,a1,a0,true); x.closePath(); x.fill(); } };
+  anillo(R_T2,R_D1,"#1a1a1a","#f0e6c8"); anillo(R_25,R_T1,"#1a1a1a","#f0e6c8"); anillo(R_D1,R_D2,"#e0283c","#1e9a4a"); anillo(R_T1,R_T2,"#e0283c","#1e9a4a");
+  x.fillStyle="#1e9a4a"; x.beginPath(); x.arc(m,m,R_25*k,0,7); x.fill(); x.fillStyle="#e0283c"; x.beginPath(); x.arc(m,m,R_BULL*k,0,7); x.fill();
+  x.strokeStyle="#c0c0c0"; x.lineWidth=2; for(let i=0;i<20;i++){ const a=-Math.PI/2+(i-0.5)*Math.PI/10; x.beginPath(); x.moveTo(m+Math.cos(a)*R_25*k,m+Math.sin(a)*R_25*k); x.lineTo(m+Math.cos(a)*R_D2*k,m+Math.sin(a)*R_D2*k); x.stroke(); }
+  x.fillStyle="#fff"; x.font="bold 46px Segoe UI"; x.textAlign="center"; x.textBaseline="middle"; ORDEN.forEach((n,i)=>{ const a=-Math.PI/2+i*Math.PI/10; x.fillText(n,m+Math.cos(a)*0.197*k,m+Math.sin(a)*0.197*k); });
+  return new THREE.CanvasTexture(c); }
+const tablero=new THREE.Mesh(new THREE.CircleGeometry(R_TAB,64),new THREE.MeshBasicMaterial({map:texTablero()})); tablero.position.set(0,ALTO,-DIST); escena.add(tablero);
+const marco=new THREE.Mesh(new THREE.TorusGeometry(R_TAB,0.012,8,64),new THREE.MeshBasicMaterial({color:0xff3b5c})); marco.position.copy(tablero.position); escena.add(marco);
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(8,4),new THREE.MeshLambertMaterial({color:0x1a1030})); pared.position.set(0,1.7,-DIST-0.02); escena.add(pared);
+const foco=new THREE.SpotLight(0xffffff,1.3,8,0.5,0.5); foco.position.set(0,3,-0.5); foco.target=tablero; escena.add(foco);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshLambertMaterial({color:0x221a2e})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const linea=new THREE.Mesh(new THREE.PlaneGeometry(1,0.04),new THREE.MeshBasicMaterial({color:0xffd12e})); linea.rotation.x=-Math.PI/2; linea.position.set(0,0.002,0); escena.add(linea);
+// mira
+const mira=new THREE.Mesh(new THREE.RingGeometry(0.008,0.013,20),new THREE.MeshBasicMaterial({color:0x0cf,depthTest:false})); mira.renderOrder=5; escena.add(mira);
+function dardo(){ const g=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.CylinderGeometry(0.004,0.004,0.12,8),new THREE.MeshLambertMaterial({color:0xcccccc})); cuerpo.rotation.x=Math.PI/2; g.add(cuerpo);
+  const punta=new THREE.Mesh(new THREE.ConeGeometry(0.004,0.03,8),new THREE.MeshLambertMaterial({color:0x888888})); punta.rotation.x=-Math.PI/2; punta.position.z=-0.075; g.add(punta);
+  [0,Math.PI/2].forEach(r=>{ const a=new THREE.Mesh(new THREE.PlaneGeometry(0.03,0.04),new THREE.MeshBasicMaterial({color:0xff3bd4,side:THREE.DoubleSide})); a.rotation.set(Math.PI/2,0,r); a.position.z=0.06; g.add(a); }); escena.add(g); return g; }
+let dardos=[], vuelo=null, quedan=10, puntos=0, estado="menu", apunta={x:0,y:ALTO}, t=0;
+function puntaje(x,y){ // x,y relativos al centro
+  const r=Math.hypot(x,y); if(r<=R_BULL) return {p:50,t:"¡CENTRO 50!"}; if(r<=R_25) return {p:25,t:"25"}; if(r>R_D2) return {p:0,t:"afuera"};
+  let a=Math.atan2(x,y)*180/Math.PI; if(a<0) a+=360; const n=ORDEN[Math.floor(((a+9)%360)/18)];
+  if(r>=R_T1&&r<=R_T2) return {p:n*3,t:"TRIPLE "+n}; if(r>=R_D1) return {p:n*2,t:"DOBLE "+n}; return {p:n,t:String(n)}; }
+function empezar(){ dardos.forEach(d=>escena.remove(d)); dardos=[]; quedan=10; puntos=0; estado="jugando"; K.pon("ultimoT",""); hud(); }
+function hud(){ K.pon("dardosT","🎯 "+quedan); K.pon("puntosT",puntos+" pts"); }
+function temblor(){ const f=1+(10-quedan)*0.06; return {x:(Math.sin(t*2.1)+Math.sin(t*3.7)*0.5)*0.022*f, y:(Math.cos(t*1.7)+Math.sin(t*4.3)*0.5)*0.022*f}; }
+function lanzar(){ if(estado!=="jugando"||vuelo||quedan<=0) return; const tb=temblor(); const tx=apunta.x+tb.x, ty=apunta.y+tb.y; const d=dardo(); d.position.set(0.15,1.45,0.3); vuelo={d,tx,ty,k:0}; quedan--; hud(); K.tono(400,0.06,"triangle",0.04,1.5); }
+K.bucle(dt=>{ t+=dt;
+  if(vuelo){ vuelo.k=Math.min(1,vuelo.k+dt*3.2); const k=vuelo.k, sx=0.15,sy=1.45,sz=0.3; const x=sx+(vuelo.tx-sx)*k, y=sy+(vuelo.ty-sy)*k+Math.sin(k*Math.PI)*0.12, z=sz+(-DIST+0.06-sz)*k; vuelo.d.position.set(x,y,z); vuelo.d.lookAt(vuelo.tx,vuelo.ty,-DIST-1);
+    if(k>=1){ const r=puntaje(vuelo.tx,vuelo.ty-ALTO); puntos+=r.p; dardos.push(vuelo.d); K.pon("ultimoT",r.t); K.aviso(r.p?"+"+r.p+" "+r.t:"¡AFUERA!",r.p>=40?"#ffd12e":r.p?"#0cf":"#ff3b5c",1); K.tono(r.p>=40?900:r.p?600:180,0.1,r.p?"sine":"sawtooth",0.06); vuelo=null; hud();
+      if(quedan<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN!",puntos+" puntos con 10 dardos · récord "+K.leer(CLAVE)),900); } } }
+  const tb=temblor(); mira.position.set(apunta.x+tb.x,apunta.y+tb.y,-DIST+0.01); mira.visible=estado==="jugando"&&!vuelo;
+  cam.position.set(0,1.62,0.55); cam.lookAt(0,ALTO,-DIST); render.render(escena,cam); });
+const planoT=new THREE.Plane(new THREE.Vector3(0,0,1),DIST);
+addEventListener("pointermove",e=>{ const p=K.alPlano(e,cam,planoT); if(p){ apunta.x=Math.max(-0.3,Math.min(0.3,p.x)); apunta.y=Math.max(ALTO-0.3,Math.min(ALTO+0.3,p.y)); } });
+render.domElement.addEventListener("pointerdown",e=>{ const p=K.alPlano(e,cam,planoT); if(p&&e.pointerType!=="mouse"){ apunta.x=p.x; apunta.y=p.y; } });
+render.domElement.addEventListener("pointerup",()=>lanzar());
+addEventListener("keydown",e=>{ if(e.key===" ") lanzar(); });
+K.pantallas({titulo:"DARDOS 3D",texto:"Tienes 10 dardos. Apunta con el mouse y suelta el clic para lanzar. La mira tiembla como el pulso de verdad: espera el momento justo. El anillo de afuera vale <b>doble</b>, el de adentro <b>triple</b>, y el centro rojo vale <b>50</b>. (El triple 20 vale 60: ¡lo más alto!)",
+  teclas:"mueve el mouse para apuntar · clic o ESPACIO para lanzar · en el celular toca donde quieres apuntar y suelta",boton:"A LANZAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

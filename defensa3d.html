@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Defensa 3D</title>
+<style>
+  #tienda{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:5}
+  #tienda button{cursor:pointer;border-radius:12px;border:2px solid #334;background:rgba(2,3,10,.75);color:#eaf6ff;font-weight:800;font-size:13px;padding:8px 12px;font-family:"Segoe UI",sans-serif}
+  #tienda button.on{border-color:#ffd12e;box-shadow:0 0 12px #ffd12e}
+  #tienda button b{color:#ffd12e}
+  #bOla{border-color:#b6ff00!important}
+</style></head>
+<body>
+<div id="tienda"><button data-t="laser" class="on">🔷 Láser <b>50</b></button><button data-t="canon">💣 Cañón <b>90</b></button><button data-t="hielo">❄️ Hielo <b>70</b></button><button id="bOla">▶ OLEADA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_defensa3d_mejor", CW=14, CH=9;
+const TIPOS={laser:{costo:50,alcance:2.6,cada:0.35,dano:6,col:0x0cf},canon:{costo:90,alcance:3.2,cada:1.3,dano:22,area:1.3,col:0xff8a1a},hielo:{costo:70,alcance:2.4,cada:0.8,dano:2,lento:2,col:0x9fe8ff}};
+const {render,escena,cam}=K.escena({fondo:0x050812,fov:50});
+K.hud(["vidasT","plataT","olaT"],["rojo","dorado","acento"]);
+// camino: lista de casillas por las que pasan los enemigos
+const RUTA=[[0,1],[4,1],[4,6],[8,6],[8,2],[11,2],[11,7],[13,7]];
+const camino=[]; for(let i=0;i<RUTA.length-1;i++){ const [x0,z0]=RUTA[i],[x1,z1]=RUTA[i+1]; const n=Math.max(Math.abs(x1-x0),Math.abs(z1-z0)); for(let k=0;k<n;k++) camino.push([x0+Math.sign(x1-x0)*k,z0+Math.sign(z1-z0)*k]); } camino.push(RUTA[RUTA.length-1]);
+const esCamino=new Set(camino.map(c=>c.join(",")));
+const aMundo=(cx,cz)=>new THREE.Vector3(cx-CW/2+0.5,0,cz-CH/2+0.5);
+for(let x=0;x<CW;x++) for(let z=0;z<CH;z++){ const c=esCamino.has(x+","+z); const m=new THREE.Mesh(new THREE.BoxGeometry(0.96,c?0.1:0.3,0.96),new THREE.MeshLambertMaterial({color:c?0x2a2140:((x+z)%2?0x15301c:0x183822)})); const p=aMundo(x,z); m.position.set(p.x,c?-0.05:0.0,p.z); escena.add(m); }
+const base=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.6,1.2,6),K.neon(0x0cf,0.5)); const pb=aMundo(...RUTA[RUTA.length-1]); base.position.set(pb.x+0.6,0.6,pb.z); escena.add(base);
+const marca=new THREE.Mesh(new THREE.BoxGeometry(0.96,0.05,0.96),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.4})); escena.add(marca);
+const anilloAlc=new THREE.Mesh(new THREE.RingGeometry(1,1.05,40),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.5})); anilloAlc.rotation.x=-Math.PI/2; escena.add(anilloAlc);
+let torres=[], enemigos=[], disparos=[], vidas=20, plata=150, ola=0, elegido="laser", estado="menu", porSalir=0, tSalida=0, enOla=false, casilla=null;
+function empezar(){ [...torres,...enemigos].forEach(o=>escena.remove(o.m)); torres=[]; enemigos=[]; vidas=20; plata=150; ola=0; enOla=false; estado="jugando"; hud(); K.aviso("Pon torres junto al camino","#ffd12e"); }
+function hud(){ K.pon("vidasT","❤ "+vidas); K.pon("plataT","💰 "+plata); K.pon("olaT","OLA "+ola+(enOla?"":" · listo")); }
+function lanzarOla(){ if(enOla||estado!=="jugando") return; ola++; enOla=true; porSalir=6+ola*2; tSalida=0; if(ola%5===0){ porSalir=Math.floor(porSalir/2); } K.aviso("OLEADA "+ola+(ola%5===0?" · ¡JEFE!":""),ola%5===0?"#ff3bd4":"#b6ff00"); hud(); }
+function crearEnemigo(jefe){ const vida=(12+ola*7)*(jefe?8:1); const m=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(jefe?0.4:0.26,12,10),K.neon(jefe?0xff3bd4:[0xff3b5c,0xb46bff,0xff8a1a][ola%3],0.5)); c.position.y=jefe?0.45:0.3; m.add(c);
+  const barra=new THREE.Mesh(new THREE.PlaneGeometry(0.6,0.07),new THREE.MeshBasicMaterial({color:0xb6ff00})); barra.position.y=jefe?1:0.7; m.add(barra);
+  escena.add(m); enemigos.push({m,c,barra,vida,max:vida,i:0,f:0,vel:(jefe?0.9:1.4+ola*0.05),lento:0,premio:jefe?60:6+Math.floor(ola/2)}); }
+function ponerTorre(cx,cz){
+  if(esCamino.has(cx+","+cz)||torres.some(t=>t.cx===cx&&t.cz===cz)) return;
+  const T=TIPOS[elegido]; if(plata<T.costo){ K.aviso("Falta plata 💰","#ff3b5c",0.8); K.tono(150,0.08,"square",0.04); return; }
+  plata-=T.costo; const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.42,0.4,8),new THREE.MeshLambertMaterial({color:0x334455})); b.position.y=0.35; g.add(b);
+  const cab=new THREE.Mesh(elegido==="canon"?new THREE.SphereGeometry(0.28,12,10):elegido==="hielo"?new THREE.OctahedronGeometry(0.3):new THREE.ConeGeometry(0.2,0.6,6),K.neon(T.col,0.6)); cab.position.y=0.8; g.add(cab);
+  const p=aMundo(cx,cz); g.position.set(p.x,0,p.z); escena.add(g); torres.push({m:g,cab,cx,cz,x:p.x,z:p.z,tipo:elegido,T,t:0}); K.tono(600,0.08,"triangle",0.05,1.4); hud();
+}
+function posEnemigo(e){ const a=camino[Math.min(e.i,camino.length-1)], b=camino[Math.min(e.i+1,camino.length-1)]; const pa=aMundo(...a), pb=aMundo(...b); return pa.lerp(pb,e.f); }
+function paso(dt){
+  if(enOla){ tSalida-=dt; if(porSalir>0&&tSalida<=0){ crearEnemigo(ola%5===0&&porSalir===1); porSalir--; tSalida=Math.max(0.35,0.9-ola*0.03); } if(porSalir<=0&&!enemigos.length){ enOla=false; plata+=20+ola*5; K.aviso("¡OLEADA SUPERADA! +"+(20+ola*5)+" 💰","#b6ff00"); K.fanfarria(); hud(); } }
+  enemigos.forEach(e=>{ const v=e.vel*(e.lento>0?0.45:1); if(e.lento>0) e.lento-=dt; e.f+=v*dt; while(e.f>=1){ e.f-=1; e.i++; }
+    if(e.i>=camino.length-1){ e.llego=true; vidas-=e.premio>=60?5:1; K.tono(120,0.2,"sawtooth",0.06); hud(); if(vidas<=0) perder(); }
+    const p=posEnemigo(e); e.m.position.copy(p); e.barra.scale.x=Math.max(0.01,e.vida/e.max); e.barra.lookAt(cam.position); e.c.material.emissive.set(e.lento>0?0x9fe8ff:e.c.material.color); });
+  torres.forEach(t=>{ t.t-=dt; t.cab.rotation.y+=dt*2; if(t.t>0) return;
+    let obj=null, mejor=-1; enemigos.forEach(e=>{ if(e.vida<=0||e.llego) return; const p=e.m.position; if(Math.hypot(p.x-t.x,p.z-t.z)<=t.T.alcance){ const avance=e.i+e.f; if(avance>mejor){ mejor=avance; obj=e; } } });
+    if(!obj) return; t.t=t.T.cada; const p=obj.m.position.clone(); p.y=0.35;
+    const rayo=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(t.x,0.8,t.z),p]),new THREE.LineBasicMaterial({color:t.T.col})); escena.add(rayo); disparos.push({m:rayo,vida:0.08});
+    const golpea=e=>{ e.vida-=t.T.dano; if(t.T.lento) e.lento=t.T.lento; if(e.vida<=0&&!e.muerto){ e.muerto=true; plata+=e.premio; K.explota(escena,e.m.position.clone().setY(0.4),e.c.material.color.getHex(),10,4); K.tono(700,0.05,"sine",0.04); } };
+    if(t.T.area){ enemigos.forEach(e=>{ if(e.m.position.distanceTo(obj.m.position)<=t.T.area) golpea(e); }); K.explota(escena,p,0xff8a1a,8,3); K.tono(110,0.15,"sawtooth",0.05); } else { golpea(obj); K.tono(t.tipo==="hielo"?1200:900,0.02,"square",0.02); } });
+  enemigos=enemigos.filter(e=>{ if(e.muerto||e.llego){ escena.remove(e.m); return false; } return true; });
+  disparos.forEach(d=>d.vida-=dt); disparos=disparos.filter(d=>{ if(d.vida<=0){ escena.remove(d.m); return false; } return true; });
+  hud();
+}
+function perder(){ if(estado!=="jugando") return; estado="fin"; const nuevo=ola>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,ola); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡CAYÓ TU BASE!","Aguantaste hasta la oleada "+ola+" · récord: oleada "+K.leer(CLAVE)); }
+K.bucle(dt=>{ if(estado==="jugando") paso(dt); K.moverChispas(dt); base.rotation.y+=dt;
+  if(casilla&&estado==="jugando"){ const p=aMundo(casilla[0],casilla[1]); const ok=!esCamino.has(casilla.join(","))&&!torres.some(t=>t.cx===casilla[0]&&t.cz===casilla[1]); marca.visible=true; marca.position.set(p.x,0.2,p.z); marca.material.color.set(ok?0xffd12e:0xff3b5c); anilloAlc.visible=ok; const r=TIPOS[elegido].alcance; anilloAlc.scale.set(r,r,1); anilloAlc.position.set(p.x,0.21,p.z); } else { marca.visible=false; anilloAlc.visible=false; }
+  cam.position.set(0,12.5,8.5); cam.lookAt(0,0,0.6); render.render(escena,cam); });
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),-0.15);
+function aCasilla(e){ const p=K.alPlano(e,cam,plano); if(!p) return null; const cx=Math.floor(p.x+CW/2), cz=Math.floor(p.z+CH/2); return cx>=0&&cz>=0&&cx<CW&&cz<CH?[cx,cz]:null; }
+addEventListener("pointermove",e=>{ casilla=aCasilla(e); });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; const c=aCasilla(e); casilla=c; if(c) ponerTorre(c[0],c[1]); });
+document.querySelectorAll("#tienda button[data-t]").forEach(b=>b.onclick=()=>{ elegido=b.dataset.t; document.querySelectorAll("#tienda button[data-t]").forEach(x=>x.classList.toggle("on",x===b)); });
+K.$("bOla").onclick=lanzarOla; addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando") lanzarOla(); if(e.key==="1") K.$("tienda").children[0].click(); if(e.key==="2") K.$("tienda").children[1].click(); if(e.key==="3") K.$("tienda").children[2].click(); });
+K.pantallas({titulo:"DEFENSA 3D",texto:"Los enemigos avanzan por el camino morado hacia tu base. Toca el pasto para poner torres: <b>🔷 Láser</b> dispara rápido, <b>💣 Cañón</b> daña a varios a la vez y <b>❄️ Hielo</b> los pone lentos. Cada enemigo derrotado te da plata. Cuando estés listo, aprieta <b>▶ OLEADA</b>. Cada 5 oleadas viene un jefe.",
+  teclas:"elige torre abajo (o 1 2 3) · toca una casilla de pasto para ponerla · ESPACIO o ▶ OLEADA para que vengan",boton:"DEFENDER",alEmpezar:empezar,stats:()=>"Récord: oleada "+K.leer(CLAVE)});
+</script>
+</body></html>
