@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Flappy 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_flappy3d_mejor", G=26, ALETEO=8.6, TECHO=14;
+const {render,escena,cam}=K.escena({fondo:0x7ec8ff,niebla:[30,90],fov:60,suelo:0x507040,amb:1});
+K.hud(["puntosT","recT"],["dorado","acento"]);
+const suelo=new THREE.Mesh(new THREE.PlaneGeometry(400,60),new THREE.MeshLambertMaterial({color:0x5aa040})); suelo.rotation.x=-Math.PI/2; escena.add(suelo);
+const nubes=[]; for(let i=0;i<20;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2,10,8),new THREE.MeshLambertMaterial({color:0xffffff})); n.scale.y=0.5; n.position.set(Math.random()*200-20,10+Math.random()*10,-15-Math.random()*20); escena.add(n); nubes.push(n); }
+const ciudad=[]; for(let i=0;i<40;i++){ const h=4+Math.random()*12, b=new THREE.Mesh(new THREE.BoxGeometry(3,h,3),new THREE.MeshLambertMaterial({color:0x9fb8d8})); b.position.set(i*5,h/2,-26); escena.add(b); ciudad.push(b); }
+const ave=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.5,16,12),K.neon(0xffd12e,0.35)); ave.add(cuerpo);
+const pico=new THREE.Mesh(new THREE.ConeGeometry(0.15,0.35,8),new THREE.MeshLambertMaterial({color:0xff8a1a})); pico.rotation.z=-Math.PI/2; pico.position.x=0.55; ave.add(pico);
+const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),new THREE.MeshBasicMaterial({color:0xffffff})); ojo.position.set(0.3,0.2,0.32); ave.add(ojo); const pup=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0x111111})); pup.position.set(0.36,0.2,0.43); ave.add(pup);
+const ala=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.08,0.6),K.neon(0xff8a1a,0.3)); ala.position.set(-0.05,0.05,0.4); ave.add(ala); escena.add(ave);
+const matTubo=new THREE.MeshLambertMaterial({color:0x3ac43a}), matBoca=new THREE.MeshLambertMaterial({color:0x2a9a2a});
+let tubos=[], y=6, vy=0, x=0, puntos=0, estado="menu", prox=12;
+function tubo(px){ const hueco=Math.max(3.2,4.6-puntos*0.05), cy=3+hueco/2+Math.random()*(TECHO-6-hueco); const g=new THREE.Group();
+  const abajo=new THREE.Mesh(new THREE.CylinderGeometry(1,1,cy-hueco/2,16),matTubo); abajo.position.y=(cy-hueco/2)/2; g.add(abajo);
+  const bocaA=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,0.6,16),matBoca); bocaA.position.y=cy-hueco/2-0.3; g.add(bocaA);
+  const altoArriba=30-(cy+hueco/2), arriba=new THREE.Mesh(new THREE.CylinderGeometry(1,1,altoArriba,16),matTubo); arriba.position.y=cy+hueco/2+altoArriba/2; g.add(arriba);
+  const bocaB=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,0.6,16),matBoca); bocaB.position.y=cy+hueco/2+0.3; g.add(bocaB);
+  g.position.x=px; escena.add(g); tubos.push({g,x:px,cy,hueco,mueve:puntos>8&&Math.random()<0.35?(1+Math.random()):0,t:Math.random()*6,pasado:false}); }
+function empezar(){ tubos.forEach(t=>escena.remove(t.g)); tubos=[]; y=6; vy=0; x=0; puntos=0; prox=12; estado="listo"; hud(); K.aviso("¡TOCA PARA ALETEAR!","#ffd12e",1.5); }
+function hud(){ K.pon("puntosT",String(puntos)); K.pon("recT","récord "+K.leer(CLAVE)); }
+function aletear(){ if(estado==="listo") estado="jugando"; if(estado!=="jugando") return; vy=ALETEO; K.tono(620,0.06,"triangle",0.05,1.4); }
+function morir(){ if(estado!=="jugando") return; estado="fin"; K.explota(escena,new THREE.Vector3(x,y,0),0xffd12e,20,6); K.tono(140,0.5,"sawtooth",0.08,0.4); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡CHOCASTE!",puntos+" tubos · récord "+K.leer(CLAVE)),700); }
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    const vel=6+Math.min(4,puntos*0.08); x+=vel*dt; vy-=G*dt; y+=vy*dt;
+    if(x+30>prox){ tubo(prox); prox+=Math.max(7,9-puntos*0.05); }
+    tubos.forEach(t=>{ if(t.mueve){ t.t+=dt*t.mueve; const off=Math.sin(t.t)*1.2; t.g.position.y=off; t.cyR=t.cy+off; } else t.cyR=t.cy;
+      if(!t.pasado&&t.x<x){ t.pasado=true; puntos++; hud(); K.tono(880,0.08,"sine",0.06,1.3); if(puntos%10===0) K.aviso("¡"+puntos+"!","#ffd12e",1); }
+      if(Math.abs(t.x-x)<1.45&&(y-0.45<t.cyR-t.hueco/2||y+0.45>t.cyR+t.hueco/2)) morir(); });
+    tubos=tubos.filter(t=>{ if(t.x<x-15){ escena.remove(t.g); return false; } return true; });
+    if(y<0.5||y>TECHO+2) morir();
+  } else if(estado==="listo"){ y=6+Math.sin(performance.now()/300)*0.3; }
+  else if(estado==="fin"&&y>0.5){ vy-=G*dt; y=Math.max(0.5,y+vy*dt); }
+  K.moverChispas(dt);
+  ave.position.set(x,y,0); ave.rotation.z=Math.max(-1.2,Math.min(0.5,vy*0.08)); ala.rotation.x=Math.sin(performance.now()/60)*0.6;
+  suelo.position.x=x+100; nubes.forEach(n=>{ if(n.position.x<x-30) n.position.x+=200; }); ciudad.forEach(b=>{ if(b.position.x<x-30) b.position.x+=200; });
+  cam.position.set(x+4,7.5,15); cam.lookAt(x+4,6.5,0); render.render(escena,cam);
+});
+render.domElement.addEventListener("pointerdown",aletear);
+addEventListener("keydown",e=>{ if((e.key===" "||e.key==="ArrowUp")&&!e.repeat&&K.$("fin").style.display!=="flex") aletear(); });
+K.pantallas({titulo:"FLAPPY 3D",texto:"Toca (o aprieta ESPACIO) para aletear y pasa entre los tubos sin chocar. Desde el tubo 9, algunos se mueven arriba y abajo, y el hueco se va achicando. ¿Cuántos pasas?",
+  teclas:"toca, haz clic o ESPACIO para aletear",boton:"A VOLAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" tubos"});
+</script>
+</body></html>

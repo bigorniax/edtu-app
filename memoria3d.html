@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Memoria 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b46bff");
+const CLAVE="edtu_memoria3d_mejor";
+const NIVELES=[[4,3],[4,4],[5,4],[6,4],[6,5]];
+const SIMBOLOS=["🐶","🐱","🦊","🐸","🐵","🦁","🐼","🐧","🦄","🐙","🦋","🐢","🍕","🍩","⚽","🚀","🎸","🌈","⭐","🍉","🦖","🎈","🍦","🐝"];
+const {render,escena,cam}=K.escena({fondo:0x0a0618,fov:45,sol:0.8});
+K.hud(["nivelT","jugadasT","paresT"],["acento","","dorado"]);
+const mesa=new THREE.Mesh(new THREE.BoxGeometry(16,0.4,12),new THREE.MeshLambertMaterial({color:0x1f5a3a})); mesa.position.y=-0.2; escena.add(mesa);
+const borde=new THREE.Mesh(new THREE.BoxGeometry(16.6,0.5,12.6),new THREE.MeshLambertMaterial({color:0x5a3a1a})); borde.position.y=-0.3; escena.add(borde);
+const texCache={};
+function texSimbolo(s){ if(texCache[s]) return texCache[s]; const c=document.createElement("canvas"); c.width=c.height=256; const x=c.getContext("2d");
+  x.fillStyle="#f6f0ff"; x.fillRect(0,0,256,256); x.strokeStyle="#b46bff"; x.lineWidth=12; x.strokeRect(10,10,236,236);
+  x.font="150px Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"; x.textAlign="center"; x.textBaseline="middle"; x.fillText(s,128,140); return texCache[s]=new THREE.CanvasTexture(c); }
+function texDorso(){ const c=document.createElement("canvas"); c.width=c.height=256; const x=c.getContext("2d"); const g=x.createLinearGradient(0,0,256,256); g.addColorStop(0,"#3a1a7a"); g.addColorStop(1,"#1a0a4a"); x.fillStyle=g; x.fillRect(0,0,256,256);
+  x.strokeStyle="#ff3bd4"; x.lineWidth=10; x.strokeRect(14,14,228,228); x.fillStyle="#ffd12e"; x.font="bold 80px Segoe UI"; x.textAlign="center"; x.textBaseline="middle"; x.fillText("E",128,132); return new THREE.CanvasTexture(c); }
+const DORSO=texDorso(), geoC=new THREE.BoxGeometry(1.6,0.08,2.1);
+let cartas=[], nivel=0, jugadas=0, pares=0, abiertas=[], bloqueo=false, estado="menu", total=0;
+function armar(){
+  cartas.forEach(c=>escena.remove(c.m)); cartas=[]; abiertas=[]; jugadas=0; pares=0; bloqueo=false;
+  const [cols,filas]=NIVELES[nivel], n=cols*filas/2; const elegidos=SIMBOLOS.slice().sort(()=>Math.random()-0.5).slice(0,n); const mazo=elegidos.concat(elegidos).sort(()=>Math.random()-0.5);
+  const esc=Math.min(1,10/(cols*2), 8.6/(filas*2.4));
+  mazo.forEach((s,i)=>{ const c=i%cols, f=Math.floor(i/cols);
+    const mats=[new THREE.MeshLambertMaterial({color:0xddd}),new THREE.MeshLambertMaterial({color:0xddd}),new THREE.MeshBasicMaterial({map:DORSO}),new THREE.MeshBasicMaterial({map:texSimbolo(s)}),new THREE.MeshLambertMaterial({color:0xddd}),new THREE.MeshLambertMaterial({color:0xddd})];
+    const m=new THREE.Mesh(geoC,mats); m.scale.setScalar(esc*1.15); m.position.set((c-(cols-1)/2)*2*esc*1.15,0.05,(f-(filas-1)/2)*2.5*esc*1.15); escena.add(m);
+    cartas.push({m,s,giro:0,meta:0,hecha:false}); });
+  K.aviso("NIVEL "+(nivel+1)+" · "+n+" pares","#b46bff"); hud(); }
+function empezar(){ nivel=0; total=0; estado="jugando"; armar(); }
+function hud(){ K.pon("nivelT","NIVEL "+(nivel+1)+"/"+NIVELES.length); K.pon("jugadasT",jugadas+" jugadas"); K.pon("paresT",pares+"/"+cartas.length/2+" pares"); }
+function tocar(c){ if(bloqueo||estado!=="jugando"||!c||c.hecha||c.meta===Math.PI) return;
+  c.meta=Math.PI; abiertas.push(c); K.tono(500,0.05,"triangle",0.04);
+  if(abiertas.length===2){ jugadas++; bloqueo=true; const [a,b]=abiertas;
+    if(a.s===b.s){ setTimeout(()=>{ a.hecha=b.hecha=true; pares++; abiertas=[]; bloqueo=false; K.tono(880,0.12,"sine",0.06,1.4); K.explota(escena,a.m.position.clone().setY(0.5),0xffd12e,8,4); K.explota(escena,b.m.position.clone().setY(0.5),0xffd12e,8,4); hud();
+      if(pares===cartas.length/2) nivelListo(); },450); }
+    else setTimeout(()=>{ a.meta=0; b.meta=0; abiertas=[]; bloqueo=false; K.tono(200,0.08,"square",0.03); },900); }
+  hud(); }
+function nivelListo(){ const n=cartas.length/2, est=jugadas<=n*1.4?3:jugadas<=n*2?2:1; total+=jugadas; K.aviso("⭐".repeat(est)+" ¡NIVEL "+(nivel+1)+"!","#ffd12e",2); K.fanfarria();
+  nivel++; if(nivel>=NIVELES.length){ estado="fin"; const mejor=K.leer(CLAVE), nuevo=!mejor||total<mejor; if(nuevo) K.guardar(CLAVE,total); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡MEMORIA DE ELEFANTE!","Los 5 niveles en "+total+" jugadas · récord "+K.leer(CLAVE)+" jugadas"),1500); }
+  else { estado="pausa"; setTimeout(()=>{ estado="jugando"; armar(); },2000); } }
+K.bucle(dt=>{ K.moverChispas(dt);
+  cartas.forEach(c=>{ c.giro+=(c.meta-c.giro)*Math.min(1,dt*10); c.m.rotation.z=c.giro; c.m.position.y=0.05+Math.sin(c.giro)*0.6; if(c.hecha) c.m.position.y=0.05; });
+  cam.position.set(0,12.5,6.2); cam.lookAt(0,0,0.3); render.render(escena,cam); });
+render.domElement.addEventListener("pointerdown",e=>{ const r=K.rayo(e,cam); const h=r.intersectObjects(cartas.map(c=>c.m)); if(h.length) tocar(cartas.find(c=>c.m===h[0].object)); });
+K.pantallas({titulo:"MEMORIA 3D",texto:"Da vuelta dos cartas a la vez: si son iguales, se quedan a la vista. Encuentra todos los pares con la menor cantidad de jugadas. Son 5 niveles, de 6 a 15 pares. Mientras menos jugadas, más estrellas.",
+  teclas:"toca o haz clic en una carta",boton:"JUGAR",alEmpezar:empezar,stats:()=>K.leer(CLAVE)?"Récord: los 5 niveles en "+K.leer(CLAVE)+" jugadas":"Todavía no hay récord"});
+</script>
+</body></html>

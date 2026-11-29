@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tiburón 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_tiburon3d_mejor", MAR=60;
+const {render,escena,cam}=K.escena({fondo:0x04304a,niebla:[18,60],fov:55,suelo:0x0a2a3a,amb:0.9});
+K.hud(["tamT","vidasT","comidosT"],["acento","rojo","dorado"]);
+const fondo=new THREE.Mesh(new THREE.PlaneGeometry(MAR*2,MAR*2,30,30),new THREE.MeshLambertMaterial({color:0x6f8a8a})); fondo.rotation.x=-Math.PI/2; fondo.position.y=-4; const pf=fondo.geometry.attributes.position; for(let i=0;i<pf.count;i++) pf.setZ(i,Math.sin(pf.getX(i)*0.3)*0.4+Math.cos(pf.getY(i)*0.25)*0.4); fondo.geometry.computeVertexNormals(); escena.add(fondo);
+for(let i=0;i<70;i++){ const h=2+Math.random()*4, a=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.12,h,5),new THREE.MeshLambertMaterial({color:0x2f8a3a})); a.position.set((Math.random()-0.5)*MAR*1.8,-4+h/2,(Math.random()-0.5)*MAR*1.8); a.userData.f=Math.random()*6; escena.add(a); a.userData.alga=true; }
+for(let i=0;i<30;i++){ const c=new THREE.Mesh(new THREE.DodecahedronGeometry(0.6+Math.random()*0.8,0),new THREE.MeshLambertMaterial({color:[0xff5b6e,0xff8a1a,0xb46bff,0x9a9a9a][i%4],flatShading:true})); c.position.set((Math.random()-0.5)*MAR*1.8,-3.6,(Math.random()-0.5)*MAR*1.8); escena.add(c); }
+const burbujas=[]; for(let i=0;i<60;i++){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4),new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:0.6})); b.position.set((Math.random()-0.5)*40,-4+Math.random()*8,(Math.random()-0.5)*40); escena.add(b); burbujas.push(b); }
+const COLS=[0xffd12e,0xff8a1a,0xff3bd4,0x0cf,0xb6ff00,0xb46bff,0xff5b6e];
+function pez(col,tam){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.5,14,10),K.neon(col,0.3)); c.scale.set(0.6,0.7,1.2); g.add(c);
+  const cola=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.6,4),K.neon(col,0.3)); cola.rotation.x=Math.PI/2; cola.position.z=0.8; g.add(cola); g.userData.cola=cola;
+  [-0.18,0.18].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.08,8,6),new THREE.MeshBasicMaterial({color:0x111111})); o.position.set(x,0.12,-0.45); g.add(o); });
+  const aro=new THREE.Mesh(new THREE.RingGeometry(0.75,0.85,24),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.6,side:THREE.DoubleSide})); aro.rotation.x=-Math.PI/2; aro.position.y=-0.3; g.add(aro); g.userData.aro=aro;
+  g.scale.setScalar(tam); escena.add(g); return g; }
+const yoM=pez(0x0cf,1); yoM.userData.aro.visible=false;
+let peces=[], yo={x:0,z:0,ang:0,tam:1,vx:0,vz:0}, vidas=3, comidos=0, estado="menu", inv=0, meta=null;
+function nuevoPez(){ let x,z; do{ x=(Math.random()-0.5)*MAR*1.8; z=(Math.random()-0.5)*MAR*1.8; } while(Math.hypot(x-yo.x,z-yo.z)<16);
+  const r=Math.random(), tam=r<0.55?yo.tam*(0.35+Math.random()*0.55):r<0.85?yo.tam*(1.1+Math.random()*0.8):Math.max(yo.tam*2.2,4)*(0.9+Math.random()*0.3);
+  const tibu=tam>4.5; const m=pez(tibu?0x5a6a7a:COLS[Math.floor(Math.random()*COLS.length)],tam);
+  if(tibu){ const aleta=new THREE.Mesh(new THREE.ConeGeometry(0.25,0.6,4),K.neon(0x5a6a7a,0.2)); aleta.position.set(0,0.5,0); m.add(aleta); }
+  peces.push({m,x,z,tam,ang:Math.random()*6,vel:(tibu?2.2:1.2+Math.random()*1.5)/Math.sqrt(Math.max(0.5,tam/yo.tam)),giro:0}); }
+function empezar(){ peces.forEach(p=>escena.remove(p.m)); peces=[]; yo={x:0,z:0,ang:0,tam:1,vx:0,vz:0}; vidas=3; comidos=0; inv=2; estado="jugando"; for(let i=0;i<26;i++) nuevoPez(); hud(); }
+function hud(){ K.pon("tamT","tamaño "+yo.tam.toFixed(1)); K.pon("vidasT","❤".repeat(Math.max(0,vidas))); K.pon("comidosT","🐟 "+comidos); }
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    if(inv>0) inv-=dt;
+    let ax=0, az=0; const e=K.ejes(); if(e.x||e.y){ ax=e.x; az=-e.y; } else if(meta){ const dx=meta.x-yo.x, dz=meta.z-yo.z, d=Math.hypot(dx,dz); if(d>0.6){ ax=dx/d; az=dz/d; } }
+    const v=7.5/Math.pow(yo.tam,0.25); yo.vx+=(ax*v-yo.vx)*Math.min(1,dt*4); yo.vz+=(az*v-yo.vz)*Math.min(1,dt*4); yo.x=Math.max(-MAR,Math.min(MAR,yo.x+yo.vx*dt)); yo.z=Math.max(-MAR,Math.min(MAR,yo.z+yo.vz*dt));
+    if(Math.hypot(yo.vx,yo.vz)>0.3) yo.ang=Math.atan2(-yo.vx,-yo.vz);
+    peces.forEach(p=>{ const dx=yo.x-p.x, dz=yo.z-p.z, d=Math.hypot(dx,dz);
+      if(p.tam>yo.tam*1.05&&d<10+p.tam*2&&inv<=0){ const meta2=Math.atan2(-dx,-dz); let da=meta2-p.ang; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI; p.ang+=da*Math.min(1,dt*2); p.rap=1.25; }
+      else if(p.tam<yo.tam*0.95&&d<7){ const huye=Math.atan2(dx,dz); let da=huye-p.ang; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI; p.ang+=da*Math.min(1,dt*2.5); p.rap=1.2; }
+      else { p.giro+=(Math.random()-0.5)*dt*2; p.ang+=p.giro*dt; p.rap=1; }
+      p.x-=Math.sin(p.ang)*p.vel*p.rap*dt; p.z-=Math.cos(p.ang)*p.vel*p.rap*dt; if(Math.abs(p.x)>MAR||Math.abs(p.z)>MAR){ p.ang+=Math.PI; p.x=Math.max(-MAR,Math.min(MAR,p.x)); p.z=Math.max(-MAR,Math.min(MAR,p.z)); }
+      const toca=d<(yo.tam+p.tam)*0.55;
+      if(toca){ if(p.tam<yo.tam*0.95){ p.comido=true; comidos++; yo.tam=Math.min(9,yo.tam+p.tam*0.12); K.explota(escena,new THREE.Vector3(p.x,0,p.z),0xcfefff,8,3); K.tono(500+Math.random()*300,0.06,"sine",0.05,1.4); hud(); if(comidos%15===0) K.aviso("¡CRECISTE! tamaño "+yo.tam.toFixed(1),"#0cf",1); }
+        else if(p.tam>yo.tam*1.05&&inv<=0){ vidas--; inv=2.5; yo.tam=Math.max(1,yo.tam*0.85); K.tono(120,0.4,"sawtooth",0.08,0.4); K.aviso("¡TE MORDIERON!","#ff3b5c",1.2); hud(); if(vidas<=0){ estado="fin"; const t=Math.round(yo.tam*10), nuevo=t>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,t); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE COMIERON!","Llegaste a tamaño "+yo.tam.toFixed(1)+" comiendo "+comidos+" peces · récord "+(K.leer(CLAVE)/10).toFixed(1)); } } }
+      p.m.userData.aro.material.color.set(p.tam<yo.tam*0.95?0xb6ff00:p.tam>yo.tam*1.05?0xff3b5c:0xffffff); });
+    peces=peces.filter(p=>{ if(p.comido){ escena.remove(p.m); return false; } return true; }); while(peces.length<26) nuevoPez();
+  }
+  K.moverChispas(dt); const t=performance.now()/1000;
+  peces.forEach(p=>{ p.m.position.set(p.x,Math.sin(t*1.5+p.x)*0.3,p.z); p.m.rotation.y=p.ang; p.m.userData.cola.rotation.y=Math.sin(t*8+p.z)*0.4; });
+  yoM.scale.setScalar(yo.tam); yoM.position.set(yo.x,0,yo.z); yoM.rotation.y=yo.ang; yoM.userData.cola.rotation.y=Math.sin(t*12)*0.5; yoM.visible=!(inv>0&&estado==="jugando"&&Math.floor(inv*8)%2);
+  escena.children.forEach(o=>{ if(o.userData.alga) o.rotation.z=Math.sin(t+o.userData.f)*0.15; });
+  burbujas.forEach(b=>{ b.position.y+=dt*1.2; if(b.position.y>5){ b.position.y=-4; b.position.x=yo.x+(Math.random()-0.5)*40; b.position.z=yo.z+(Math.random()-0.5)*40; } });
+  const alto=10+yo.tam*2.2; cam.position.set(yo.x,alto,yo.z+alto*0.75); cam.lookAt(yo.x,0,yo.z); render.render(escena,cam);
+});
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function apuntar(e){ const p=K.alPlano(e,cam,plano); if(p) meta={x:p.x,z:p.z}; }
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse"||e.buttons) apuntar(e); });
+render.domElement.addEventListener("pointerdown",apuntar);
+K.pantallas({titulo:"TIBURÓN 3D",texto:"Eres un pez chiquito en el fondo del mar. Cómete a los peces <b style='color:#b6ff00'>más chicos que tú</b> (anillo verde) para crecer, y escapa de los <b style='color:#ff3b5c'>más grandes</b> (anillo rojo). Mientras más creces, más peces puedes comer… ¡hasta llegar a ser el tiburón!",
+  teclas:"el pez sigue al mouse o al dedo · o flechas / WASD",boton:"A NADAR",alEmpezar:empezar,stats:()=>K.leer(CLAVE)?"Récord: tamaño "+(K.leer(CLAVE)/10).toFixed(1):"Todavía no hay récord"});
+</script>
+</body></html>

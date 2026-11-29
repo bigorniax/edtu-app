@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Gato 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_gato3d_mejor", N=4, S=1.4;
+const {render,escena,cam}=K.escena({fondo:0x05040f,fov:50});
+K.hud(["turnoT","marcT"],["acento","dorado"]);
+const idx=(x,y,z)=>x+y*N+z*N*N, pos=i=>[i%N,Math.floor(i/N)%N,Math.floor(i/(N*N))];
+// las 76 lineas de 4
+const LINEAS=[]; { const dirs=[]; for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) for(let dz=-1;dz<=1;dz++){ if(!dx&&!dy&&!dz) continue; dirs.push([dx,dy,dz]); }
+  const vista=new Set(); for(let i=0;i<64;i++){ const [x,y,z]=pos(i); for(const [dx,dy,dz] of dirs){ const l=[]; for(let k=0;k<N;k++){ const a=x+dx*k,b=y+dy*k,c=z+dz*k; if(a<0||b<0||c<0||a>=N||b>=N||c>=N) break; l.push(idx(a,b,c)); } if(l.length===N){ const k2=l.slice().sort((p,q)=>p-q).join(","); if(!vista.has(k2)){ vista.add(k2); LINEAS.push(l); } } } } }
+const grupo=new THREE.Group(); escena.add(grupo);
+const aM=(x,y,z)=>new THREE.Vector3((x-1.5)*S,(y-1.5)*S*1.25,(z-1.5)*S);
+for(let y=0;y<N;y++){ const placa=new THREE.Mesh(new THREE.BoxGeometry(N*S,0.04,N*S),new THREE.MeshBasicMaterial({color:0x0cf,transparent:true,opacity:0.2})); placa.position.y=(y-1.5)*S*1.25-0.35; grupo.add(placa);
+  const borde=new THREE.LineSegments(new THREE.EdgesGeometry(placa.geometry),new THREE.LineBasicMaterial({color:0x5fe0ff})); borde.position.copy(placa.position); grupo.add(borde); }
+const celdas=[]; const geoC=new THREE.BoxGeometry(S*0.9,0.5,S*0.9), matC=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.0});
+for(let i=0;i<64;i++){ const [x,y,z]=pos(i); const m=new THREE.Mesh(geoC,matC.clone()); m.position.copy(aM(x,y,z)); m.position.y-=0.1; grupo.add(m); m.userData.i=i; celdas.push(m);
+  const punto=new THREE.Mesh(new THREE.CircleGeometry(0.13,12),new THREE.MeshBasicMaterial({color:0x7fb8e8,side:THREE.DoubleSide})); punto.rotation.x=-Math.PI/2; punto.position.copy(aM(x,y,z)); punto.position.y-=0.33; grupo.add(punto); }
+const geoYo=new THREE.SphereGeometry(0.42,20,14), geoCpu=new THREE.OctahedronGeometry(0.48);
+let tab=Array(64).fill(0), piezas=[], turno=1, estado="menu", gan={yo:0,cpu:0}, girando=null, rotY=0.6, rotX=0.35, hover=-1, lineaGanadora=null;
+function empezar(){ piezas.forEach(p=>grupo.remove(p)); piezas=[]; tab=Array(64).fill(0); if(lineaGanadora){ grupo.remove(lineaGanadora); lineaGanadora=null; } turno=1; estado="jugando"; hud(); }
+function hud(){ K.pon("turnoT",estado!=="jugando"?"":turno===1?"TU TURNO (esferas)":"piensa la compu…"); K.pon("marcT","TÚ "+gan.yo+" · "+gan.cpu+" COMPU"); }
+function poner(i,quien){ tab[i]=quien; const [x,y,z]=pos(i); const m=new THREE.Mesh(quien===1?geoYo:geoCpu,K.neon(quien===1?0x0cf:0xff3bd4,0.55)); m.position.copy(aM(x,y,z)); m.scale.setScalar(0.1); m.userData.crece=1; grupo.add(m); piezas.push(m); K.tono(quien===1?600:400,0.08,"triangle",0.05); }
+function ganador(t){ for(const l of LINEAS){ const s=t[l[0]]; if(s&&l.every(i=>t[i]===s)) return {s,l}; } return null; }
+function cpuJuega(){
+  const libres=[]; tab.forEach((v,i)=>{ if(!v) libres.push(i); }); if(!libres.length) return;
+  // 1) ganar  2) bloquear  3) evitar dejar que el jugador arme dos amenazas  4) puntaje por lineas
+  for(const quien of [2,1]) for(const i of libres){ tab[i]=quien; const g=ganador(tab); tab[i]=0; if(g){ poner(i,2); return; } }
+  let mejor=libres[0], mv=-1e9;
+  for(const i of libres){ let v=0; for(const l of LINEAS){ if(!l.includes(i)) continue; const mios=l.filter(k=>tab[k]===2).length, suyos=l.filter(k=>tab[k]===1).length;
+      if(suyos===0) v+=[1,6,40,0][mios]; if(mios===0) v+=[1,5,30,0][suyos]; }
+    tab[i]=1; let amenazas=0; for(const l of LINEAS){ if(l.filter(k=>tab[k]===1).length===3&&l.some(k=>tab[k]===0)&&!l.some(k=>tab[k]===2)) amenazas++; } tab[i]=0; if(amenazas>=2) v+=200;
+    v+=Math.random()*2; if(v>mv){ mv=v; mejor=i; } }
+  poner(mejor,2);
+}
+function revisar(){ const g=ganador(tab); if(g){ estado="fin"; const pts=g.l.map(i=>{ const [x,y,z]=pos(i); return aM(x,y,z); }); lineaGanadora=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,0.1,8),new THREE.MeshBasicMaterial({color:0xffd12e})); grupo.add(lineaGanadora);
+    if(g.s===1){ gan.yo++; K.guardar(CLAVE,K.leer(CLAVE)+1); K.fanfarria(); } else { gan.cpu++; K.tono(150,0.5,"sawtooth",0.07,0.5); } hud(); setTimeout(()=>K.finJuego(g.s===1?"¡4 EN LÍNEA! GANASTE":"GANÓ LA COMPU","Marcador: tú "+gan.yo+" · "+gan.cpu+" compu · victorias totales: "+K.leer(CLAVE)),1500); return true; }
+  if(tab.every(v=>v)){ estado="fin"; K.finJuego("¡EMPATE!","El cubo se llenó sin 4 en línea"); return true; } return false; }
+function jugar(i){ if(estado!=="jugando"||turno!==1||tab[i]) return; poner(i,1); if(revisar()) return; turno=2; hud(); setTimeout(()=>{ if(estado!=="jugando") return; cpuJuega(); if(!revisar()){ turno=1; hud(); } },650); }
+K.bucle(dt=>{
+  piezas.forEach(p=>{ if(p.userData.crece){ p.scale.multiplyScalar(1.25); if(p.scale.x>=1){ p.scale.setScalar(1); p.userData.crece=0; } } p.rotation.y+=dt; });
+  celdas.forEach((c,i)=>{ c.material.opacity=(i===hover&&!tab[i]&&estado==="jugando"&&turno===1)?0.25:0; });
+  if(!girando) rotY+=dt*0.08; grupo.rotation.set(rotX,rotY,0);
+  cam.position.set(0,5,12.5); cam.lookAt(0,-0.3,0); render.render(escena,cam); });
+function celdaEn(e){ const r=K.rayo(e,cam); const h=r.intersectObjects(celdas.filter(c=>!tab[c.userData.i])); return h.length?h[0].object.userData.i:-1; }
+render.domElement.addEventListener("pointerdown",e=>{ girando={x:e.clientX,y:e.clientY,movio:false}; });
+addEventListener("pointermove",e=>{ if(girando){ const dx=e.clientX-girando.x, dy=e.clientY-girando.y; if(Math.hypot(dx,dy)>5) girando.movio=true; if(girando.movio){ rotY+=dx*0.008; rotX=Math.max(-0.2,Math.min(1.2,rotX+dy*0.006)); girando.x=e.clientX; girando.y=e.clientY; } } hover=celdaEn(e); });
+addEventListener("pointerup",e=>{ if(girando&&!girando.movio){ const i=celdaEn(e); if(i>=0) jugar(i); } girando=null; });
+K.pantallas({titulo:"GATO 3D",texto:"El gato en un cubo de 4×4×4: cuatro tableros, uno encima de otro. Gana el primero en hacer <b>4 en línea</b>: en un mismo piso, de arriba abajo o en diagonal atravesando los pisos. Hay 76 formas de ganar. Tú juegas con las esferas celestes; la compu con los diamantes rosados.",
+  teclas:"toca una casilla para poner tu esfera · arrastra para girar el cubo",boton:"JUGAR",otra:"REVANCHA",alEmpezar:empezar,stats:()=>"Victorias: "+K.leer(CLAVE)});
+</script>
+</body></html>

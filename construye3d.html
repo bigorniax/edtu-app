@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Construye 3D</title>
+<style>#paleta{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;z-index:5;max-width:96vw}
+#paleta button{width:40px;height:40px;border-radius:10px;border:3px solid rgba(255,255,255,.25);cursor:pointer;font-size:18px;font-weight:900;color:#fff}
+#paleta button.on{border-color:#fff;box-shadow:0 0 12px #fff;transform:scale(1.1)}
+#paleta .herr{width:auto;padding:0 10px;background:rgba(2,3,10,.8);font-size:13px;font-family:"Segoe UI",sans-serif}</style></head>
+<body>
+<div id="paleta"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE_MUNDO="edtu_construye3d_mundo", T=16, MAXB=4000;
+const COLORES=[0x6b4423,0x5aa040,0x8a8a96,0xf0e6c8,0xff3b5c,0xff8a1a,0xffd12e,0x0cf,0x3b7bff,0xb46bff,0xff3bd4,0xffffff,0x222233,0x9fe8ff];
+const {render,escena,cam}=K.escena({fondo:0x9fd8ff,fov:55,suelo:0x507040,amb:1,sol:0.8});
+K.hud(["bloquesT","modoT"],["acento","dorado"]);
+const base=new THREE.Mesh(new THREE.BoxGeometry(T,0.5,T),new THREE.MeshLambertMaterial({color:0x5aa040})); base.position.y=-0.25; escena.add(base);
+const grilla=new THREE.GridHelper(T,T,0x3a7a2a,0x3a7a2a); grilla.position.y=0.005; escena.add(grilla);
+const geoB=new THREE.BoxGeometry(1,1,1), mats=COLORES.map(c=>new THREE.MeshLambertMaterial({color:c}));
+const fantasma=new THREE.Mesh(geoB,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.35})); escena.add(fantasma);
+const borde=new THREE.LineSegments(new THREE.EdgesGeometry(geoB),new THREE.LineBasicMaterial({color:0x000000})); fantasma.add(borde);
+let bloques=new Map(), color=4, modo="poner", orbita={a:0.7,b:0.6,d:22}, arr=null, estado="menu";
+const k3=(x,y,z)=>x+","+y+","+z;
+function ponerBloque(x,y,z,c,sinGuardar){ const k=k3(x,y,z); if(bloques.has(k)||bloques.size>=MAXB) return; if(Math.abs(x)>T/2-0.5||Math.abs(z)>T/2-0.5||y<0||y>30) return;
+  const m=new THREE.Mesh(geoB,mats[c]); m.position.set(x,y+0.5,z); m.userData={x,y,z,c}; escena.add(m); bloques.set(k,m); if(!sinGuardar){ K.tono(400+c*30,0.05,"triangle",0.04); guardar(); } }
+function quitarBloque(m){ escena.remove(m); bloques.delete(k3(m.userData.x,m.userData.y,m.userData.z)); K.tono(200,0.06,"square",0.04); guardar(); }
+function guardar(){ try{ localStorage.setItem(CLAVE_MUNDO,JSON.stringify([...bloques.values()].map(m=>[m.userData.x,m.userData.y,m.userData.z,m.userData.c]))); }catch(e){} hud(); }
+function cargar(){ bloques.forEach(m=>escena.remove(m)); bloques.clear(); let d=null; try{ d=JSON.parse(localStorage.getItem(CLAVE_MUNDO)||"null"); }catch(e){}
+  if(d&&d.length) d.forEach(([x,y,z,c])=>ponerBloque(x,y,z,c,true));
+  else { // una casita de ejemplo para empezar
+    for(let x=-2;x<=2;x++) for(let z=-2;z<=2;z++) for(let y=0;y<3;y++){ if(Math.abs(x)===2||Math.abs(z)===2){ if(!(z===2&&x===0&&y<2)) ponerBloque(x,y,z,3,true); } }
+    for(let x=-3;x<=3;x++) for(let z=-3;z<=3;z++) ponerBloque(x,3,z,4,true); for(let x=-2;x<=2;x++) for(let z=-2;z<=2;z++) ponerBloque(x,4,z,4,true); ponerBloque(0,5,0,4,true);
+    [[5,0,4],[5,1,4],[5,2,4]].forEach(p=>ponerBloque(...p,0,true)); [[5,3,4],[4,3,4],[6,3,4],[5,3,3],[5,3,5],[5,4,4]].forEach(p=>ponerBloque(...p,1,true)); }
+  hud(); }
+function hud(){ K.pon("bloquesT","🧱 "+bloques.size+" bloques"); K.pon("modoT",modo==="poner"?"✚ PONER":"✖ BORRAR"); }
+// paleta y herramientas
+const pal=K.$("paleta");
+COLORES.forEach((c,i)=>{ const b=document.createElement("button"); b.style.background="#"+c.toString(16).padStart(6,"0"); b.onclick=()=>{ color=i; modo="poner"; pintaPaleta(); hud(); }; pal.appendChild(b); });
+[["✖ Borrar","borrar"],["🗑 Todo","limpiar"]].forEach(([t,a])=>{ const b=document.createElement("button"); b.className="herr"; b.textContent=t; b.dataset.a=a; b.onclick=()=>{ if(a==="borrar"){ modo=modo==="borrar"?"poner":"borrar"; pintaPaleta(); hud(); } else if(confirm("¿Borrar todo lo construido?")){ bloques.forEach(m=>escena.remove(m)); bloques.clear(); guardar(); } }; pal.appendChild(b); });
+function pintaPaleta(){ [...pal.children].forEach((b,i)=>b.classList.toggle("on",(i<COLORES.length&&i===color&&modo==="poner")||(b.dataset.a==="borrar"&&modo==="borrar"))); }
+// que celda toca el mouse
+function objetivo(e){ const r=K.rayo(e,cam); const h=r.intersectObjects([base,...bloques.values()]); if(!h.length) return null; const o=h[0];
+  if(o.object===base){ const x=Math.round(o.point.x), z=Math.round(o.point.z); return {poner:[x,0,z],bloque:null}; }
+  const u=o.object.userData, n=o.face.normal; return {poner:[u.x+Math.round(n.x),u.y+Math.round(n.y),u.z+Math.round(n.z)],bloque:o.object}; }
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; arr={x:e.clientX,y:e.clientY,movio:false,t:performance.now(),der:e.button===2}; });
+addEventListener("pointermove",e=>{ if(estado!=="jugando") return;
+  if(arr){ const dx=e.clientX-arr.x, dy=e.clientY-arr.y; if(Math.hypot(dx,dy)>6) arr.movio=true; if(arr.movio){ orbita.a-=dx*0.008; orbita.b=Math.max(0.15,Math.min(1.45,orbita.b+dy*0.006)); arr.x=e.clientX; arr.y=e.clientY; } }
+  const o=objetivo(e); if(o&&modo==="poner"){ fantasma.visible=true; fantasma.position.set(o.poner[0],o.poner[1]+0.5,o.poner[2]); fantasma.material.color.set(COLORES[color]); } else if(o&&o.bloque){ fantasma.visible=true; fantasma.position.copy(o.bloque.position); fantasma.material.color.set(0xff3b5c); } else fantasma.visible=false; });
+addEventListener("pointerup",e=>{ if(!arr) return; const a=arr; arr=null; if(a.movio||estado!=="jugando") return; const o=objetivo(e); if(!o) return;
+  const largo=performance.now()-a.t>550; if(modo==="borrar"||a.der||largo){ if(o.bloque) quitarBloque(o.bloque); } else ponerBloque(...o.poner,color); });
+render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("wheel",e=>{ orbita.d=Math.max(8,Math.min(40,orbita.d+e.deltaY*0.02)); });
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; const n=parseInt(e.key,10); if(n>=1&&n<=9){ color=n-1; modo="poner"; pintaPaleta(); hud(); } if(e.key.toLowerCase()==="b"){ modo=modo==="borrar"?"poner":"borrar"; pintaPaleta(); hud(); } });
+K.bucle(dt=>{ const e=K.ejes(); orbita.a-=e.x*dt*1.5; orbita.b=Math.max(0.15,Math.min(1.45,orbita.b+e.y*dt)); if(!arr&&estado!=="jugando") orbita.a+=dt*0.15;
+  const d=orbita.d; cam.position.set(Math.sin(orbita.a)*Math.cos(orbita.b)*d,Math.sin(orbita.b)*d+1,Math.cos(orbita.a)*Math.cos(orbita.b)*d); cam.lookAt(0,2,0); render.render(escena,cam); });
+cargar(); pintaPaleta();
+K.pantallas({titulo:"CONSTRUYE 3D",texto:"Modo creativo: construye lo que quieras con bloques de colores. Toca el pasto o la cara de un bloque para poner uno nuevo al lado. Para borrar usa el botón ✖ (o clic derecho, o mantén el dedo apretado). Arrastra para girar la cámara. <b>Tu construcción se guarda sola</b> en este navegador.",
+  teclas:"clic: poner · clic derecho o mantener: borrar · arrastrar: girar · rueda: acercar · 1-9 colores · B borrar",boton:"CONSTRUIR",alEmpezar:()=>{ estado="jugando"; hud(); },stats:()=>"Tienes "+bloques.size+" bloques guardados"});
+</script>
+</body></html>
