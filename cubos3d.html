@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Cubos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3bd4");
+const CLAVE="edtu_cubos3d_mejor";
+const FASES=[{piso:0x101828,cubo:0x0cf,fondo:0x03050c},{piso:0x1a0d24,cubo:0xff3bd4,fondo:0x07030c},{piso:0x0f1f10,cubo:0xb6ff00,fondo:0x030803},{piso:0x24180a,cubo:0xffd12e,fondo:0x0a0702},{piso:0x240a0e,cubo:0xff3b5c,fondo:0x0a0204}];
+const {render,escena,cam}=K.escena({fondo:0x03050c,niebla:[20,95],fov:68});
+K.hud(["metrosT","faseT","recT"],["acento","","dorado"]);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x101828})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const grid=new THREE.GridHelper(400,100,0x223355,0x162235); escena.add(grid);
+const nave=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.4,3),K.neon(0xffffff,0.6)); nave.rotation.x=-Math.PI/2; escena.add(nave);
+const N=260, geo=new THREE.BoxGeometry(1.4,1.4,1.4), mat=K.neon(0x0cf,0.35); const cubos=new THREE.InstancedMesh(geo,mat,N); escena.add(cubos);
+const cs=[]; const m4=new THREE.Matrix4();
+for(let i=0;i<N;i++){ m4.makeTranslation((Math.random()-0.5)*90,0.7,-20-Math.random()*100); cubos.setMatrixAt(i,m4); }   /* campo de muestra detras del menu */
+let x=0, z=0, vx=0, vel=16, metros=0, fase=0, estado="menu", inclina=0;
+function colocar(c,lejos){ c.x=x+(Math.random()-0.5)*90; c.z=z-(lejos?60+Math.random()*60:Math.random()*120)-8; }
+function empezar(){ x=0; z=0; vx=0; vel=16; metros=0; fase=-1; cs.length=0; for(let i=0;i<N;i++){ const c={}; colocar(c,false); if(Math.abs(c.x)<4&&c.z>-30) c.x+=8; cs.push(c); } estado="jugando"; cambiarFase(0); }
+function cambiarFase(f){ if(f===fase) return; fase=f; const F=FASES[f%FASES.length]; mat.color.set(F.cubo); mat.emissive.set(F.cubo); piso.material.color.set(F.piso); escena.background.set(F.fondo); escena.fog.color.set(F.fondo); if(f>0){ K.aviso("FASE "+(f+1),"#"+F.cubo.toString(16).padStart(6,"0")); K.fanfarria(); } }
+function hud(){ K.pon("metrosT",Math.floor(metros)+" m"); K.pon("faseT","FASE "+(fase+1)+" · "+Math.round(vel*3.6)+" km/h"); K.pon("recT","récord "+K.leer(CLAVE)); }
+let dedo=0;
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    const e=K.ejes(); const quiere=e.x||dedo; vx+=(quiere*22-vx)*Math.min(1,dt*6); x+=vx*dt; inclina=vx/22;
+    vel=Math.min(46,16+metros/60); z-=vel*dt; metros+=vel*dt; cambiarFase(Math.floor(metros/700));
+    const densidad=Math.min(N,90+fase*40);
+    for(let i=0;i<N;i++){ const c=cs[i]; if(c.z>z+6||Math.abs(c.x-x)>48) colocar(c,true); const on=i<densidad;
+      if(on&&Math.abs(c.z-z)<1.1&&Math.abs(c.x-x)<1.05){ estado="fin"; K.explota(escena,new THREE.Vector3(x,0.5,z),0xffffff,30,8); K.tono(110,0.6,"sawtooth",0.09,0.3); const nuevo=Math.floor(metros)>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,Math.floor(metros)); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡CHOCASTE!",Math.floor(metros)+" metros · fase "+(fase+1)+" · récord "+K.leer(CLAVE)+" m"),800); break; }
+      m4.makeTranslation(c.x,on?0.7:-50,c.z); cubos.setMatrixAt(i,m4); }
+    cubos.instanceMatrix.needsUpdate=true; hud();
+  }
+  K.moverChispas(dt);
+  nave.position.set(x,0.5,z); nave.rotation.z=-inclina*0.6; nave.visible=estado!=="fin";
+  piso.position.set(x,0,z-100); grid.position.set(Math.round(x/4)*4,0.01,Math.round(z/4)*4);
+  cam.position.set(x,2.4,z+6); cam.lookAt(x,1.2,z-10); cam.rotation.z=-inclina*0.15; render.render(escena,cam);
+});
+const dedos=new Map(); function recalc(){ let s=0; dedos.forEach(v=>s+=v); dedo=Math.max(-1,Math.min(1,s)); }
+render.domElement.addEventListener("pointerdown",e=>{ dedos.set(e.pointerId,e.clientX<innerWidth/2?-1:1); recalc(); });
+["pointerup","pointercancel"].forEach(tp=>addEventListener(tp,e=>{ dedos.delete(e.pointerId); recalc(); }));
+K.pantallas({titulo:"CUBOS 3D",texto:"Vuelas a ras del suelo por un campo lleno de cubos. Esquívalos moviéndote a la izquierda y a la derecha. Cada 700 metros cambia de color, vas más rápido y aparecen más cubos. ¿Hasta dónde llegas?",
+  teclas:"◄ ► o A D · en el celular, mantén el dedo en el lado izquierdo o derecho",boton:"DESPEGAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>

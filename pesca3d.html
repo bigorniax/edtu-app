@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Pesca 3D</title>
+<style>#tension{position:absolute;right:24px;top:50%;width:22px;height:220px;margin-top:-110px;border-radius:11px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.3);display:none;overflow:hidden}
+#tension i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#b6ff00,#ffd12e 70%,#ff3b5c)} #tension b{position:absolute;left:0;right:0;top:12%;height:2px;background:#fff}
+#fuerza{position:absolute;left:50%;bottom:40px;width:220px;margin-left:-110px;height:12px;border-radius:6px;background:rgba(0,0,0,.4);overflow:hidden;display:none} #fuerza i{display:block;height:100%;background:#0cf}
+#pista{position:absolute;bottom:64px;left:0;right:0;text-align:center;font-weight:800;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;font-family:"Segoe UI",sans-serif}</style></head>
+<body>
+<div id="tension"><i id="tensionB"></i><b></b></div><div id="fuerza"><i id="fuerzaB"></i></div><div id="pista"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_pesca3d_mejor";
+const PECES=[{nom:"Sardina",col:0x9fd4ff,pts:5,fuerza:0.6,prob:30},{nom:"Trucha",col:0xff9a7a,pts:15,fuerza:1,prob:25},{nom:"Salmón",col:0xff6b4a,pts:25,fuerza:1.3,prob:18},{nom:"Pez globo",col:0xffd12e,pts:30,fuerza:1.1,prob:12},{nom:"Pulpo",col:0xb46bff,pts:45,fuerza:1.6,prob:9},{nom:"Pez dorado",col:0xffe066,pts:100,fuerza:2,prob:3}];
+const {render,escena,cam}=K.escena({fondo:0xffb37a,niebla:[40,120],fov:55,suelo:0x204060,amb:1});
+K.hud(["tiempoT","puntosT","pecesT"],["","dorado","acento"]);
+const cielo=new THREE.Mesh(new THREE.SphereGeometry(150,24,16),new THREE.MeshBasicMaterial({color:0xffb37a,side:THREE.BackSide,fog:false})); escena.add(cielo);
+const sol=new THREE.Mesh(new THREE.CircleGeometry(10,32),new THREE.MeshBasicMaterial({color:0xfff0a0,fog:false})); sol.position.set(20,12,-120); escena.add(sol);
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(300,300,60,60),new THREE.MeshLambertMaterial({color:0x1d6fa0,transparent:true,opacity:0.88})); agua.rotation.x=-Math.PI/2; escena.add(agua);
+for(let i=0;i<10;i++){ const m=new THREE.Mesh(new THREE.ConeGeometry(14+Math.random()*10,20+Math.random()*16,6),new THREE.MeshLambertMaterial({color:0x3a5a3a,flatShading:true})); m.position.set(-90+i*20,6,-110-Math.random()*20); escena.add(m); }
+const bote=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.6,4),new THREE.MeshLambertMaterial({color:0x8a5a2b})); bote.position.set(0,0.1,3); escena.add(bote);
+const cana=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.05,3.2,6),new THREE.MeshLambertMaterial({color:0x5a3a1a})); escena.add(cana);
+const corcho=new THREE.Group(); const c1=new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),new THREE.MeshLambertMaterial({color:0xff3b5c})); corcho.add(c1); const c2=new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10,0,Math.PI*2,Math.PI/2,Math.PI/2),new THREE.MeshLambertMaterial({color:0xffffff})); corcho.add(c2); escena.add(corcho);
+const lineaG=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]); const linea=new THREE.Line(lineaG,new THREE.LineBasicMaterial({color:0xffffff})); escena.add(linea);
+// sombras de peces bajo el agua
+const sombras=[]; for(let i=0;i<14;i++){ const s=new THREE.Mesh(new THREE.CircleGeometry(0.5,12),new THREE.MeshBasicMaterial({color:0x0a2a40,transparent:true,opacity:0.55})); s.rotation.x=-Math.PI/2; s.scale.set(1,0.45,1); escena.add(s); sombras.push({m:s,x:(Math.random()-0.5)*30,z:-6-Math.random()*26,a:Math.random()*6,v:0.6+Math.random()}); }
+const pezM=new THREE.Group(); const pc=new THREE.Mesh(new THREE.SphereGeometry(0.35,12,10),new THREE.MeshLambertMaterial({color:0xffffff})); pc.scale.set(1.6,1,0.6); pezM.add(pc); const pcola=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.4,4),pc.material); pcola.rotation.z=Math.PI/2; pcola.position.x=-0.7; pezM.add(pcola); pezM.visible=false; escena.add(pezM);
+let fase="listo", tiempo=90, puntos=0, peces=0, estado="menu", carga=0, cargando=false, destino=new THREE.Vector3(), tMordida=0, ventana=0, pez=null, tension=0, distancia=0, t=0, mostrarPez=0;
+const PUNTA=new THREE.Vector3(0.9,2.6,1.2);
+function elegirPez(){ const tot=PECES.reduce((s,p)=>s+p.prob,0); let r=Math.random()*tot; for(const p of PECES){ r-=p.prob; if(r<=0) return p; } return PECES[0]; }
+function empezar(){ tiempo=90; puntos=0; peces=0; estado="jugando"; fase="listo"; hud(); pista("Mantén apretado para lanzar"); }
+function hud(){ K.pon("tiempoT","⏱ "+Math.ceil(tiempo)); K.pon("puntosT",puntos+" pts"); K.pon("pecesT","🐟 "+peces); }
+function pista(t2){ K.$("pista").textContent=t2; }
+function apretar(){ if(estado!=="jugando") return;
+  if(fase==="listo"){ cargando=true; carga=0; K.$("fuerza").style.display="block"; }
+  else if(fase==="esperando"){ if(ventana>0){ fase="pelea"; pez=elegirPez(); tension=0.3; distancia=1; K.$("tension").style.display="block"; pista("¡PICÓ! Mantén apretado para recoger · suelta si la tensión sube mucho"); K.tono(700,0.1,"square",0.06,1.5); } else { fase="listo"; pista("¡Muy pronto! Se espantó. Lanza de nuevo"); K.tono(180,0.15,"sawtooth",0.05); } }
+  else if(fase==="pelea") recogiendo=true; }
+let recogiendo=false;
+function soltar(){ if(fase==="listo"&&cargando){ cargando=false; K.$("fuerza").style.display="none"; const d=5+carga*25; destino.set((Math.random()-0.5)*6,0,-d+2); fase="volando"; tVuelo=0; K.tono(500,0.15,"triangle",0.05,0.6); } recogiendo=false; }
+let tVuelo=0;
+function paso(dt){
+  tiempo-=dt; if(tiempo<=0){ tiempo=0; estado="fin"; K.$("tension").style.display="none"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SE ACABÓ EL DÍA!",peces+" peces · "+puntos+" puntos · récord "+K.leer(CLAVE)); return; }
+  if(cargando){ carga=Math.min(1,carga+dt*0.8); K.$("fuerzaB").style.width=(carga*100)+"%"; }
+  if(fase==="volando"){ tVuelo+=dt*1.6; if(tVuelo>=1){ fase="esperando"; tMordida=1.5+Math.random()*4; ventana=0; pista("Espera… cuando el corcho se hunda, ¡aprieta!"); K.tono(300,0.08,"sine",0.04); } }
+  if(fase==="esperando"){ if(ventana>0){ ventana-=dt; if(ventana<=0){ tMordida=2+Math.random()*4; pista("Se escapó la mordida… espera otra"); } } else { tMordida-=dt; if(tMordida<=0){ ventana=0.7; K.tono(240,0.2,"square",0.05,0.6); } } }
+  if(fase==="pelea"){ // el pez tira; si recoges con mucha tension se corta
+    const tira=pez.fuerza*(0.45+0.55*Math.abs(Math.sin(t*1.7+pez.pts)));
+    if(recogiendo){ tension+=dt*(0.35+tira*0.2); distancia-=dt*0.3; } else { tension-=dt*0.8; distancia=Math.min(1.2,distancia+dt*0.05*tira); }
+    tension=Math.max(0,tension); K.$("tensionB").style.height=Math.min(100,tension*100/1.0)+"%";
+    if(tension>=1){ fase="listo"; K.$("tension").style.display="none"; pista("¡Se cortó la línea! Lanza de nuevo"); K.tono(150,0.4,"sawtooth",0.07,0.4); }
+    else if(distancia<=0){ fase="listo"; K.$("tension").style.display="none"; peces++; puntos+=pez.pts; hud(); K.aviso("¡"+pez.nom.toUpperCase()+"! +"+pez.pts,pez.pts>=100?"#ffd12e":"#0cf",2); if(pez.pts>=45) K.fanfarria(); else K.tono(880,0.12,"sine",0.06,1.4);
+      pc.material.color.set(pez.col); pezM.visible=true; mostrarPez=1.6; pista("Mantén apretado para lanzar"); } }
+  hud();
+}
+K.bucle(dt=>{ t+=dt; if(estado==="jugando") paso(dt);
+  const pos=agua.geometry.attributes.position; for(let i=0;i<pos.count;i+=1){ const x=pos.getX(i), y=pos.getY(i); pos.setZ(i,Math.sin(x*0.3+t*1.2)*0.08+Math.cos(y*0.25+t)*0.08); } pos.needsUpdate=true;
+  sombras.forEach(s=>{ s.a+=(Math.random()-0.5)*0.05; s.x+=Math.cos(s.a)*s.v*dt; s.z+=Math.sin(s.a)*s.v*dt; if(Math.abs(s.x)>18) s.a=Math.PI-s.a; if(s.z>-4||s.z<-34) s.a=-s.a; s.m.position.set(s.x,-0.05,s.z); s.m.rotation.z=-s.a; });
+  // caña, corcho y linea
+  const tiron=fase==="pelea"?Math.sin(t*12)*0.1*(recogiendo?2:1):0; cana.position.set(0.5,1.6,1.9); cana.rotation.set(-0.9+(cargando?carga*0.6:0)+tiron,0,-0.25);
+  let pc2;
+  if(fase==="volando"){ pc2=PUNTA.clone().lerp(destino,tVuelo); pc2.y+=Math.sin(tVuelo*Math.PI)*3; }
+  else if(fase==="esperando"){ pc2=destino.clone(); pc2.y=ventana>0?-0.15:Math.sin(t*3)*0.04; }
+  else if(fase==="pelea"){ pc2=PUNTA.clone().lerp(destino,Math.max(0,distancia)); pc2.y=-0.05+Math.sin(t*9)*0.08; pc2.x+=Math.sin(t*2.3)*0.6*distancia; }
+  else pc2=PUNTA.clone().add(new THREE.Vector3(0,-1,0));
+  corcho.position.copy(pc2); lineaG.setFromPoints([PUNTA,pc2]);
+  if(mostrarPez>0){ mostrarPez-=dt; pezM.position.set(0.6,2+Math.sin(t*10)*0.1,0.5); pezM.rotation.y=t*3; } else pezM.visible=false;
+  cam.position.set(0,3.4,5.6); cam.lookAt(0,0.5,-8); render.render(escena,cam); });
+render.domElement.addEventListener("pointerdown",apretar); addEventListener("pointerup",soltar);
+addEventListener("keydown",e=>{ if(e.key===" "&&!e.repeat) apretar(); }); addEventListener("keyup",e=>{ if(e.key===" ") soltar(); });
+K.pantallas({titulo:"PESCA 3D",texto:"Tienes 90 segundos de atardecer en el lago. <b>Mantén apretado</b> para lanzar más lejos. Cuando el corcho se hunda, <b>aprieta rápido</b>. Después mantén apretado para recoger, pero si la barra de tensión sube al rojo, <b>suelta</b> o se corta la línea. ¿Atraparás el pez dorado?",
+  teclas:"clic / dedo / ESPACIO: mantener y soltar",boton:"A PESCAR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

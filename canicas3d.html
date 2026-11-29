@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Canicas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_canicas3d_mejor", T=1.6, RC=0.32;
+const {render,escena,cam}=K.escena({fondo:0x050a10,fov:50,sol:0.9});
+K.hud(["nivelT","tiempoT","caidasT"],["acento","","rojo"]);
+const tablero=new THREE.Group(); escena.add(tablero);
+const canica=new THREE.Mesh(new THREE.SphereGeometry(RC,24,16),new THREE.MeshStandardMaterial({color:0xdfe8ff,metalness:0.8,roughness:0.15,emissive:0x223344})); escena.add(canica);
+let grilla=[], N=0, hoyos=[], meta=null, c={x:0,z:0,vx:0,vz:0,y:0,cae:0}, inc={x:0,z:0}, nivel=1, caidas=0, tNivel=0, total=0, estado="menu", dedo=null;
+function laberinto(n){ const g=Array.from({length:n*2+1},()=>Array(n*2+1).fill(1)); const pila=[[1,1]]; g[1][1]=0;
+  while(pila.length){ const [x,y]=pila[pila.length-1]; const v=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>x+dx>0&&y+dy>0&&x+dx<n*2&&y+dy<n*2&&g[y+dy][x+dx]===1);
+    if(!v.length){ pila.pop(); continue; } const [dx,dy]=v[Math.floor(Math.random()*v.length)]; g[y+dy/2][x+dx/2]=0; g[y+dy][x+dx]=0; pila.push([x+dx,y+dy]); }
+  for(let k=0;k<n;k++){ const x=1+Math.floor(Math.random()*(n*2-1)), y=1+Math.floor(Math.random()*(n*2-1)); if(g[y][x]===1&&((g[y][x-1]===0&&g[y][x+1]===0)||(g[y-1]&&g[y-1][x]===0&&g[y+1]&&g[y+1][x]===0))) g[y][x]=0; }
+  return g; }
+function camino(g,a,b){ const n=g.length, prev=new Map(), q=[a], k=p=>p[0]+","+p[1]; prev.set(k(a),null);
+  while(q.length){ const p=q.shift(); if(p[0]===b[0]&&p[1]===b[1]) break; for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=p[0]+dx, ny=p[1]+dy; if(g[ny]&&g[ny][nx]===0&&!prev.has(nx+","+ny)){ prev.set(nx+","+ny,p); q.push([nx,ny]); } } }
+  const s=new Set(); let p=b; while(p){ s.add(k(p)); p=prev.get(k(p)); } return s; }
+const aM=(gx,gz)=>({x:(gx-(N-1)/2)*T,z:(gz-(N-1)/2)*T});
+function construir(){
+  while(tablero.children.length) tablero.remove(tablero.children[0]);
+  const n=Math.min(7,2+nivel); grilla=laberinto(n); N=grilla.length;
+  const base=new THREE.Mesh(new THREE.BoxGeometry(N*T,0.4,N*T),new THREE.MeshLambertMaterial({color:0x2a1e12})); base.position.y=-0.2; tablero.add(base);
+  const pisoM=new THREE.Mesh(new THREE.PlaneGeometry(N*T,N*T),new THREE.MeshLambertMaterial({color:0xc8a06a})); pisoM.rotation.x=-Math.PI/2; pisoM.position.y=0.001; tablero.add(pisoM);
+  const muroM=K.neon(0x0cf,0.3), geoM=new THREE.BoxGeometry(T,0.7,T);
+  let nm=0; grilla.forEach(r=>r.forEach(v=>{ if(v) nm++; })); const inst=new THREE.InstancedMesh(geoM,muroM,nm), m4=new THREE.Matrix4(); let i=0;
+  for(let z=0;z<N;z++) for(let x=0;x<N;x++) if(grilla[z][x]){ const p=aM(x,z); m4.makeTranslation(p.x,0.35,p.z); inst.setMatrixAt(i++,m4); } tablero.add(inst);
+  // meta en la esquina opuesta; hoyos trampa en celdas libres que NO son el camino a la meta
+  meta={gx:N-2,gz:N-2}; const ruta=camino(grilla,[1,1],[N-2,N-2]);
+  const libres=[]; for(let z=1;z<N-1;z++) for(let x=1;x<N-1;x++) if(!grilla[z][x]&&!ruta.has(x+","+z)) libres.push([x,z]);
+  libres.sort(()=>Math.random()-0.5); hoyos=libres.slice(0,Math.min(libres.length,2+nivel*2)).map(([gx,gz])=>({gx,gz}));
+  // y algunos hoyos al costado del camino (en la misma celda, pegados a la pared) desde el nivel 3
+  hoyos.forEach(h=>{ const p=aM(h.gx,h.gz); h.x=p.x; h.z=p.z; const m=new THREE.Mesh(new THREE.CircleGeometry(0.45,24),new THREE.MeshBasicMaterial({color:0x000000})); m.rotation.x=-Math.PI/2; m.position.set(p.x,0.004,p.z); tablero.add(m); const a=new THREE.Mesh(new THREE.RingGeometry(0.45,0.52,24),new THREE.MeshBasicMaterial({color:0xff3b5c})); a.rotation.x=-Math.PI/2; a.position.set(p.x,0.005,p.z); tablero.add(a); });
+  const pm=aM(meta.gx,meta.gz); meta.x=pm.x; meta.z=pm.z; const mm=new THREE.Mesh(new THREE.CircleGeometry(0.48,24),new THREE.MeshBasicMaterial({color:0x0a2a08})); mm.rotation.x=-Math.PI/2; mm.position.set(pm.x,0.004,pm.z); tablero.add(mm);
+  const ma=new THREE.Mesh(new THREE.RingGeometry(0.48,0.6,24),new THREE.MeshBasicMaterial({color:0xb6ff00})); ma.rotation.x=-Math.PI/2; ma.position.set(pm.x,0.005,pm.z); tablero.add(ma);
+  const luz=new THREE.PointLight(0xb6ff00,1,4); luz.position.set(pm.x,1,pm.z); tablero.add(luz);
+  ponerCanica(); tNivel=0; K.aviso("NIVEL "+nivel,"#b6ff00"); hud(); if(estado==="pausa") estado="jugando";
+}
+function ponerCanica(){ const p=aM(1,1); c={x:p.x,z:p.z,vx:0,vz:0,y:RC,cae:0}; inc={x:0,z:0}; }
+function empezar(){ nivel=1; caidas=0; total=0; estado="jugando"; construir(); }
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("tiempoT","⏱ "+tNivel.toFixed(1)); K.pon("caidasT","caídas "+caidas); }
+function pared(x,z){ const gx=Math.round(x/T+(N-1)/2), gz=Math.round(z/T+(N-1)/2); return gx<0||gz<0||gx>=N||gz>=N||grilla[gz][gx]===1; }
+function choques(){ // canica contra celdas de muro vecinas
+  const gx=Math.round(c.x/T+(N-1)/2), gz=Math.round(c.z/T+(N-1)/2);
+  for(let dz=-1;dz<=1;dz++) for(let dx=-1;dx<=1;dx++){ const x=gx+dx, z=gz+dz; if(x<0||z<0||x>=N||z>=N||grilla[z][x]!==1) continue;
+    const p=aM(x,z), cx=Math.max(p.x-T/2,Math.min(c.x,p.x+T/2)), cz=Math.max(p.z-T/2,Math.min(c.z,p.z+T/2)), ddx=c.x-cx, ddz=c.z-cz, d=Math.hypot(ddx,ddz);
+    if(d<RC&&d>0){ const nx=ddx/d, nz=ddz/d; c.x=cx+nx*RC; c.z=cz+nz*RC; const vn=c.vx*nx+c.vz*nz; if(vn<0){ c.vx-=1.4*vn*nx; c.vz-=1.4*vn*nz; if(vn<-1.5) K.tono(300,0.03,"triangle",0.03); } } } }
+K.bucle(dt=>{
+  if(estado==="jugando"){
+    tNivel+=dt;
+    const e=K.ejes(); let qx=e.x, qz=-e.y; if(dedo){ qx=dedo.x; qz=dedo.z; }
+    inc.x+=(qx*0.22-inc.x)*Math.min(1,dt*6); inc.z+=(qz*0.22-inc.z)*Math.min(1,dt*6);
+    if(c.cae>0){ c.cae+=dt; c.y-=dt*4; if(c.cae>0.6){ caidas++; K.aviso("¡AL HOYO!","#ff3b5c",1); ponerCanica(); } }
+    else { const sub=4; for(let s=0;s<sub;s++){ const h=dt/sub; c.vx+=Math.sin(inc.x)*9.8*h; c.vz+=Math.sin(inc.z)*9.8*h; c.vx*=Math.pow(0.6,h); c.vz*=Math.pow(0.6,h); c.x+=c.vx*h; c.z+=c.vz*h; choques(); }
+      for(const ho of hoyos){ if(Math.hypot(c.x-ho.x,c.z-ho.z)<0.36){ c.cae=0.001; c.x=ho.x; c.z=ho.z; c.vx=c.vz=0; K.tono(200,0.4,"sawtooth",0.06,0.4); break; } }
+      if(Math.hypot(c.x-meta.x,c.z-meta.z)<0.4){ total+=tNivel; K.fanfarria(); K.aviso("¡LLEGASTE!","#b6ff00",1.4); if(nivel>K.leer(CLAVE)) K.guardar(CLAVE,nivel); estado="pausa"; nivel++; if(nivel>8){ estado="fin"; K.finJuego("¡TODOS LOS NIVELES!","8 laberintos en "+total.toFixed(1)+" s con "+caidas+" caídas"); } else setTimeout(construir,900); } }
+    hud();
+  }
+  tablero.rotation.set(inc.z,0,-inc.x);
+  const v=new THREE.Vector3(c.x,c.y,c.z).applyEuler(tablero.rotation); canica.position.copy(v); canica.rotation.x+=c.vz*dt/RC; canica.rotation.z-=c.vx*dt/RC;
+  const tam=N*T||10; cam.position.set(0,tam*1.05,tam*0.62); cam.lookAt(0,0,0.3); render.render(escena,cam);
+});
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+render.domElement.addEventListener("pointerdown",e=>{ dedo={x:0,z:0}; mover(e); });
+function mover(e){ if(!dedo) return; dedo.x=Math.max(-1,Math.min(1,(e.clientX/innerWidth-0.5)*2.4)); dedo.z=Math.max(-1,Math.min(1,(e.clientY/innerHeight-0.5)*2.4)); }
+addEventListener("pointermove",mover); addEventListener("pointerup",()=>{ dedo=null; });
+K.pantallas({titulo:"CANICAS 3D",texto:"Inclina el tablero para que la canica ruede por el laberinto hasta el hoyo <b style='color:#b6ff00'>verde</b>. ¡Cuidado con los hoyos de borde rojo! Son 8 niveles, cada uno más grande y con más trampas.",
+  teclas:"flechas o WASD para inclinar · o mantén el dedo / el mouse: el tablero se inclina hacia donde apuntas",boton:"A RODAR",alEmpezar:empezar,stats:()=>"Récord: nivel "+K.leer(CLAVE)});
+</script>
+</body></html>
