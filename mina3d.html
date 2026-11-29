@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Mina Encantada 3D</title>
+<style>canvas.k3d{cursor:none}
+#cruz{position:absolute;width:34px;height:34px;margin:-17px;pointer-events:none;z-index:4;border:3px solid #b6ff00;border-radius:50%;box-shadow:0 0 8px #b6ff00}
+#cruz:after{content:"";position:absolute;left:13px;top:13px;width:4px;height:4px;background:#b6ff00;border-radius:50%}
+#balas{position:absolute;bottom:14px;right:16px;font-size:24px;pointer-events:none;z-index:3;text-shadow:0 0 6px #000}</style></head>
+<body>
+<div id="cruz"></div><div id="balas"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_mina3d_mejor", CARGADOR=8, R=6.5;
+const {render,escena,cam}=K.escena({fondo:0x05040a,niebla:[8,60],fov:68,lejos:200,amb:0.55,sol:0.2}); escena.add(cam);
+K.hud(["tiempoT","puntosT","comboT"],["acento","dorado",""]);
+// ---- el recorrido por la mina ----
+const pts=[]; for(let i=0;i<34;i++){ const a=i*0.55; pts.push(new THREE.Vector3(Math.sin(a*0.7)*40+i*6,Math.sin(i*0.9)*6+Math.cos(i*0.37)*4,-i*22+Math.cos(a)*18)); }
+const curva=new THREE.CatmullRomCurve3(pts); const LARGO=curva.getLength();
+const geoTubo=new THREE.TubeGeometry(curva,500,R,14,false); const pt=geoTubo.attributes.position; const ctr=new THREE.Vector3();
+for(let i=0;i<pt.count;i++){ const n=Math.sin(i*12.9898)*43758.5453; const f=((n-Math.floor(n))-0.5)*1.1, nr=geoTubo.attributes.normal; pt.setXYZ(i,pt.getX(i)+nr.getX(i)*f,pt.getY(i)+nr.getY(i)*f,pt.getZ(i)+nr.getZ(i)*f); }
+geoTubo.computeVertexNormals(); escena.add(new THREE.Mesh(geoTubo,new THREE.MeshLambertMaterial({color:0x5a4a3a,side:THREE.BackSide,flatShading:true})));
+const marcos=curva.computeFrenetFrames(500,false);
+const arriba=u=>{ const i=Math.min(499,Math.floor(u*500)); const tg=curva.getTangentAt(u); const l=new THREE.Vector3().crossVectors(tg,new THREE.Vector3(0,1,0)).normalize(); return {tg,l,up:new THREE.Vector3().crossVectors(l,tg).normalize()}; };
+// rieles, durmientes y faroles
+for(let k=0;k<=400;k++){ const u=k/400, p=curva.getPointAt(u), {l,up}=arriba(u); const dur=new THREE.Mesh(new THREE.BoxGeometry(3,0.2,0.6),new THREE.MeshLambertMaterial({color:0x4a3020})); dur.position.copy(p).addScaledVector(up,-R*0.72); dur.lookAt(dur.position.clone().add(curva.getTangentAt(u))); escena.add(dur);
+  if(k%16===0){ const s=k%32?1:-1; const f=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),new THREE.MeshBasicMaterial({color:0xffb050})); f.position.copy(p).addScaledVector(l,s*R*0.85).addScaledVector(up,R*0.3); escena.add(f); const luz=new THREE.PointLight(0xff9a40,1.1,22); luz.position.copy(f.position); escena.add(luz); }
+  if(k%40===0){ const viga=new THREE.Mesh(new THREE.BoxGeometry(R*2,0.6,0.6),new THREE.MeshLambertMaterial({color:0x6a4a2a})); viga.position.copy(p).addScaledVector(up,R*0.6); viga.lookAt(viga.position.clone().add(curva.getTangentAt(u))); escena.add(viga); } }
+[-0.7,0.7].forEach(x=>{ const ps=[]; for(let k=0;k<=400;k++){ const u=k/400, p=curva.getPointAt(u), {l,up}=arriba(u); const q=p.clone().addScaledVector(l,x).addScaledVector(up,-R*0.7); ps.push(q.x,q.y,q.z); } const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(ps,3)); escena.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xaaaaaa}))); });
+const linterna=new THREE.SpotLight(0xfff0d0,1.4,45,0.6,0.5); cam.add(linterna); cam.add(linterna.target); linterna.target.position.set(0,0,-10);
+// ---- los blancos ----
+const TIPOS={murcielago:{pts:50,col:0x3a2a4a},fantasma:{pts:80,col:0xd8f0ff},esqueleto:{pts:60,col:0xe8e4d0},calabaza:{pts:40,col:0xff8a1a},gema:{pts:150,col:0x3bff8a},amigo:{pts:-200,col:0xff8ad8}};
+function blanco(tipo){ const g=new THREE.Group(), T=TIPOS[tipo];
+  if(tipo==="murcielago"){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.45,8,6),new THREE.MeshLambertMaterial({color:T.col})); g.add(c); [-1,1].forEach(s=>{ const a=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.3,3),new THREE.MeshLambertMaterial({color:T.col})); a.rotation.z=s*Math.PI/2; a.position.x=s*0.85; g.add(a); g.userData["ala"+s]=a; }); [-0.15,0.15].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4),new THREE.MeshBasicMaterial({color:0xff2020})); o.position.set(x,0.1,0.4); g.add(o); }); }
+  else if(tipo==="fantasma"||tipo==="amigo"){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.9,14,10,0,Math.PI*2,0,Math.PI*0.6),new THREE.MeshLambertMaterial({color:T.col,emissive:T.col,emissiveIntensity:0.35,transparent:true,opacity:0.88,side:THREE.DoubleSide})); g.add(c);
+    const fa=new THREE.Mesh(new THREE.CylinderGeometry(0.73,0.95,1.2,14,1,true),c.material); fa.position.y=-0.6; g.add(fa); [-0.3,0.3].forEach(x=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,6),new THREE.MeshBasicMaterial({color:0x111111})); o.position.set(x,0.25,0.75); g.add(o); });
+    if(tipo==="amigo"){ const m=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.05,6,12,Math.PI),new THREE.MeshBasicMaterial({color:0x111111})); m.position.set(0,-0.05,0.8); m.rotation.z=Math.PI; g.add(m); } }
+  else if(tipo==="esqueleto"){ const p=K.persona({piel:0xe8e4d0,ropa:0xd8d4c0,pantalon:0xc8c4b0,ojos:0xff2020}); p.scale.setScalar(0.9); p.position.y=-1.6; g.add(p); }
+  else if(tipo==="calabaza"){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.8,12,8),new THREE.MeshLambertMaterial({color:T.col,emissive:0x552200})); c.scale.y=0.8; g.add(c); const o=new THREE.Mesh(new THREE.ConeGeometry(0.15,0.25,3),new THREE.MeshBasicMaterial({color:0xffee00})); [-0.28,0.28].forEach(x=>{ const q=o.clone(); q.position.set(x,0.15,0.72); q.rotation.x=Math.PI/2; g.add(q); }); }
+  else { const c=new THREE.Mesh(new THREE.OctahedronGeometry(0.6),K.neon(T.col,1)); g.add(c); }
+  g.traverse(o=>{ o.userData.blanco=true; }); escena.add(g); return g; }
+let blancos=[], carro=0, vel=11, estado="menu", puntos=0, balas=CARGADOR, recarga=0, combo=0, aciertos=0, tiros=0, raton={clientX:innerWidth/2,clientY:innerHeight/2};
+function preparar(){ blancos.forEach(b=>escena.remove(b.g)); blancos=[]; for(let s=40;s<LARGO-30;s+=7+Math.random()*7){ const r=Math.random(); const tipo=r<0.25?"murcielago":r<0.45?"fantasma":r<0.62?"esqueleto":r<0.78?"calabaza":r<0.88?"amigo":"gema";
+    const u=s/LARGO, {l,up}=arriba(u); const a=Math.random()*Math.PI*2, d=R*(0.35+Math.random()*0.35); const lado=(Math.random()-0.5)*2; const p=curva.getPointAt(u).addScaledVector(l,Math.cos(a)*d).addScaledVector(up,Math.abs(Math.sin(a))*d*0.6-(tipo==="esqueleto"?R*0.15:0));
+    const g=blanco(tipo); g.position.copy(p); g.scale.setScalar(0.01); blancos.push({g,tipo,s,base:p.clone(),l,up,fase:Math.random()*6,vivo:true,crece:0}); } }
+function empezar(){ preparar(); carro=0; vel=11; puntos=0; balas=CARGADOR; recarga=0; combo=0; aciertos=0; tiros=0; estado="jugando"; K.aviso("¡AGÁRRATE!","#b6ff00",1.4); hud(); }
+function hud(){ const restante=Math.max(0,(LARGO-30-carro)/vel); K.pon("tiempoT","🛤 "+Math.floor(carro/(LARGO-30)*100)+"%"); K.pon("puntosT","⭐ "+puntos); K.pon("comboT",combo>1?"COMBO ×"+Math.min(5,combo):""); K.$("balas").textContent=recarga>0?"🔄 recargando…":"🔸".repeat(balas)+"▫".repeat(CARGADOR-balas); }
+function disparar(e){ if(estado!=="jugando") return; if(recarga>0) return; if(balas<=0){ recargar(); return; } balas--; tiros++; K.tono(160,0.12,"sawtooth",0.06,0.4); K.tono(1300,0.03,"square",0.03);
+  const r=K.rayo(e,cam); const vivos=blancos.filter(b=>b.vivo&&b.crece>0.5); const h=r.intersectObjects(vivos.map(b=>b.g),true)[0];
+  if(h){ const b=vivos.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; }); if(b){ b.vivo=false; const T=TIPOS[b.tipo];
+      if(b.tipo==="amigo"){ combo=0; puntos=Math.max(0,puntos+T.pts); K.aviso("¡ERA UN FANTASMA AMIGO! "+T.pts,"#ff8ad8",1.2); K.tono(150,0.4,"sawtooth",0.07,0.5); }
+      else { combo++; aciertos++; const p=T.pts*Math.min(5,combo); puntos+=p; K.aviso("+"+p+(combo>1?" ×"+Math.min(5,combo):""),"#ffd12e",0.6); K.tono(700+combo*80,0.08,"triangle",0.05,1.4); }
+      K.explota(escena,h.point,T.col,14,5); escena.remove(b.g); } }
+  else { combo=0; K.explota(escena,r.ray.at(8,new THREE.Vector3()),0x8a7a6a,3,2); }
+  if(balas<=0) recargar(); hud(); }
+function recargar(){ if(recarga>0||balas===CARGADOR) return; recarga=1.1; K.tono(500,0.1,"square",0.04,0.5); setTimeout(()=>K.tono(700,0.1,"square",0.04,0.8),700); hud(); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    vel=11+Math.sin(carro*0.02)*3; carro+=vel*dt; if(recarga>0){ recarga-=dt; if(recarga<=0){ balas=CARGADOR; hud(); } }
+    if(carro>=LARGO-30){ estado="fin"; const prec=tiros?Math.round(aciertos/tiros*100):0, bono=prec*10; puntos+=bono; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.fanfarria();
+      K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DEL VIAJE!",aciertos+" blancos · puntería "+prec+"% (+"+bono+") · "+puntos+" puntos · récord "+K.leer(CLAVE)); }
+    blancos.forEach(b=>{ if(!b.vivo) return; const d=b.s-carro; if(d<55&&d>-5){ b.crece=Math.min(1,b.crece+dt*3); } else if(d<-5) { b.vivo=false; escena.remove(b.g); if(b.tipo!=="amigo"&&b.tipo!=="gema") combo=0; return; }
+      b.fase+=dt; b.g.scale.setScalar(Math.max(0.01,b.crece)); const p=b.base.clone();
+      if(b.tipo==="murcielago"){ p.addScaledVector(b.l,Math.sin(b.fase*2)*2).addScaledVector(b.up,Math.sin(b.fase*3)*0.8); b.g.userData["ala-1"].rotation.y=Math.sin(b.fase*20)*0.6; b.g.userData["ala1"].rotation.y=-Math.sin(b.fase*20)*0.6; }
+      else if(b.tipo==="fantasma"||b.tipo==="amigo") p.addScaledVector(b.up,Math.sin(b.fase*2)*0.6).addScaledVector(b.l,Math.cos(b.fase)*1.2);
+      else if(b.tipo==="gema") b.g.rotation.y+=dt*3;
+      b.g.position.copy(p); b.g.lookAt(cam.position); });
+    hud();
+  }
+  K.moverChispas(dt);
+  const u=Math.min(0.999,(carro+3)/LARGO), {up}=arriba(u); const p=curva.getPointAt(u).addScaledVector(up,-R*0.25); cam.position.copy(p); const adelante=curva.getPointAt(Math.min(0.9999,u+8/LARGO)).addScaledVector(up,-R*0.25);
+  cam.up.copy(up); cam.lookAt(adelante); const mx=(raton.clientX/innerWidth-0.5), my=(raton.clientY/innerHeight-0.5); cam.rotateY(-mx*0.35); cam.rotateX(-my*0.25);
+  cam.position.y+=Math.sin(t*14)*0.03; K.$("cruz").style.left=raton.clientX+"px"; K.$("cruz").style.top=raton.clientY+"px";
+  render.render(escena,cam);
+});
+addEventListener("pointermove",e=>{ raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ raton={clientX:e.clientX,clientY:e.clientY}; if(e.button===2) recargar(); else disparar(e); }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{ if(e.key.toLowerCase()==="r") recargar(); if(e.key===" ") disparar(raton); });
+K.pantallas({titulo:"MINA ENCANTADA 3D",texto:"Súbete al carrito y recorre la mina embrujada. Dispara a los <b>murciélagos</b>, <b>fantasmas</b>, <b>esqueletos</b> y <b style='color:#ff8a1a'>calabazas</b>; las <b style='color:#3bff8a'>gemas verdes</b> valen más. ¡No le dispares a los <b style='color:#ff8ad8'>fantasmas rosados</b>, que son amigos! Si aciertas seguido sube el combo (hasta ×5). Tienes 8 balas: recarga a tiempo.",
+  teclas:"mouse: apuntar (la cámara también mira hacia allá) · clic o ESPACIO: disparar · clic derecho o R: recargar · en el celu: toca a los blancos",boton:"¡SUBIR AL CARRITO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
