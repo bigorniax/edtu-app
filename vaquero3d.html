@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Duelo Vaquero 3D</title>
+<style>canvas.k3d{cursor:none}
+#cruz{position:absolute;width:30px;height:30px;margin:-15px;pointer-events:none;z-index:4;border:2px solid #fff;border-radius:50%;box-shadow:0 0 4px #000}
+#cruz:before,#cruz:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}#cruz:before{left:13px;top:-8px;width:2px;height:44px}#cruz:after{top:13px;left:-8px;height:2px;width:44px}
+#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(255,0,40,.6));opacity:0;z-index:2}
+#grande{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:64px;font-weight:900;pointer-events:none;color:#fff;text-shadow:0 0 20px #ff8a1a,0 0 4px #000;z-index:3}</style></head>
+<body>
+<div id="dolor"></div><div id="grande"></div><div id="cruz"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a1a");
+const CLAVE="edtu_vaquero3d_mejor";
+const {render,escena,cam}=K.escena({fondo:0xf0a060,niebla:[45,150],fov:55,suelo:0x6a4a30,amb:0.7,sol:0.75}); escena.add(cam);
+K.hud(["vidasT","puntosT","dueloT"],["rojo","dorado","acento"]);
+// cielo de atardecer
+const cielo=(()=>{ const c=document.createElement("canvas"); c.width=2; c.height=256; const x=c.getContext("2d"), g=x.createLinearGradient(0,0,0,256); g.addColorStop(0,"#3a2a6a"); g.addColorStop(0.55,"#ff8a5a"); g.addColorStop(1,"#ffd08a"); x.fillStyle=g; x.fillRect(0,0,2,256); return new THREE.CanvasTexture(c); })(); escena.background=cielo;
+const solM=new THREE.Mesh(new THREE.CircleGeometry(9,32),new THREE.MeshBasicMaterial({color:0xffe0a0,fog:false})); solM.position.set(6,9,-140); escena.add(solM);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshLambertMaterial({color:0xb08050})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const calle=new THREE.Mesh(new THREE.PlaneGeometry(10,140),new THREE.MeshLambertMaterial({color:0x9a7048})); calle.rotation.x=-Math.PI/2; calle.position.set(0,0.01,-40); escena.add(calle);
+for(let i=0;i<12;i++){ const a=Math.random()*Math.PI-Math.PI, r=90+Math.random()*40, h=10+Math.random()*25, w=20+Math.random()*30; const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,15),new THREE.MeshLambertMaterial({color:0xb0604a})); m.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r-30); escena.add(m); }
+function letrero(txt){ const c=document.createElement("canvas"); c.width=256; c.height=64; const x=c.getContext("2d"); x.fillStyle="#3a2410"; x.fillRect(0,0,256,64); x.fillStyle="#ffe0a0"; x.font="bold 40px Georgia"; x.textAlign="center"; x.fillText(txt,128,46); return new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}); }
+const NOMBRES=["SALOON","BANCO","SHERIFF","HOTEL","ALMACÉN","BARBERÍA","CORREO","HERRERO"], madera=[0x8a5a3a,0x9a6a40,0x7a4a2a,0xa07850];
+for(let k=0;k<8;k++){ const lado=k%2?1:-1, z=-6-Math.floor(k/2)*11, h=5+Math.random()*3; const g=new THREE.Group();
+  const casa=new THREE.Mesh(new THREE.BoxGeometry(6,h,9),new THREE.MeshLambertMaterial({color:madera[k%4]})); casa.position.y=h/2; g.add(casa);
+  const techo=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.15,9),new THREE.MeshLambertMaterial({color:0x5a3a20})); techo.position.set(-lado*4,2.8,0); g.add(techo);
+  [-4,0,4].forEach(z2=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.15,2.8,0.15),new THREE.MeshLambertMaterial({color:0x5a3a20})); p.position.set(-lado*5,1.4,z2); g.add(p); });
+  const l=new THREE.Mesh(new THREE.PlaneGeometry(4,1),letrero(NOMBRES[k])); l.position.set(-lado*3.02,h-1,0); l.rotation.y=-lado*Math.PI/2; g.add(l);
+  g.position.set(lado*9,0,z); escena.add(g); }
+function cactus(x,z){ const m=new THREE.MeshLambertMaterial({color:0x3a7a3a}), g=new THREE.Group(); const t=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.4,3,8),m); t.position.y=1.5; g.add(t);
+  [[-1,1.6],[1,2]].forEach(([s,y])=>{ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,1.2,8),m); b.position.set(s*0.6,y,0); g.add(b); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.7,8),m); c.rotation.z=Math.PI/2; c.position.set(s*0.35,y-0.5,0); g.add(c); }); g.position.set(x,0,z); escena.add(g); }
+[[-18,-30],[16,-50],[-22,-60],[25,-20],[-14,-75],[12,-85]].forEach(p=>cactus(...p));
+const bola=new THREE.Mesh(new THREE.IcosahedronGeometry(0.6,1),new THREE.MeshBasicMaterial({color:0x8a6a3a,wireframe:true})); escena.add(bola); let bolaX=-30;
+// cerca para las botellas
+const cerca=new THREE.Group(); const tabla=new THREE.Mesh(new THREE.BoxGeometry(9,0.2,0.4),new THREE.MeshLambertMaterial({color:0x7a5030})); tabla.position.y=1.1; cerca.add(tabla);
+[-4,0,4].forEach(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.25,1.1,0.25),new THREE.MeshLambertMaterial({color:0x6a4020})); p.position.set(x,0.55,0); cerca.add(p); }); cerca.position.set(0,0,-11); cerca.visible=false; escena.add(cerca);
+// tu revolver
+const revolver=new THREE.Group(); const cano=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.07,0.36),new THREE.MeshLambertMaterial({color:0x555560})); cano.position.z=-0.15; revolver.add(cano);
+const tambor=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.1,8),new THREE.MeshLambertMaterial({color:0x777780})); tambor.rotation.x=Math.PI/2; tambor.position.z=0.02; revolver.add(tambor);
+const mango=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.16,0.08),new THREE.MeshLambertMaterial({color:0x6a3a1a})); mango.position.set(0,-0.1,0.1); mango.rotation.x=0.3; revolver.add(mango);
+revolver.position.set(0.25,-0.4,-0.5); cam.add(revolver);
+// bandidos
+const ROPAS=[[0x8a2a2a,0x3a2a1a],[0x2a2a2a,0x5a4a3a],[0x4a6a2a,0x3a3020],[0x6a3a8a,0x2a2030],[0xa06a2a,0x302010]];
+function bandido(x,z,n){ const [r,s]=ROPAS[n%ROPAS.length]; const g=K.persona({piel:0xd8a878,ropa:r,pantalon:0x4a3020});
+  const ala=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,16),new THREE.MeshLambertMaterial({color:s})); ala.position.y=1.9; g.add(ala);
+  const copa=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.28,0.32,12),new THREE.MeshLambertMaterial({color:s})); copa.position.y=2.07; g.add(copa);
+  const bigote=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.06,0.03),new THREE.MeshLambertMaterial({color:0x2a1a0a})); bigote.position.set(0,1.57,-0.22); g.add(bigote);
+  const arma=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.4,0.08),new THREE.MeshLambertMaterial({color:0x333333})); arma.position.y=-0.75; g.userData.brazoD.add(arma);
+  const fog=new THREE.PointLight(0xffc060,0,6); fog.position.y=-1; g.userData.brazoD.add(fog);
+  g.position.set(x,0,z); g.rotation.y=Math.PI; escena.add(g); return {g,ala,copa,fog,cabeza:g.userData.cabeza,x,z,vx:0,cae:0,sinSombrero:false}; }
+let botellaDe=-1, estado="menu", fase="", faseT=0, duelo=0, vidas=3, puntos=0, bandidos=[], botellas=[], reaccion=1, yaT=0, balas=6, mejorMs=9999;
+const grande=K.$("grande"), dolor=K.$("dolor"), cruz=K.$("cruz");
+function hud(){ K.pon("vidasT","🤠".repeat(Math.max(0,vidas))); K.pon("puntosT","⭐ "+puntos); K.pon("dueloT",fase==="botellas"?"🍾 BOTELLAS":"DUELO "+duelo+(mejorMs<9999?" · mejor "+mejorMs+" ms":"")); }
+function limpiar(){ bandidos.forEach(b=>escena.remove(b.g)); bandidos=[]; botellas.forEach(b=>escena.remove(b.m)); botellas=[]; cerca.visible=false; }
+function empezar(){ botellaDe=-1; duelo=0; vidas=3; puntos=0; mejorMs=9999; estado="jugando"; siguiente(); }
+function siguiente(){ limpiar(); if(duelo>0&&duelo%3===0&&botellaDe!==duelo){ botellaDe=duelo; rondaBotellas(); return; } duelo++; const n=duelo>=7?3:duelo>=4?2:1;
+  for(let i=0;i<n;i++){ const x=(n===1?(Math.random()-0.5)*4:(i-(n-1)/2)*3.2+(Math.random()-0.5)), z=-12-Math.random()*4-i%2*2; const b=bandido(x,z-14,duelo+i); b.metaZ=z; b.vx=duelo>=3?(Math.random()<0.5?-1:1)*(0.6+duelo*0.08):0; bandidos.push(b); }
+  reaccion=Math.max(0.36,1.0-duelo*0.07); fase="camina"; faseT=2.2; grande.textContent=""; K.aviso("DUELO "+duelo+(n>1?" · ¡"+n+" BANDIDOS!":""),"#ffd12e",1.8); hud(); }
+function rondaBotellas(){ fase="botellas"; faseT=9; cerca.visible=true; K.aviso("¡RONDA DE BOTELLAS! 9 segundos","#3bff8a",1.6);
+  for(let i=0;i<7;i++){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.12,0.45,10),new THREE.MeshLambertMaterial({color:[0x2a8a3a,0x8a5a2a,0x3a6a9a][i%3],transparent:true,opacity:0.9})); m.position.set(-3.6+i*1.2,1.45,-11); escena.add(m); botellas.push({m,vy:0,vx:0,vuela:false}); }
+  for(let i=0;i<4;i++) setTimeout(()=>{ if(fase!=="botellas") return; const m=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.12,0.45,10),new THREE.MeshLambertMaterial({color:0x9a3a6a})); const lado=Math.random()<0.5?-1:1; m.position.set(lado*6,0.5,-9); escena.add(m); botellas.push({m,vy:8.5,vx:-lado*(2+Math.random()*1.5),vuela:true}); K.tono(400,0.15,"sine",0.04,1.6); },1500+i*1700);
+  hud(); }
+function herido(){ vidas--; dolor.style.opacity=1; K.tono(90,0.4,"sawtooth",0.09,0.5); hud(); if(vidas<=0) setTimeout(terminar,1200); }
+function terminar(){ estado="fin"; grande.textContent=""; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE GANARON EL DUELO!","Llegaste al duelo "+duelo+" · "+puntos+" puntos · tu disparo más rápido: "+(mejorMs<9999?mejorMs+" ms":"—")+" · récord "+K.leer(CLAVE)); }
+function disparar(e){ if(estado!=="jugando") return; revolver.rotation.x=0.5; K.tono(110,0.25,"sawtooth",0.1,0.3); K.tono(1600,0.04,"square",0.05);
+  if(fase==="espera"){ fase="resultado"; faseT=2; grande.textContent="¡TE ADELANTASTE!"; herido(); return; }
+  const r=K.rayo(e,cam);
+  if(fase==="botellas"){ const h=r.intersectObjects(botellas.map(b=>b.m))[0]; if(h){ const b=botellas.find(q=>q.m===h.object); K.explota(escena,h.point,b.vuela?0xff3bd4:0x9fe8ff,12,4); escena.remove(b.m); botellas.splice(botellas.indexOf(b),1); const p=b.vuela?100:50; puntos+=p; K.aviso("+"+p,"#3bff8a",0.6); K.tono(1800,0.08,"triangle",0.05,0.5); hud(); } return; }
+  if(fase!=="ya") return;
+  const vivos=bandidos.filter(b=>!b.cae); const partes=[]; vivos.forEach(b=>b.g.traverse(o=>{ if(o.isMesh) partes.push(o); }));
+  const h=r.intersectObjects(partes)[0]; if(!h) return; const b=vivos.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; }); if(!b) return;
+  const ms=Math.round((performance.now()/1000-yaT)*1000); let pts=Math.max(50,1000-ms), txt="¡"+ms+" ms!";
+  if(h.object===b.ala||h.object===b.copa){ pts+=300; txt="¡LE VOLASTE EL SOMBRERO! "+ms+" ms"; b.sinSombrero=true; } else if(h.object===b.cabeza){ pts+=150; txt="¡CERTERO! "+ms+" ms"; }
+  b.cae=0.01; puntos+=pts; mejorMs=Math.min(mejorMs,ms); K.aviso(txt+" +"+pts,"#ffd12e",1.4); K.explota(escena,h.point,0xffe0a0,8,3);
+  if(bandidos.every(q=>q.cae)){ fase="resultado"; faseT=2.2; grande.textContent="¡GANASTE!"; K.fanfarria(); } hud(); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  bolaX+=dt*4; if(bolaX>40) bolaX=-40; bola.position.set(bolaX,0.6+Math.abs(Math.sin(t*3))*0.5,-22); bola.rotation.z-=dt*6;
+  if(estado==="jugando"){
+    faseT-=dt;
+    if(fase==="camina"){ bandidos.forEach(b=>{ b.z+=(b.metaZ-b.z)*Math.min(1,dt*2.2); K.caminar(b.g,t*8,Math.abs(b.metaZ-b.z)>0.3?0.5:0); }); if(faseT<=0){ fase="espera"; faseT=1.5+Math.random()*2.5; grande.textContent="Preparados…"; bandidos.forEach(b=>K.caminar(b.g,0,0)); } }
+    else if(fase==="espera"){ if(faseT<=0){ fase="ya"; yaT=t; grande.textContent="¡YA!"; K.tono(1000,0.3,"square",0.08); bandidos.forEach((b,i)=>{ b.tira=reaccion+i*0.28; }); } }
+    else if(fase==="ya"){ if(t-yaT>0.6) grande.textContent="";
+      bandidos.forEach(b=>{ if(b.cae) return; b.x+=b.vx*dt; if(Math.abs(b.x)>4.5) b.vx*=-1; b.tira-=dt; const u=b.g.userData; const pr=b.tira<0.15?1-Math.max(0,b.tira)/0.15:Math.min(0.12,(reaccion-b.tira)*0.1); u.brazoD.rotation.x=pr*Math.PI/2;
+        if(b.tira<=0&&fase==="ya"){ b.fog.intensity=4; fase="resultado"; faseT=2.2; grande.textContent="¡BANG! Te ganó"; herido(); } }); }
+    else if(fase==="botellas"){ botellas.forEach(b=>{ if(b.vuela){ b.vy-=9.8*dt; b.m.position.x+=b.vx*dt; b.m.position.y+=b.vy*dt; b.m.rotation.z+=dt*6; } }); botellas=botellas.filter(b=>{ if(b.m.position.y<-0.5){ escena.remove(b.m); return false; } return true; });
+      K.pon("dueloT","🍾 BOTELLAS · "+Math.ceil(Math.max(0,faseT))+" s"); if(faseT<=0){ fase="fin_botellas"; siguiente(); } }
+    else if(fase==="resultado"){ if(faseT<=0&&vidas>0) siguiente(); }
+  }
+  bandidos.forEach(b=>{ b.g.position.set(b.x,0,b.z); b.fog.intensity=Math.max(0,b.fog.intensity-dt*20); if(b.cae){ b.cae=Math.min(1,b.cae+dt*3); b.g.rotation.x=-b.cae*Math.PI/2*0.95; b.g.position.y=0; }
+    if(b.sinSombrero){ b.ala.position.y+=dt*4; b.copa.position.y+=dt*4; b.ala.rotation.x+=dt*8; b.copa.rotation.x+=dt*8; } });
+  revolver.rotation.x*=Math.pow(0.002,dt); dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*1.5); K.moverChispas(dt);
+  cam.position.set(0,1.65,2); cam.lookAt(0,1.4,-16); render.render(escena,cam);
+});
+addEventListener("pointermove",e=>{ cruz.style.left=e.clientX+"px"; cruz.style.top=e.clientY+"px"; });
+render.domElement.addEventListener("pointerdown",e=>{ cruz.style.left=e.clientX+"px"; cruz.style.top=e.clientY+"px"; disparar(e); });
+K.pantallas({titulo:"DUELO VAQUERO 3D",texto:"Al mediodía, en la calle del pueblo. Cuando aparezca <b>¡YA!</b> dispárale al bandido antes de que él te dispare a ti. Si disparas antes de tiempo, pierdes. Mientras más rápido, más puntos: <b>la cabeza</b> da +150 y <b>volarle el sombrero</b> +300. Desde el duelo 3 se mueven, desde el 4 vienen de a dos y cada 3 duelos hay una ronda de botellas.",
+  teclas:"mueve el mouse para apuntar y haz clic para disparar · en el celu: toca al bandido",boton:"AL DUELO",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

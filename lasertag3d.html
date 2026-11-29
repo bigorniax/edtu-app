@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Láser Tag 3D</title>
+<style>#flash{position:absolute;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:2}
+#pista{position:absolute;bottom:18%;left:0;right:0;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;display:none;z-index:3}
+#tabla{position:absolute;top:44px;right:16px;font-weight:900;font-size:15px;text-align:right;line-height:1.5;pointer-events:none;z-index:3;text-shadow:0 0 6px #000}</style></head>
+<body>
+<div id="flash"></div><div id="tabla"></div><div id="pista">🖱️ Haz clic en la pantalla para apuntar con el mouse</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_lasertag3d_mejor", N=9, S=5, META=10;
+const {render,escena,cam}=K.escena({fondo:0x05031a,niebla:[10,38],fov:75,suelo:0x101030,amb:0.6}); escena.add(cam);
+K.hud(["estadoT","puntosT","x"],["acento","dorado",""]); K.mira("#0cf"); K.palanca();
+let estado="menu", pausado=false;
+const pistola=new THREE.Group(); { const c=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.12,0.4),new THREE.MeshLambertMaterial({color:0xdde4ff,emissive:0x222244})); pistola.add(c); const p=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.3),K.neon(0x0cf,1)); p.position.set(0,0.07,-0.1); pistola.add(p); } pistola.position.set(0.24,-0.24,-0.55); cam.add(pistola);
+const ver=K.mirar({activo:()=>estado==="jugando",alSoltar:()=>{ if(estado==="jugando") pausado=true; }});
+// ---- laberinto ----
+const centro=(i,j)=>new THREE.Vector3((i-(N-1)/2)*S,0,(j-(N-1)/2)*S);
+const celda=(x,z)=>[Math.max(0,Math.min(N-1,Math.round(x/S+(N-1)/2))),Math.max(0,Math.min(N-1,Math.round(z/S+(N-1)/2)))];
+const muroE=[], muroS=[]; for(let i=0;i<N;i++){ muroE.push(Array(N).fill(true)); muroS.push(Array(N).fill(true)); }
+(function cavar(){ const vis=new Set(["0,0"]), pila=[[0,0]]; while(pila.length){ const [i,j]=pila[pila.length-1]; const v=[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>[i+a,j+b,a,b]).filter(([a,b])=>a>=0&&b>=0&&a<N&&b<N&&!vis.has(a+","+b));
+  if(!v.length){ pila.pop(); continue; } const [a,b,da,db]=v[Math.floor(Math.random()*v.length)]; if(da===1) muroE[i][j]=false; if(da===-1) muroE[a][b]=false; if(db===1) muroS[i][j]=false; if(db===-1) muroS[a][b]=false; vis.add(a+","+b); pila.push([a,b]); } })();
+for(let i=0;i<N;i++) for(let j=0;j<N;j++){ if(i<N-1&&Math.random()<0.3) muroE[i][j]=false; if(j<N-1&&Math.random()<0.3) muroS[i][j]=false; }
+const cajas=[], muros=[]; const COLS=[0x0cf,0xff3bd4,0xb6ff00,0x8a3bff];
+const matMuro=new THREE.MeshStandardMaterial({color:0x1a1840,roughness:0.6});
+function pared(x,z,w,d,col){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,3,d),matMuro); m.position.set(x,1.5,z); escena.add(m); muros.push(m); cajas.push({x,z,w,d});
+  const b=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:col})); b.position.copy(m.position); escena.add(b); }
+for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const c=centro(i,j), col=COLS[(i+j)%4]; if(i<N-1&&muroE[i][j]) pared(c.x+S/2,c.z,0.4,S+0.4,col); if(j<N-1&&muroS[i][j]) pared(c.x,c.z+S/2,S+0.4,0.4,col); }
+const L=N*S; pared(0,-L/2,L+0.4,0.4,0x0cf); pared(0,L/2,L+0.4,0.4,0x0cf); pared(-L/2,0,0.4,L+0.4,0x0cf); pared(L/2,0,0.4,L+0.4,0x0cf);
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(L,L),new THREE.MeshStandardMaterial({color:0x0d0b24,roughness:0.9})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const grid=new THREE.GridHelper(L,N,0x2a2a6a,0x2a2a6a); grid.position.y=0.01; escena.add(grid);
+const techo=new THREE.Mesh(new THREE.PlaneGeometry(L,L),new THREE.MeshBasicMaterial({color:0x05031a})); techo.rotation.x=Math.PI/2; techo.position.y=3; escena.add(techo);
+for(let k=0;k<6;k++){ const l=new THREE.PointLight(COLS[k%4],0.9,16); const c=centro(Math.floor(Math.random()*N),Math.floor(Math.random()*N)); l.position.set(c.x,2.6,c.z); escena.add(l); }
+function abierto(i,j,a,b){ if(a<0||b<0||a>=N||b>=N) return false; if(a===i+1) return !muroE[i][j]; if(a===i-1) return !muroE[a][b]; if(b===j+1) return !muroS[i][j]; if(b===j-1) return !muroS[a][b]; return false; }
+function camino(de,a){ const k=(p)=>p[0]+","+p[1], prev={}, cola=[de]; prev[k(de)]=null; while(cola.length){ const c=cola.shift(); if(c[0]===a[0]&&c[1]===a[1]) break;
+  for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]){ const n=[c[0]+x,c[1]+y]; if(abierto(c[0],c[1],n[0],n[1])&&!(k(n) in prev)){ prev[k(n)]=c; cola.push(n); } } }
+  const r=[]; let c=a; while(c&&k(c)!==k(de)){ r.unshift(c); c=prev[k(c)]; if(c===undefined) return []; } return r; }
+function empuja(o,r){ for(const c of cajas){ const hx=c.w/2+r, hz=c.d/2+r, dx=o.x-c.x, dz=o.z-c.z; if(Math.abs(dx)<hx&&Math.abs(dz)<hz){ if(hx-Math.abs(dx)<hz-Math.abs(dz)) o.x=c.x+Math.sign(dx||1)*hx; else o.z=c.z+Math.sign(dz||1)*hz; } } }
+// ---- jugadores ----
+const EQUIPOS=[{nom:"TÚ",col:0x0cf,css:"#0cf"},{nom:"ROJO",col:0xff3b5c,css:"#ff3b5c"},{nom:"VERDE",col:0xb6ff00,css:"#b6ff00"},{nom:"AMARILLO",col:0xffd12e,css:"#ffd12e"}];
+let jug=[], rayos=[], ganador=null;
+const flash=K.$("flash"), pista=K.$("pista"), tabla=K.$("tabla"), ray=new THREE.Raycaster();
+function lugarLejos(){ let mejor=null, md=-1; for(let k=0;k<12;k++){ const c=centro(Math.floor(Math.random()*N),Math.floor(Math.random()*N)); const d=Math.min(...jug.filter(q=>q.vivo).map(q=>Math.hypot(q.p.x-c.x,q.p.z-c.z)),99); if(d>md){ md=d; mejor=c; } } return mejor; }
+function crear(){ jug.forEach(q=>{ if(q.g) escena.remove(q.g); }); jug=EQUIPOS.map((e,i)=>({i,e,p:new THREE.Vector3(),vivo:true,puntos:0,muerto:0,inv:0,cad:0,ruta:[],ver:0,reac:0,objetivo:null,g:null}));
+  jug.forEach((q,i)=>{ if(i>0){ const g=K.persona({piel:0xd8b090,ropa:0x222233,pantalon:0x1a1a2a}); const chaleco=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.5,0.42),K.neon(q.e.col,0.9)); chaleco.position.y=1.1; g.add(chaleco);
+    const banda=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.08,0.46),K.neon(q.e.col,1)); banda.position.y=1.78; g.add(banda); const pis=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.1,0.5),K.neon(q.e.col,0.6)); pis.position.set(0,-0.62,-0.2); g.userData.brazoD.add(pis);
+    g.userData.brazoD.rotation.x=Math.PI/2; q.g=g; escena.add(g); } const c=centro(i%2?N-1:0,i>1?N-1:0); q.p.set(c.x,0,c.z); });
+  ver.yaw=Math.atan2(jug[0].p.x,jug[0].p.z); }
+function empezar(){ crear(); rayos.forEach(r=>escena.remove(r.m)); rayos=[]; ganador=null; estado="jugando"; pausado=false; ver.bloquear(); K.aviso("¡A "+META+" MARCAS!","#0cf",1.8); hud(); }
+function hud(){ const j=jug.slice().sort((a,b)=>b.puntos-a.puntos); tabla.innerHTML=j.map(q=>"<div style='color:"+q.e.css+"'>"+q.e.nom+" "+q.puntos+"</div>").join("");
+  K.pon("estadoT",jug[0].vivo?"🔫 "+(jug[0].cad>0?"cargando":"listo"):"⏳ volviendo…"); K.pon("puntosT","🎯 "+jug[0].puntos+" / "+META); }
+function rayoVisible(a,b){ const o=a.clone(), d=b.clone().sub(a), l=d.length(); ray.set(o,d.normalize()); ray.far=l; return ray.intersectObjects(muros,false).length===0; }
+function laser(de,a,col){ const g=new THREE.BufferGeometry().setFromPoints([de,a]); const m=new THREE.Line(g,new THREE.LineBasicMaterial({color:col,transparent:true})); escena.add(m); rayos.push({m,t:0.12}); }
+function marcar(tirador,blanco){ blanco.vivo=false; blanco.muerto=2.2; tirador.puntos++; K.explota(escena,blanco.p.clone().add(new THREE.Vector3(0,1.2,0)),blanco.e.col,18,5);
+  if(blanco.i===0){ flash.style.background=tirador.e.css; flash.style.opacity=0.6; K.aviso("¡TE MARCÓ "+tirador.e.nom+"!",tirador.e.css,1.5); K.tono(120,0.4,"sawtooth",0.08,0.5); }
+  else if(tirador.i===0){ K.aviso("¡MARCASTE A "+blanco.e.nom+"! "+tirador.puntos+"/"+META,"#0cf",1.2); K.tono(1000,0.15,"triangle",0.07,1.5); }
+  if(blanco.g) blanco.g.visible=false; if(tirador.puntos>=META&&!ganador){ ganador=tirador; estado="fin"; try{ document.exitPointerLock(); }catch(e){} const gane=tirador.i===0; if(gane){ K.guardar(CLAVE,K.leer(CLAVE)+1); K.fanfarria(); }
+    setTimeout(()=>K.finJuego(gane?"¡GANASTE EL LÁSER TAG!":"GANÓ "+tirador.e.nom,"Marcador: "+jug.map(q=>q.e.nom+" "+q.puntos).join(" · ")+" · victorias tuyas: "+K.leer(CLAVE)),900); } hud(); }
+function dispararYo(){ const yo=jug[0]; if(estado!=="jugando"||!yo.vivo||yo.cad>0) return; yo.cad=0.35; pistola.position.z=-0.47; K.tono(900,0.08,"sawtooth",0.04,0.4); ray.setFromCamera(new THREE.Vector2(0,0),cam); ray.far=60;
+  const objs=[...muros,...jug.filter(q=>q.g&&q.vivo).map(q=>q.g)]; const h=ray.intersectObjects(objs,true)[0]; const ini=new THREE.Vector3(0.25,-0.25,-0.6).applyMatrix4(cam.matrixWorld); const fin=h?h.point:ray.ray.at(60,new THREE.Vector3());
+  laser(ini,fin,0x0cf); if(h){ const q=jug.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; }); if(q&&q.inv<=0) marcar(yo,q); else K.explota(escena,fin,0x0cf,3,2); } hud(); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  pista.style.display=estado==="jugando"&&!ver.bloq&&!K.tactil?"block":"none"; if(pausado&&ver.bloq) pausado=false;
+  if(estado==="jugando"&&!pausado){
+    jug.forEach(q=>{ q.cad-=dt; if(q.inv>0) q.inv-=dt; if(!q.vivo){ q.muerto-=dt; if(q.muerto<=0){ q.vivo=true; q.inv=1.5; const c=lugarLejos(); q.p.set(c.x,0,c.z); q.ruta=[]; if(q.g) q.g.visible=true; if(q.i===0){ ver.yaw=Math.atan2(q.p.x,q.p.z); hud(); } } } });
+    const yo=jug[0];
+    if(yo.vivo){ const e=K.ejes(), f=ver.adelante(), d=ver.derecha(); const mv=f.multiplyScalar(e.y).add(d.multiplyScalar(e.x)); if(mv.length()>1) mv.normalize(); yo.p.x+=mv.x*6*dt; yo.p.z+=mv.z*6*dt; empuja(yo.p,0.35); if(disparando||K.tecla[" "]) dispararYo(); }
+    // bots
+    jug.slice(1).forEach(q=>{ if(!q.vivo) return; q.ver-=dt; const ojo=q.p.clone().add(new THREE.Vector3(0,1.6,0));
+      if(q.ver<=0){ q.ver=0.2; const vis=jug.filter(o=>o!==q&&o.vivo&&o.inv<=0&&o.p.distanceTo(q.p)<26&&rayoVisible(ojo,o.p.clone().add(new THREE.Vector3(0,1.3,0)))).sort((a,b)=>a.p.distanceTo(q.p)-b.p.distanceTo(q.p));
+        const nuevo=vis[0]||null; if(nuevo!==q.objetivo){ q.objetivo=nuevo; q.reac=0.45+Math.random()*0.4; } }
+      if(q.objetivo&&(!q.objetivo.vivo||q.objetivo.inv>0)) q.objetivo=null;
+      if(q.objetivo){ const o=q.objetivo; q.ang=Math.atan2(-(o.p.x-q.p.x),-(o.p.z-q.p.z)); q.reac-=dt;
+        if(q.reac<=0&&q.cad<=0){ q.cad=0.9+Math.random()*0.5; const dist=o.p.distanceTo(q.p), pega=Math.random()<Math.max(0.3,0.8-dist*0.02)*(o.i===0&&yo.inv>0?0:1);
+          const fin=o.p.clone().add(new THREE.Vector3(pega?0:(Math.random()-0.5)*1.6,1.2+(pega?0:Math.random()*0.8),pega?0:(Math.random()-0.5)*1.6)); laser(ojo.clone().add(new THREE.Vector3(0,-0.4,0)),fin,q.e.col); K.tono(700,0.06,"sawtooth",0.025,0.4);
+          if(pega) marcar(q,o); }
+        // se mueve de lado mientras dispara
+        const lado=new THREE.Vector3(Math.cos(q.ang),0,-Math.sin(q.ang)).multiplyScalar(Math.sin(t*1.7+q.i)*2*dt); q.p.add(lado); }
+      else { if(!q.ruta.length){ const a=Math.random()<0.4&&yo.vivo?celda(yo.p.x,yo.p.z):[Math.floor(Math.random()*N),Math.floor(Math.random()*N)]; q.ruta=camino(celda(q.p.x,q.p.z),a); }
+        const sig=q.ruta[0]; if(sig){ const c=centro(sig[0],sig[1]), dx=c.x-q.p.x, dz=c.z-q.p.z, d=Math.hypot(dx,dz); if(d<0.3) q.ruta.shift(); else { q.p.x+=dx/d*4.3*dt; q.p.z+=dz/d*4.3*dt; q.ang=Math.atan2(-dx,-dz); q.fase=(q.fase||0)+dt*10; } } }
+      empuja(q.p,0.35); });
+    hud();
+  }
+  rayos=rayos.filter(r=>{ r.t-=dt; r.m.material.opacity=r.t/0.12; if(r.t<=0){ escena.remove(r.m); return false; } return true; });
+  flash.style.opacity=Math.max(0,parseFloat(flash.style.opacity||0)-dt*1.5); pistola.position.z+=(-0.55-pistola.position.z)*Math.min(1,dt*12); pistola.visible=!!(jug[0]&&jug[0].vivo); K.moverChispas(dt);
+  jug.slice(1).forEach(q=>{ if(!q.g) return; q.g.position.copy(q.p); q.g.rotation.y=q.ang||0; const a=q.objetivo?0:Math.sin(q.fase||0)*0.6; q.g.userData.piernaI.rotation.x=a; q.g.userData.piernaD.rotation.x=-a; q.g.visible=q.vivo&&!(q.inv>0&&Math.floor(t*10)%2); });
+  if(jug[0]){ const yo=jug[0]; ver.aplicar(cam,new THREE.Vector3(yo.p.x,yo.vivo?1.6:0.6,yo.p.z)); } else { cam.position.set(Math.sin(t*0.1)*30,22,Math.cos(t*0.1)*30); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+let disparando=false;
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse"&&e.button===0&&ver.bloq) disparando=true; });
+addEventListener("pointerup",e=>{ if(e.pointerType==="mouse") disparando=false; });
+K.botonTactil("🔫",()=>{ disparando=true; },()=>{ disparando=false; });
+K.pantallas({titulo:"LÁSER TAG 3D",texto:"Un laberinto de neón y cuatro jugadores: tú (azul) contra los bots <b style='color:#ff3b5c'>rojo</b>, <b style='color:#b6ff00'>verde</b> y <b style='color:#ffd12e'>amarillo</b>, que también se marcan entre ellos. Cada vez que marcas a alguien sumas un punto, y el marcado vuelve a aparecer en otro lugar del laberinto. ¡El primero en llegar a "+META+" gana!",
+  teclas:"mouse: mirar · clic: disparar el láser · WASD: moverte · ESC: soltar el mouse · en el celu: dedo izquierdo mueve, derecho mira, botón 🔫 dispara",boton:"ENTRAR AL LABERINTO",alEmpezar:empezar,stats:()=>"Victorias: "+K.leer(CLAVE)});
+</script>
+</body></html>

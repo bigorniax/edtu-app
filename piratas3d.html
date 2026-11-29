@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Piratas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_piratas3d_mejor", MAR=170, VBALA=23, ANG=0.36;
+const {render,escena,cam}=K.escena({fondo:0x8fd0f0,niebla:[90,260],fov:55,lejos:500,suelo:0x2a6a8a,amb:0.9,sol:0.8});
+K.hud(["oleadaT","puntosT","cargaT"],["acento","dorado",""]); K.barra("cascoB","#3bff8a","CASCO"); K.palanca();
+// ---- el mar con olas ----
+const geoMar=new THREE.PlaneGeometry(MAR*2.6,MAR*2.6,70,70); geoMar.rotateX(-Math.PI/2);
+const mar=new THREE.Mesh(geoMar,new THREE.MeshStandardMaterial({color:0x1a7ab0,roughness:0.35,metalness:0.1,flatShading:true})); escena.add(mar);
+const ola=(x,z,t)=>Math.sin(x*0.09+t*1.1)*0.45+Math.cos(z*0.11+t*1.4)*0.35;
+// islas
+const islas=[]; [[-60,-50,12],[70,-80,15],[40,60,10],[-90,70,14],[-20,-120,9],[110,20,11]].forEach(([x,z,r])=>{ const g=new THREE.Group();
+  const arena=new THREE.Mesh(new THREE.CylinderGeometry(r*0.8,r,2.4,20),new THREE.MeshLambertMaterial({color:0xe8d8a0})); arena.position.y=0.2; g.add(arena);
+  const pasto=new THREE.Mesh(new THREE.SphereGeometry(r*0.6,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0x4a9a3a})); pasto.position.y=1.3; pasto.scale.y=0.5; g.add(pasto);
+  for(let k=0;k<Math.ceil(r/4);k++){ const a=Math.random()*6, d=Math.random()*r*0.5; const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.3,5,6),new THREE.MeshLambertMaterial({color:0x8a6a3a})); tr.position.set(Math.cos(a)*d,3.5,Math.sin(a)*d); tr.rotation.z=0.2; g.add(tr);
+    for(let h=0;h<5;h++){ const ho=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.08,0.6),new THREE.MeshLambertMaterial({color:0x2a8a2a})); ho.position.set(tr.position.x+Math.cos(h*1.26)*1.1,6,tr.position.z+Math.sin(h*1.26)*1.1); ho.rotation.y=-h*1.26; ho.rotation.z=-0.3; g.add(ho); } }
+  g.position.set(x,0,z); escena.add(g); islas.push({x,z,r}); });
+// ---- barcos ----
+function barco(velas,casco,esc){ const g=new THREE.Group(), L=c=>new THREE.MeshLambertMaterial({color:c});
+  const c1=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.8,8),L(casco)); c1.position.y=0.5; g.add(c1);
+  const proa=new THREE.Mesh(new THREE.CylinderGeometry(0.01,1.7,2.6,4,1),L(casco)); proa.rotation.x=-Math.PI/2; proa.rotation.y=Math.PI/4; proa.scale.set(1,1,0.75); proa.position.set(0,0.5,-5.3); g.add(proa);
+  const cub=new THREE.Mesh(new THREE.BoxGeometry(3,0.1,7.6),L(0xc8a070)); cub.position.y=1.42; g.add(cub); const popa=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.2,2),L(casco)); popa.position.set(0,1.9,3); g.add(popa);
+  [-2.2,0.8].forEach((z,i)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.15,8-i,6),L(0x6a4a2a)); m.position.set(0,5.4-i/2,z); g.add(m);
+    const v=new THREE.Mesh(new THREE.PlaneGeometry(4.2-i*0.6,3.6-i*0.4,4,1),new THREE.MeshLambertMaterial({color:velas,emissive:new THREE.Color(velas).multiplyScalar(0.35),side:THREE.DoubleSide})); const p=v.geometry.attributes.position; for(let k=0;k<p.count;k++) p.setZ(k,-Math.cos(p.getX(k)/2.2*Math.PI/2)*0.7); v.geometry.computeVertexNormals(); v.position.set(0,5.5-i/2,z-0.2); g.add(v); });
+  const band=new THREE.Mesh(new THREE.PlaneGeometry(1,0.6),new THREE.MeshBasicMaterial({color:velas===0xf8f4e8?0x0c7cff:0x111111,side:THREE.DoubleSide})); band.position.set(0.5,9.6,-2.2); g.add(band);
+  for(let k=0;k<4;k++) [-1,1].forEach(s=>{ const ca=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,0.8,8),L(0x222222)); ca.rotation.z=Math.PI/2; ca.position.set(s*1.85,1.0,-2.4+k*1.6); g.add(ca); });
+  g.scale.setScalar(esc||1); escena.add(g); return g; }
+let yo, enemigos=[], balas=[], cofres=[], oleada=0, puntos=0, hundidos=0, estado="menu", pausa=0, porSalir=0;
+const geoBala=new THREE.SphereGeometry(0.28,8,6), matBala=new THREE.MeshLambertMaterial({color:0x111111});
+function limpiar(){ if(yo) escena.remove(yo.g); enemigos.forEach(e=>escena.remove(e.g)); balas.forEach(b=>escena.remove(b.m)); cofres.forEach(c=>escena.remove(c.m)); enemigos=[]; balas=[]; cofres=[]; }
+function empezar(){ limpiar(); yo={g:barco(0xf8f4e8,0x7a4a2a),x:0,z:20,ang:0,vel:0,marcha:1,hp:100,carga:{izq:0,der:0},giro:0,esc:1,radio:5}; oleada=0; puntos=0; hundidos=0; pausa=0; estado="jugando"; nuevaOleada(); hud(); }
+function nuevaOleada(){ oleada++; const jefe=oleada%4===0; porSalir=jefe?2:Math.min(4,oleada+1); K.aviso(jefe?"¡EL BARCO DEL CAPITÁN CALAVERA!":"OLEADA "+oleada,jefe?"#ff3b5c":"#ffd12e",2.2); if(jefe) nuevoEnemigo(true); }
+function nuevoEnemigo(jefe){ let x,z; do{ const a=Math.random()*Math.PI*2; x=yo.x+Math.cos(a)*110; z=yo.z+Math.sin(a)*110; } while(Math.abs(x)>MAR-10||Math.abs(z)>MAR-10||islas.some(i=>Math.hypot(x-i.x,z-i.z)<i.r+12));
+  const esc=jefe?1.6:1; const e={g:barco(jefe?0x2a0a0a:0x222222,jefe?0x3a1a1a:0x4a2a1a,esc),x,z,ang:Math.random()*6,vel:0,hp:jefe?150:30,max:jefe?150:30,jefe,carga:{izq:1.5+Math.random()*2,der:1.5+Math.random()*2},giro:0,esc,radio:5*esc,lado:Math.random()<0.5?1:-1};
+  enemigos.push(e); if(jefe) porSalir--; }
+function hud(){ K.pon("oleadaT","OLEADA "+oleada+" · ☠ "+(enemigos.length+Math.max(0,porSalir))); K.pon("puntosT","⭐ "+puntos); K.llenar("cascoB",yo.hp/100);
+  const ok=s=>yo.carga[s]<=0?"✅":"⏳"; K.pon("cargaT","⬅ "+ok("izq")+" "+["⚓","⛵","⛵⛵","⛵⛵⛵"][yo.marcha]+" "+ok("der")+" ➡"); }
+const adelante=a=>new THREE.Vector3(-Math.sin(a),0,-Math.cos(a)), derecha=a=>new THREE.Vector3(Math.cos(a),0,-Math.sin(a));
+function andanada(b,lado,quien){ if(b.carga[lado]>0) return; b.carga[lado]=quien==="yo"?2.2:b.jefe?3:4.2; const d=derecha(b.ang).multiplyScalar(lado==="der"?1:-1), f=adelante(b.ang), n=b.jefe?6:4;
+  for(let k=0;k<n;k++){ const off=(k-(n-1)/2)*1.6*b.esc; const p=new THREE.Vector3(b.x,1.4*b.esc,b.z).addScaledVector(f,off).addScaledVector(d,1.9*b.esc); const dir=d.clone().applyAxisAngle(new THREE.Vector3(0,1,0),(Math.random()-0.5)*(quien==="yo"?0.05:0.14));
+    const v=dir.multiplyScalar(VBALA*Math.cos(ANG)*(0.95+Math.random()*0.1)); v.y=VBALA*Math.sin(ANG); v.addScaledVector(f,b.vel); const m=new THREE.Mesh(geoBala,matBala); m.position.copy(p); escena.add(m);
+    balas.push({m,p,v,quien,t:0}); setTimeout(()=>K.explota(escena,p.clone(),0xdddddd,4,2),k*40); }
+  K.tono(70,0.5,"sawtooth",quien==="yo"?0.1:0.06,0.4); if(quien==="yo") hud(); }
+function golpeaBarco(b,p){ const dx=p.x-b.x, dz=p.z-b.z, c=Math.cos(b.ang), s=Math.sin(b.ang); const lx=dx*c-dz*s, lz=dx*s+dz*c; return Math.abs(lx)<(p.y>2.6*b.esc?2.3:1.9)*b.esc&&Math.abs(lz)<(p.y>2.6*b.esc?3.2:5)*b.esc&&p.y<8.5*b.esc; }
+function hundir(e){ e.hundiendo=0.01; hundidos++; puntos+=e.jefe?1000:200; K.aviso(e.jefe?"¡HUNDISTE AL CAPITÁN CALAVERA! +1000":"¡BARCO HUNDIDO! +200","#ffd12e",1.6); if(e.jefe) K.fanfarria(); else K.tono(200,0.6,"triangle",0.06,0.5);
+  for(let k=0;k<(e.jefe?3:1);k++){ const m=new THREE.Group(); const caja=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.8,0.8),new THREE.MeshLambertMaterial({color:0x8a5a2a})); m.add(caja); const tapa=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.2,0.85),K.neon(0xffd12e,0.6)); tapa.position.y=0.45; m.add(tapa);
+    escena.add(m); cofres.push({m,x:e.x+(Math.random()-0.5)*6,z:e.z+(Math.random()-0.5)*6,t:30}); } hud(); }
+function mover(b,dt,t){ b.x+=adelante(b.ang).x*b.vel*dt; b.z+=adelante(b.ang).z*b.vel*dt;
+  for(const i of islas){ const dx=b.x-i.x, dz=b.z-i.z, d=Math.hypot(dx,dz), m=i.r+b.radio*0.6; if(d<m){ b.x=i.x+dx/d*m; b.z=i.z+dz/d*m; const f=adelante(b.ang); if(f.x*dx+f.z*dz<-0.9*d) b.vel*=0.98; } }
+  b.x=Math.max(-MAR,Math.min(MAR,b.x)); b.z=Math.max(-MAR,Math.min(MAR,b.z));
+  b.g.position.set(b.x,ola(b.x,b.z,t)-0.3-(b.hundiendo?b.hundiendo*6:0),b.z); b.g.rotation.set(Math.sin(t*1.3+b.x)*0.05+(b.hundiendo||0)*0.8,b.ang,-b.giro*0.15+Math.cos(t*1.1+b.z)*0.05,"YXZ"); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  const p=geoMar.attributes.position; for(let i=0;i<p.count;i++) p.setY(i,ola(p.getX(i),p.getZ(i),t)); p.needsUpdate=true; if(Math.floor(t*10)%3===0) geoMar.computeVertexNormals();
+  if(estado==="jugando"){
+    // tu barco
+    const e=K.ejes(); if(K.palancaXY){ yo.marcha=K.palancaXY.y>0.6?3:K.palancaXY.y>0.2?2:K.palancaXY.y<-0.5?0:1; }
+    yo.giro+=((-e.x)-yo.giro)*Math.min(1,dt*3); yo.ang+=yo.giro*dt*(0.25+yo.vel/14); const meta=[0,4,7,10.5][yo.marcha]; yo.vel+=(meta-yo.vel)*Math.min(1,dt*0.6);
+    ["izq","der"].forEach(s=>{ if(yo.carga[s]>0){ yo.carga[s]-=dt; if(yo.carga[s]<=0) hud(); } }); if(K.tecla.q) andanada(yo,"izq","yo"); if(K.tecla.e) andanada(yo,"der","yo");
+    mover(yo,dt,t);
+    // enemigos
+    if(porSalir>0&&enemigos.length<4&&Math.random()<dt*0.5){ porSalir--; nuevoEnemigo(false); hud(); }
+    if(!enemigos.length&&porSalir<=0&&pausa<=0){ pausa=3; yo.hp=Math.min(100,yo.hp+15); puntos+=oleada*50; K.aviso("¡MAR DESPEJADO! +"+oleada*50,"#3bff8a",1.8); hud(); }
+    if(pausa>0){ pausa-=dt; if(pausa<=0) nuevaOleada(); }
+    enemigos.forEach(b=>{ if(b.hundiendo){ b.hundiendo+=dt*0.35; b.vel*=0.97; mover(b,dt,t); return; }
+      const dx=yo.x-b.x, dz=yo.z-b.z, d=Math.hypot(dx,dz); const aYo=Math.atan2(-dx,-dz);
+      // se pone de costado a unos 26 m
+      let meta=d<15?aYo+Math.PI:aYo+(d<38?b.lado*Math.PI/2*(d<22?1.3:1):0); const fa=adelante(b.ang); for(const i of islas){ const px=b.x+fa.x*20, pz=b.z+fa.z*20; if(Math.hypot(px-i.x,pz-i.z)<i.r+8){ meta=b.ang+(derecha(b.ang).dot(new THREE.Vector3(i.x-b.x,0,i.z-b.z))>0?0.9:-0.9); } } let da=meta-b.ang; while(da>Math.PI) da-=Math.PI*2; while(da<-Math.PI) da+=Math.PI*2; b.giro+=(Math.max(-1,Math.min(1,da*2))-b.giro)*Math.min(1,dt*2); b.ang+=b.giro*dt*0.55;
+      b.vel+=((d>40?8:5.5)*(b.jefe?0.8:1)-b.vel)*Math.min(1,dt*0.5);
+      ["izq","der"].forEach(s=>{ b.carga[s]-=dt; const lado=derecha(b.ang).multiplyScalar(s==="der"?1:-1); const hacia=new THREE.Vector3(dx,0,dz).normalize(); if(d>12&&d<36&&lado.dot(hacia)>0.85) andanada(b,s,"ene"); });
+      for(const o of enemigos) if(o!==b){ const ex=b.x-o.x, ez=b.z-o.z, ed=Math.hypot(ex,ez); if(ed<9&&ed>0){ b.x+=ex/ed*dt*4; b.z+=ez/ed*dt*4; } }
+      if(d<(b.radio+yo.radio)*0.75){ b.x-=dx/d*dt*6; b.z-=dz/d*dt*6; }
+      mover(b,dt,t); });
+    enemigos=enemigos.filter(b=>{ if(b.hundiendo>1){ escena.remove(b.g); return false; } return true; });
+    // balas de cañón
+    balas=balas.filter(b=>{ b.t+=dt; b.v.y-=9.8*dt; b.p.addScaledVector(b.v,dt); b.m.position.copy(b.p);
+      if(b.quien==="yo"){ const e=enemigos.find(q=>!q.hundiendo&&golpeaBarco(q,b.p)); if(e){ e.hp-=10; K.explota(escena,b.p.clone(),0xff8a1a,12,6); K.explota(escena,b.p.clone(),0x6a4a2a,6,5); K.tono(110,0.25,"square",0.06,0.5); if(e.hp<=0) hundir(e); escena.remove(b.m); return false; } }
+      else if(golpeaBarco(yo,b.p)){ yo.hp-=5; K.explota(escena,b.p.clone(),0xff8a1a,12,6); K.tono(90,0.3,"sawtooth",0.08,0.5); hud();
+        if(yo.hp<=0&&estado==="jugando"){ estado="fin"; yo.hundiendo=0.01; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE HUNDIERON!","Oleada "+oleada+" · "+hundidos+" barcos hundidos · "+puntos+" puntos · récord "+K.leer(CLAVE)),1500); }
+        escena.remove(b.m); return false; }
+      if(b.p.y<ola(b.p.x,b.p.z,t)){ K.explota(escena,b.p.clone(),0xffffff,8,4); escena.remove(b.m); return false; } return true; });
+    cofres=cofres.filter(c=>{ c.t-=dt; c.m.position.set(c.x,ola(c.x,c.z,t)+0.2,c.z); c.m.rotation.y+=dt; if(Math.hypot(c.x-yo.x,c.z-yo.z)<5){ puntos+=150; yo.hp=Math.min(100,yo.hp+12); K.aviso("💰 TESORO +150 · casco +12","#ffd12e",1.2); K.tono(1000,0.15,"triangle",0.06,1.5); escena.remove(c.m); hud(); return false; }
+      if(c.t<=0){ escena.remove(c.m); return false; } return true; });
+  } else if(yo&&yo.hundiendo){ yo.hundiendo=Math.min(1.2,yo.hundiendo+dt*0.35); mover(yo,dt,t); }
+  K.moverChispas(dt);
+  if(yo){ const f=adelante(yo.ang); cam.position.lerp(new THREE.Vector3(yo.x-f.x*24,13,yo.z-f.z*24),Math.min(1,dt*2.5)); cam.lookAt(yo.x+f.x*8,1,yo.z+f.z*8); mar.position.set(0,0,0); }
+  else { cam.position.set(Math.sin(t*0.1)*60,25,Math.cos(t*0.1)*60); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; const k=e.key.toLowerCase(); if(k==="w"||k==="arrowup") yo.marcha=Math.min(3,yo.marcha+1); if(k==="s"||k==="arrowdown") yo.marcha=Math.max(0,yo.marcha-1); hud(); });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)) return; const p=K.alPlano(e,cam,new THREE.Plane(new THREE.Vector3(0,1,0),0)); if(!p) return;
+  const lado=derecha(yo.ang).dot(new THREE.Vector3(p.x-yo.x,0,p.z-yo.z))>0?"der":"izq"; andanada(yo,lado,"yo"); });
+K.botonTactil("💣➡",()=>andanada(yo,"der","yo")); K.botonTactil("⬅💣",()=>andanada(yo,"izq","yo"),null,24,116);
+K.pantallas({titulo:"PIRATAS 3D",texto:"Eres el capitán del barco de velas blancas. Los piratas de velas negras te atacan: ponte <b>de costado</b> a ellos y dispara la andanada de cañones por ese lado. Las balas vuelan unos 30 metros. Los barcos hundidos sueltan cofres de tesoro que reparan tu casco. Cada 4 oleadas aparece el <b style='color:#ff3b5c'>Capitán Calavera</b>.",
+  teclas:"W/S: más o menos velas · A/D: timón · Q: cañones a la izquierda · E: a la derecha · o haz clic en el mar del lado que quieres disparar · en el celu: palanca a la izquierda y botones de cañón",boton:"¡LEVAR ANCLAS!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
