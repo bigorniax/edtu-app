@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Boxeo 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(255,0,40,.6));opacity:0;z-index:2}
+#rival{position:absolute;top:46px;right:16px;width:200px;pointer-events:none;z-index:3;text-align:right;font-weight:900;color:#ff5b5b;text-shadow:0 0 6px #000}
+#rival div{height:13px;margin-top:4px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);overflow:hidden}#rival i{display:block;height:100%;width:100%;background:#ff3b5c}
+#tactil{position:absolute;bottom:14px;left:0;right:0;display:none;justify-content:center;gap:8px;z-index:7}#tactil button{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.4);color:#fff;font-size:13px;font-weight:900}</style></head>
+<body>
+<div id="dolor"></div><div id="rival"><span id="nomRival"></span><div><i id="vidaRival"></i></div></div>
+<div id="tactil"><button data-a="izq">⬅<br>esquiva</button><button data-a="bloq">🛡<br>bloquea</button><button data-a="jab">👊<br>jab</button><button data-a="cross">💥<br>recto</button><button data-a="upper">⤴<br>gancho</button><button data-a="der">esquiva<br>➡</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_boxeo3d_mejor";
+const {render,escena,cam}=K.escena({fondo:0x0a0a14,fov:60,amb:0.5,sol:0.3}); escena.add(cam);
+K.hud(["rondaT","puntosT","x"],["acento","dorado",""]); K.barra("vidaB","#3bff8a","VIDA"); K.barra("aguanteB","#0cf","AGUANTE");
+// ---- el ring ----
+const lona=new THREE.Mesh(new THREE.BoxGeometry(12,0.5,12),new THREE.MeshLambertMaterial({color:0x2a4a9a})); lona.position.y=-0.25; escena.add(lona);
+const centro=new THREE.Mesh(new THREE.CircleGeometry(1.6,32),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.35})); centro.rotation.x=-Math.PI/2; centro.position.y=0.01; escena.add(centro);
+[[-6,-6,0xff3b5c],[6,-6,0x2a7aff],[-6,6,0xffffff],[6,6,0xffffff]].forEach(([x,z,c])=>{ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,2.6,10),new THREE.MeshLambertMaterial({color:c})); p.position.set(x,1.3,z); escena.add(p); });
+[0.7,1.3,1.9].forEach(h=>{ [[0,-6,12,0],[0,6,12,0],[-6,0,12,1],[6,0,12,1]].forEach(([x,z,l,r])=>{ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,l,6),new THREE.MeshLambertMaterial({color:0xff3b5c})); c.rotation.z=Math.PI/2; if(r) c.rotation.y=Math.PI/2; c.position.set(x,h,z); escena.add(c); }); });
+for(let i=0;i<160;i++){ const a=Math.random()*Math.PI*2, r=10+Math.random()*12; const p=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.9,0.4),new THREE.MeshLambertMaterial({color:[0x5a4a6a,0x3a5a6a,0x6a5a3a,0x4a4a4a][i%4]})); p.position.set(Math.cos(a)*r,0.45+(r-10)*0.4,Math.sin(a)*r); escena.add(p);
+  const c=new THREE.Mesh(new THREE.SphereGeometry(0.22,6,4),new THREE.MeshLambertMaterial({color:0xd8b090})); c.position.set(p.position.x,p.position.y+0.65,p.position.z); escena.add(c); }
+const foco=new THREE.SpotLight(0xffffff,1.6,40,0.5,0.4); foco.position.set(0,14,0); foco.target.position.set(0,0,0); escena.add(foco); escena.add(foco.target);
+const flashes=[]; for(let i=0;i<6;i++){ const l=new THREE.PointLight(0xffffff,0,20); l.position.set((Math.random()-0.5)*30,4,(Math.random()-0.5)*30); escena.add(l); flashes.push(l); }
+// ---- tus guantes ----
+const guantes=[-1,1].map(s=>{ const g=new THREE.Group(); const m=new THREE.Mesh(new THREE.SphereGeometry(0.16,14,10),new THREE.MeshLambertMaterial({color:0xd82a2a})); m.scale.set(1,1,1.25); g.add(m); const p=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshLambertMaterial({color:0xd82a2a})); p.position.set(-s*0.12,0.03,-0.04); g.add(p);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.5,8),new THREE.MeshLambertMaterial({color:0xf0c8a0})); b.rotation.x=Math.PI/2; b.position.z=0.3; g.add(b); g.scale.setScalar(0.8); cam.add(g); return {g,s,golpe:0,tipo:""}; });
+// ---- rivales ----
+const RIVALES=[{nom:"EL COSTAL",ropa:0x8a8a3a,piel:0xe8c8a0,vel:1.15,hp:130,agr:0.6},{nom:"TORNADO TOMÁS",ropa:0x2a8a5a,piel:0xc89878,vel:0.95,hp:170,agr:0.8},{nom:"MURO DE ACERO",ropa:0x5a5a6a,piel:0xb88868,vel:1.0,hp:240,agr:0.75,bloquea:0.5},{nom:"LA COBRA",ropa:0xb03ab0,piel:0xe8b890,vel:0.72,hp:220,agr:1},{nom:"EL CAMPEÓN",ropa:0xd8a82a,piel:0x8a6a4a,vel:0.62,hp:320,agr:1.1,bloquea:0.35}];
+let rival=null, riv=null, nRival=0, yo, estado="menu", ronda=1, rondaT=0, puntos=0, pausa=0;
+function hacerRival(R){ if(rival) escena.remove(rival); const g=K.persona({piel:R.piel,ropa:R.piel,pantalon:R.ropa}); g.scale.setScalar(1.25);
+  const guantesR=[g.userData.brazoI,g.userData.brazoD].map(b=>{ const gl=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),new THREE.MeshLambertMaterial({color:R.ropa})); gl.position.y=-0.72; b.add(gl); return gl; });
+  g.userData.guantesR=guantesR; g.rotation.y=Math.PI; g.position.set(0,0,-2.7); escena.add(g); rival=g; }
+function empezar(){ yo={vida:100,aguante:100,esquiva:0,lado:0,bloq:false,cad:0,aturdido:0,golpes:0}; nRival=0; puntos=0; estado="jugando"; nuevoRival(); }
+function nuevoRival(){ const R=RIVALES[nRival]; hacerRival(R); riv={R,hp:R.hp,est:"guardia",t:1.5,golpe:"",lado:0,bloq:false,aturdido:0,x:0,mov:0}; ronda=1; rondaT=60; yo.vida=Math.min(100,yo.vida+50); yo.aguante=100; K.pon("nomRival",R.nom); K.aviso("PELEA "+(nRival+1)+"/5: "+R.nom,"#ffd12e",2.2); K.tono(880,0.6,"triangle",0.08); pausa=2; hud(); }
+function hud(){ K.pon("rondaT","PELEA "+(nRival+1)+"/5 · ROUND "+ronda+" · ⏱ "+Math.ceil(rondaT)); K.pon("puntosT","⭐ "+puntos); K.llenar("vidaB",yo.vida/100); K.llenar("aguanteB",yo.aguante/100); K.$("vidaRival").style.width=Math.max(0,riv?riv.hp/riv.R.hp*100:0)+"%"; }
+const DANO={jab:4,cross:8,upper:13}, COSTO={jab:8,cross:14,upper:22}, DUR={jab:0.22,cross:0.32,upper:0.42};
+function golpear(tipo){ if(estado!=="jugando"||pausa>0||yo.cad>0||yo.aturdido>0||yo.aguante<COSTO[tipo]) return; yo.cad=DUR[tipo]; yo.aguante-=COSTO[tipo]; yo.bloq=false;
+  const gl=tipo==="jab"?guantes[0]:guantes[1]; gl.golpe=DUR[tipo]; gl.tipo=tipo; K.tono(200,0.08,"sawtooth",0.03,0.6);
+  setTimeout(()=>{ if(estado!=="jugando"||!riv) return; const expuesto=riv.est==="golpea"||riv.est==="cansado"||riv.aturdido>0; const tapa=!expuesto&&(riv.bloq||(riv.R.bloquea&&Math.random()<riv.R.bloquea));
+    if(Math.abs(riv.x)>0.5&&!expuesto){ K.aviso("¡ESQUIVÓ!","#aaa",0.5); return; }
+    if(tapa){ K.tono(500,0.06,"square",0.04,0.5); K.explota(escena,new THREE.Vector3(riv.x,1.9,-2.2),0xffffff,4,2); return; }
+    let d=DANO[tipo]*(expuesto?1.6:1); riv.hp-=d; riv.golpeado=0.25; puntos+=Math.round(d*10); K.tono(120,0.12,"square",0.07,0.5); K.explota(escena,new THREE.Vector3(riv.x,2.1,-2.2),0xffe0a0,expuesto?12:6,3);
+    if(expuesto&&riv.est==="golpea"){ riv.est="cansado"; riv.t=0.8; K.aviso("¡CONTRAGOLPE!","#ffd12e",0.7); }
+    if(tipo==="upper"&&expuesto&&Math.random()<0.5){ riv.aturdido=1.4; K.aviso("¡LO MAREASTE!","#ffd12e",0.9); }
+    hud(); if(riv.hp<=0) ko(); },DUR[tipo]*500); }
+function ko(){ pausa=3.5; riv.est="ko"; puntos+=500+Math.round(yo.vida)*5+Math.round(rondaT)*5; K.fanfarria(); K.aviso("¡K.O.! GANASTE","#ffd12e",2.5); flashes.forEach(l=>l.intensity=2); hud();
+  setTimeout(()=>{ if(estado!=="jugando") return; nRival++; if(nRival>=RIVALES.length){ terminar(true); return; } nuevoRival(); },3200); }
+function terminar(gano){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(gano?"¡CAMPEÓN DEL MUNDO!":nuevo?"¡NUEVO RÉCORD!":"¡NOQUEADO!",(gano?"Ganaste las 5 peleas. ":"Llegaste a la pelea "+(nRival+1)+" contra "+riv.R.nom+". ")+puntos+" puntos · récord "+K.leer(CLAVE)); }
+function esquivar(l){ if(estado!=="jugando"||yo.esquiva>0||yo.aguante<6) return; yo.esquiva=0.45; yo.lado=l; yo.aguante-=6; K.tono(300,0.08,"triangle",0.02,1.5); }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    if(pausa>0) pausa-=dt;
+    yo.cad-=dt; if(yo.aturdido>0) yo.aturdido-=dt; if(yo.esquiva>0){ yo.esquiva-=dt; if(yo.esquiva<=0) yo.lado=0; }
+    yo.bloq=(K.tecla.s||K.tecla.arrowdown||bloqueoT)&&yo.cad<=0; yo.aguante=Math.min(100,yo.aguante+dt*(yo.bloq?10:18));
+    if(pausa<=0&&riv.est!=="ko"){ rondaT-=dt; if(rondaT<=0){ ronda++; rondaT=60; K.aviso("ROUND "+ronda,"#ffd12e",1.5); K.tono(880,0.5,"triangle",0.07); yo.vida=Math.min(100,yo.vida+15); if(ronda>3){ if(riv.hp/riv.R.hp<yo.vida/100){ ko(); } else { yo.vida=0; terminar(false); } } }
+      // el rival
+      riv.t-=dt; if(riv.aturdido>0) riv.aturdido-=dt; if(riv.golpeado>0) riv.golpeado-=dt; riv.mov+=dt;
+      if(riv.aturdido>0){ riv.est="guardia"; riv.bloq=false; }
+      else if(riv.est==="guardia"){ riv.bloq=Math.random()<0.5; riv.x+=(Math.sin(riv.mov*1.3)*0.35-riv.x)*dt*2; if(riv.t<=0){ riv.est="prepara"; const r=Math.random(); riv.golpe=r<0.45?"izq":r<0.85?"der":"upper"; riv.t=riv.R.vel*(riv.golpe==="upper"?1.1:0.8); riv.bloq=false; } }
+      else if(riv.est==="prepara"){ if(riv.t<=0){ riv.est="golpea"; riv.t=0.25; const esquiva=yo.esquiva>0&&((riv.golpe==="izq"&&yo.lado===-1)||(riv.golpe==="der"&&yo.lado===1)||(riv.golpe==="upper"&&yo.lado!==0));
+          if(esquiva){ K.aviso("¡ESQUIVADO!","#3bff8a",0.5); K.tono(700,0.08,"triangle",0.03,1.4); puntos+=20; }
+          else if(yo.bloq&&riv.golpe!=="upper"){ yo.aguante-=12; K.tono(400,0.08,"square",0.04,0.5); if(yo.aguante<=0){ yo.bloq=false; dañar(8); } }
+          else dañar((riv.golpe==="upper"?18:10)*(1+nRival*0.12)); } }
+      else if(riv.est==="golpea"){ if(riv.t<=0){ if(Math.random()<0.2*riv.R.agr+nRival*0.06){ riv.est="prepara"; const r=Math.random(); riv.golpe=r<0.5?"izq":r<0.85?"der":"upper"; riv.t=riv.R.vel*0.6; } else { riv.est="cansado"; riv.t=0.35+Math.random()*0.25; } } }
+      else if(riv.est==="cansado"){ if(riv.t<=0){ riv.est="guardia"; riv.t=(1.4+Math.random()*1.6)/riv.R.agr; } }
+    }
+    hud();
+  }
+  // animación del rival
+  if(rival&&riv){ const u=rival.userData; const sway=Math.sin(t*3)*0.05; rival.position.set(riv.x,0,-2.7); rival.rotation.set(riv.est==="ko"?-Math.min(1.45,(rival.rotation.x? -rival.rotation.x:0)+dt*2):(riv.golpeado>0?-0.25:0)+(riv.aturdido>0?Math.sin(t*8)*0.15:0),Math.PI,sway);
+    if(riv.est==="ko") rival.rotation.x=Math.max(-1.45,rival.rotation.x-dt*2.5);
+    const guardia=1.9, alto=riv.bloq?2.5:guardia; u.brazoI.rotation.set(alto,0,0.35); u.brazoD.rotation.set(alto,0,-0.35);
+    if(riv.est==="prepara"){ const b=riv.golpe==="izq"?u.brazoI:riv.golpe==="der"?u.brazoD:u.brazoD; b.rotation.x=riv.golpe==="upper"?0.2:0.9; b.rotation.z=0; u.guantesR.forEach(g=>g.material.emissive.setHex(0)); (riv.golpe==="izq"?u.guantesR[0]:u.guantesR[1]).material.emissive.setHex(Math.floor(t*10)%2?0xff2020:0x660000); }
+    else { u.guantesR.forEach(g=>g.material.emissive.setHex(0)); if(riv.est==="golpea"){ const b=riv.golpe==="izq"?u.brazoI:u.brazoD; b.rotation.set(riv.golpe==="upper"?-2.9:-Math.PI/2,0,0); } }
+    u.piernaI.rotation.x=Math.sin(t*6)*0.1; u.piernaD.rotation.x=-Math.sin(t*6)*0.1; }
+  // tus guantes
+  guantes.forEach(g=>{ const base=yo&&yo.bloq?new THREE.Vector3(g.s*0.15,-0.2,-0.6):new THREE.Vector3(g.s*0.3,-0.38+Math.sin(t*4+g.s)*0.015,-0.75); if(g.golpe>0){ g.golpe-=dt; const p=Math.sin((1-g.golpe/DUR[g.tipo])*Math.PI); base.z-=p*0.6; if(g.tipo==="upper") base.y+=p*0.35; base.x-=g.s*p*0.15; } g.g.position.lerp(base,Math.min(1,dt*25)); });
+  K.moverChispas(dt); flashes.forEach(l=>{ l.intensity=Math.max(0,l.intensity-dt*4); if(Math.random()<dt*0.6) l.intensity=1.2; }); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  const lx=yo?yo.lado*(yo.esquiva>0?0.6:0):0; cam.position.x+=(lx-cam.position.x)*Math.min(1,dt*14); cam.position.y=1.95+(yo&&yo.bloq?-0.08:0); cam.position.z=1.1; cam.rotation.set(0.02,0,-lx*0.25);
+  if(!yo){ cam.position.set(Math.sin(t*0.2)*4,3,5); cam.lookAt(0,1.5,0); }
+  render.render(escena,cam);
+});
+function dañar(n){ yo.vida-=n; K.$("dolor").style.opacity=1; K.tono(90,0.25,"sawtooth",0.08,0.5); if(n>=18){ yo.aturdido=0.6; K.aviso("¡GANCHO!","#ff3b5c",0.6); } hud(); if(yo.vida<=0) terminar(false); }
+let bloqueoT=false;
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; const k=e.key.toLowerCase(); if(k==="a"||k==="arrowleft") esquivar(-1); if(k==="d"||k==="arrowright") esquivar(1); if(k==="j"||k==="z") golpear("jab"); if(k==="k"||k==="x") golpear("cross"); if(k==="l"||k==="c"||k==="w"||k==="arrowup") golpear("upper"); });
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===0) golpear(K.tecla.shift?"upper":"jab"); if(e.button===2) golpear("cross"); if(e.button===1) golpear("upper"); }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+const tac=K.$("tactil"); if(K.tactil) tac.style.display="flex"; tac.querySelectorAll("button").forEach(b=>{ b.addEventListener("pointerdown",e=>{ e.preventDefault(); const a=b.dataset.a; if(a==="izq") esquivar(-1); else if(a==="der") esquivar(1); else if(a==="bloq") bloqueoT=true; else golpear(a); }); b.addEventListener("pointerup",()=>{ if(b.dataset.a==="bloq") bloqueoT=false; }); });
+K.pantallas({titulo:"BOXEO 3D",texto:"Cinco rivales hasta el título mundial. Cuando un guante del rival <b style='color:#ff3b5c'>parpadea en rojo</b> va a pegar con esa mano: <b>esquiva hacia el otro lado</b> o bloquea (el gancho de abajo no se puede bloquear: ¡esquívalo!). Justo después de que te ataca queda abierto: ahí tus golpes valen más. Golpear y esquivar gastan aguante.",
+  teclas:"A/D o ←/→: esquivar · S o ↓ (mantener): bloquear · clic o J: jab · clic derecho o K: recto · W, L o SHIFT+clic: gancho · en el celu: botones de abajo",boton:"¡A PELEAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
