@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Guerra de Nieve 3D</title>
+<style>canvas.k3d{cursor:crosshair}#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(200,240,255,.8));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#0cf");
+const CLAVE="edtu_nieve3d_mejor", AX=19, AZ=14, G=14, ALC=24;
+const {render,escena,cam}=K.escena({fondo:0xbfd8f0,niebla:[40,110],fov:52,suelo:0x9ab0c8,amb:0.85,sol:0.8});
+K.hud(["marcT","bolasT","rondaT"],["acento","",""]); K.palanca();
+// paisaje nevado
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({color:0xdde8f4})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const linea=new THREE.Mesh(new THREE.PlaneGeometry(AX*2,0.25),new THREE.MeshBasicMaterial({color:0x8ab8e0})); linea.rotation.x=-Math.PI/2; linea.position.y=0.02; escena.add(linea);
+for(let i=0;i<50;i++){ const a=Math.random()*Math.PI*2, r=30+Math.random()*40; const g=new THREE.Group(); const t=new THREE.Mesh(new THREE.ConeGeometry(2.4,6,7),new THREE.MeshLambertMaterial({color:0x2a5a3a})); t.position.y=3.5; g.add(t);
+  const n=new THREE.Mesh(new THREE.ConeGeometry(1.4,2.4,7),new THREE.MeshLambertMaterial({color:0xffffff})); n.position.y=6; g.add(n); g.position.set(Math.cos(a)*r,0,Math.sin(a)*r*0.7); escena.add(g); }
+[[-23,10],[23,-9],[-24,-6]].forEach(([x,z])=>{ const g=new THREE.Group(), b=new THREE.MeshLambertMaterial({color:0xffffff}); [[1.2,0.8],[0.85,2.2],[0.6,3.2]].forEach(([r,y])=>{ const s=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),b); s.position.y=y; g.add(s); });
+  const n=new THREE.Mesh(new THREE.ConeGeometry(0.12,0.6,6),new THREE.MeshLambertMaterial({color:0xff8a1a})); n.rotation.x=Math.PI/2; n.position.set(0,3.2,0.85); g.add(n); g.position.set(x,0,z); escena.add(g); });
+// ---- fuertes de nieve ----
+let muros=[];
+const matMuro=new THREE.MeshLambertMaterial({color:0xa8d0f4});
+function ponerMuros(){ muros.forEach(m=>escena.remove(m.m)); muros=[]; [[-12,6],[-4,8],[4,6],[12,8.5],[-12,-6],[-4,-8],[4,-6],[12,-8.5]].forEach(([x,z])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.45,0.9),matMuro); m.position.set(x,0.72,z); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x5a8ac0}))); escena.add(m); muros.push({m,x,z,w:3.4,d:0.9,h:1.45,hp:6}); }); }
+// ---- jugadores ----
+const EQ={azul:{col:0x2a7aff,gorro:0x0cf},rojo:{col:0xd03030,gorro:0xff3b5c}};
+let jug=[], bolas=[], estado="menu", fase="", faseT=0, ronda=0, gan={azul:0,rojo:0}, raton=null, agachoMouse=false;
+function persona(eq,yo){ const g=K.persona({piel:0xf0c8a0,ropa:EQ[eq].col,pantalon:0x2a3a5a}); const go=new THREE.Mesh(new THREE.SphereGeometry(0.25,10,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:EQ[eq].gorro})); go.position.y=1.84; go.scale.set(1.05,1.2,1.05); g.add(go);
+  const po=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshLambertMaterial({color:0xffffff})); po.position.y=2.14; g.add(po); const bu=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.12,0.42),new THREE.MeshLambertMaterial({color:yo?0xffd12e:0xffffff})); bu.position.y=1.42; g.add(bu);
+  if(yo){ const aro=new THREE.Mesh(new THREE.RingGeometry(0.6,0.75,24),new THREE.MeshBasicMaterial({color:0xffd12e})); aro.rotation.x=-Math.PI/2; aro.position.y=0.03; g.add(aro); }
+  escena.add(g); return g; }
+function crearJug(){ jug.forEach(j=>escena.remove(j.g)); jug=[]; [["azul",true],["azul",false],["azul",false],["rojo",false],["rojo",false],["rojo",false]].forEach(([eq,yo],i)=>{ jug.push({eq,yo,g:persona(eq,yo),i,x:0,z:0,vx:0,vz:0,golpes:0,fuera:false,agacha:false,bolas:6,cad:0,est:"cubrirse",t:Math.random()*2,cx:0,cz:0,reac:0,fase:0,carga:0}); }); }
+function lado(j){ return j.eq==="azul"?1:-1; }
+function ponerRonda(){ ronda++; ponerMuros(); bolas.forEach(b=>escena.remove(b.m)); bolas=[];
+  jug.forEach((j,k)=>{ const s=lado(j), n=k%3; j.x=(n-1)*9+(Math.random()-0.5)*2; j.z=s*(AZ-2); j.golpes=0; j.fuera=false; j.bolas=6; j.agacha=false; j.est="cubrirse"; j.t=0.5+Math.random(); j.g.visible=true; j.g.rotation.x=0; elegirCubierta(j); });
+  fase="cuenta"; faseT=2.2; K.aviso("RONDA "+ronda+" · ¡PREPARADOS!","#0cf",2); hud(); }
+function elegirCubierta(j){ const mios=muros.filter(m=>Math.sign(m.z)===lado(j)&&m.hp>0); if(mios.length){ const m=mios[Math.floor(Math.random()*mios.length)]; j.cx=m.x+(Math.random()-0.5)*2; j.cz=m.z+lado(j)*1.1; } else { j.cx=(Math.random()-0.5)*AX*1.6; j.cz=lado(j)*(4+Math.random()*8); } }
+function empezar(){ crearJug(); ronda=0; gan={azul:0,rojo:0}; estado="jugando"; ponerRonda(); }
+function hud(){ const yo=jug[0]; K.pon("marcT","🔵 "+gan.azul+" · "+gan.rojo+" 🔴  (a 3)"); K.pon("bolasT","⚪".repeat(yo.bolas)+(yo.bolas<6?" "+(yo.agacha?"🧤 haciendo bolas…":"(agáchate para hacer más)"):"")); K.pon("rondaT","RONDA "+ronda+" · ❄ "+"♥".repeat(2-yo.golpes)); }
+const geoBola=new THREE.SphereGeometry(0.22,10,8), matBola=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x222222}), geoSom=new THREE.CircleGeometry(0.22,12), matSom=new THREE.MeshBasicMaterial({color:0x2a4a6a,transparent:true,opacity:0.35});
+function lanzar(j,tx,tz){ if(j.fuera||j.bolas<=0||j.cad>0||fase!=="juego") return false; const ox=j.x, oz=j.z, oy=1.6; let dx=tx-ox, dz=tz-oz, d=Math.hypot(dx,dz); if(d>ALC){ dx*=ALC/d; dz*=ALC/d; d=ALC; }
+  const T=0.25+d/30, ty=0.9; const v=new THREE.Vector3(dx/T,(ty-oy+0.5*G*T*T)/T,dz/T); const m=new THREE.Mesh(geoBola,matBola); m.position.set(ox,oy,oz); const so=new THREE.Mesh(geoSom,matSom); so.rotation.x=-Math.PI/2; m.add(so); m.userData.som=so; escena.add(m); bolas.push({m,p:m.position.clone(),v,de:j});
+  j.bolas--; j.cad=j.yo?0.45:0.7; j.agacha=false; j.lanza=0.25; K.tono(500,0.08,"triangle",0.03,0.6); if(j.yo) hud(); return true; }
+function golpear(j,b){ j.golpes++; K.explota(escena,b.p.clone(),0xffffff,14,4); K.tono(j.eq==="azul"?160:700,0.15,"square",0.04,0.6); if(j.yo){ K.$("dolor").style.opacity=1; hud(); }
+  if(j.golpes>=2){ j.fuera=true; K.aviso(j.yo?"¡TE CONGELARON!":(j.eq==="rojo"?"¡UN ROJO FUERA!":"¡CAYÓ UN AZUL!"),j.eq==="rojo"?"#0cf":"#ff3b5c",1.2); } }
+function finRonda(){ const vivosA=jug.filter(j=>j.eq==="azul"&&!j.fuera).length, vivosR=jug.filter(j=>j.eq==="rojo"&&!j.fuera).length; if(vivosA&&vivosR) return;
+  const g=vivosA?"azul":"rojo"; gan[g]++; fase="fin"; faseT=2.8; K.aviso(g==="azul"?"¡RONDA PARA LOS AZULES!":"¡RONDA PARA LOS ROJOS!",g==="azul"?"#0cf":"#ff3b5c",2.4); if(g==="azul") K.fanfarria(); else K.tono(150,0.5,"sawtooth",0.06,0.5); hud();
+  if(gan[g]>=3){ setTimeout(()=>{ estado="fin"; const gane=g==="azul"; if(gane) K.guardar(CLAVE,K.leer(CLAVE)+1); K.finJuego(gane?"¡GANARON LOS AZULES!":"GANARON LOS ROJOS","Rondas "+gan.azul+" a "+gan.rojo+" · guerras ganadas: "+K.leer(CLAVE)); },2200); } }
+function enCubierta(j){ return muros.some(m=>m.hp>0&&Math.abs(j.x-m.x)<m.w/2+0.2&&Math.abs(j.z-m.z)<1.6&&Math.sign(j.z-m.z)===lado(j)); }
+function cerebro(j,dt){ const enemigos=jug.filter(o=>o.eq!==j.eq&&!o.fuera); if(!enemigos.length) return {mx:0,mz:0};
+  j.t-=dt; let mx=0, mz=0; const ir=(x,z,v)=>{ const dx=x-j.x, dz=z-j.z, d=Math.hypot(dx,dz); if(d>0.25){ mx=dx/d*v; mz=dz/d*v; } };
+  // esquivar bolas que van a caer cerca
+  for(const b of bolas){ if(b.de.eq===j.eq) continue; const tt=Math.max(0,(b.p.y-0.9)/Math.max(0.1,-b.v.y+0.01)); const px=b.p.x+b.v.x*Math.min(tt,0.6), pz=b.p.z+b.v.z*Math.min(tt,0.6); if(Math.hypot(px-j.x,pz-j.z)<1.3&&Math.random()<0.35+ronda*0.05){ const s=Math.sign(j.x-px)||1; return {mx:s*5,mz:0}; } }
+  if(j.est==="cubrirse"){ ir(j.cx,j.cz,4.5); j.agacha=Math.hypot(j.cx-j.x,j.cz-j.z)<0.4; if(j.t<=0&&j.bolas>=2){ j.est="asoma"; j.t=0.4+Math.random()*0.6; j.sx=j.x+(Math.random()<0.5?-1.6:1.6); j.tiros=1+Math.floor(Math.random()*2); j.obj=enemigos[Math.floor(Math.random()*enemigos.length)]; } }
+  else { ir(j.sx,j.cz,4.5); j.agacha=false; if(j.t<=0){ const o=j.obj&&!j.obj.fuera?j.obj:enemigos[0]; const d=Math.hypot(o.x-j.x,o.z-j.z), T=0.25+d/30, err=Math.max(0.25,0.6-ronda*0.06);
+      if(lanzar(j,o.x+o.vx*T+(Math.random()-0.5)*err*2,o.z+o.vz*T+(Math.random()-0.5)*err*2)){ j.tiros--; j.t=0.6; } if(j.tiros<=0||j.bolas<=0){ j.est="cubrirse"; j.t=1+Math.random()*2; if(Math.random()<0.3||!enCubierta({x:j.cx,z:j.cz,eq:j.eq})) elegirCubierta(j); } } }
+  return {mx,mz}; }
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),-0.9);
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    if(fase==="cuenta"){ faseT-=dt; if(faseT<=0){ fase="juego"; K.aviso("¡A LANZAR!","#ffd12e",1); } }
+    else if(fase==="fin"){ faseT-=dt; if(faseT<=0&&gan.azul<3&&gan.rojo<3) ponerRonda(); }
+    jug.forEach(j=>{ if(j.cad>0) j.cad-=dt; if(j.lanza>0) j.lanza-=dt; if(j.fuera) return; let mx=0, mz=0;
+      if(fase==="juego"){ if(j.yo){ const e=K.ejes(); mx=e.x*6; mz=-e.y*6; j.agacha=(K.tecla.c||K.tecla.control||agachoMouse)&&!(mx||mz); } else { const r=cerebro(j,dt); mx=r.mx; mz=r.mz; } }
+      if(j.agacha){ mx*=0.3; mz*=0.3; j.carga+=dt; if(j.carga>0.3&&j.bolas<6){ j.carga=0; j.bolas++; if(j.yo){ K.tono(900,0.04,"sine",0.02); hud(); } } } else j.carga=0;
+      j.vx=mx; j.vz=mz; j.x+=mx*dt; j.z+=mz*dt; j.x=Math.max(-AX,Math.min(AX,j.x)); const s=lado(j); j.z=s>0?Math.max(1,Math.min(AZ,j.z)):Math.max(-AZ,Math.min(-1,j.z));
+      muros.forEach(m=>{ if(m.hp<=0) return; const hx=m.w/2+0.35, hz=m.d/2+0.35, dx=j.x-m.x, dz=j.z-m.z; if(Math.abs(dx)<hx&&Math.abs(dz)<hz){ if(hx-Math.abs(dx)<hz-Math.abs(dz)) j.x=m.x+Math.sign(dx||1)*hx; else j.z=m.z+Math.sign(dz||1)*hz; } });
+      if(mx||mz) j.fase+=dt*10; });
+    bolas=bolas.filter(b=>{ const a=b.p.clone(); b.v.y-=G*dt; b.p.addScaledVector(b.v,dt); b.m.position.copy(b.p); b.m.userData.som.position.y=-b.p.y+0.03;
+      for(const m of muros){ if(m.hp>0&&Math.abs(b.p.x-m.x)<m.w/2&&Math.abs(b.p.z-m.z)<m.d/2+0.1&&b.p.y<m.h*m.m.scale.y){ m.hp--; m.m.scale.y=Math.max(0.35,m.hp/6); m.m.position.y=m.h*m.m.scale.y/2; if(m.hp<=0) escena.remove(m.m); K.explota(escena,b.p.clone(),0xffffff,6,3); escena.remove(b.m); return false; } }
+      for(const j of jug){ if(j.fuera||j.eq===b.de.eq) continue; const alto=j.agacha?1.0:1.85; if(Math.hypot(b.p.x-j.x,b.p.z-j.z)<0.58&&b.p.y<alto&&b.p.y>0){ golpear(j,b); escena.remove(b.m); finRonda(); return false; } }
+      if(b.p.y<0){ K.explota(escena,new THREE.Vector3(b.p.x,0.1,b.p.z),0xffffff,4,2); escena.remove(b.m); return false; } return true; });
+  }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*1.5);
+  jug.forEach(j=>{ const u=j.g.userData; j.g.position.set(j.x,0,j.z);
+    if(j.fuera){ j.g.rotation.x=Math.min(Math.PI/2,(j.g.rotation.x||0)+dt*4)*1; j.g.scale.y=1; return; }
+    let a; if(j.yo&&raton){ const p=K.alPlano(raton,cam,plano); a=p?Math.atan2(-(p.x-j.x),-(p.z-j.z)):0; } else { const o=jug.filter(q=>q.eq!==j.eq&&!q.fuera)[0]; a=o?Math.atan2(-(o.x-j.x),-(o.z-j.z)):(j.eq==="azul"?0:Math.PI); }
+    j.g.rotation.set(0,a,0); j.g.scale.y=j.agacha?0.58:1; const s=Math.sin(j.fase)*0.6; u.piernaI.rotation.x=s; u.piernaD.rotation.x=-s; u.brazoD.rotation.x=j.lanza>0?-2.6+(0.25-j.lanza)*14:j.agacha?1.2:0.2; });
+  cam.position.set(0,20,AZ+11); cam.lookAt(0,0,1.5); render.render(escena,cam);
+});
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") raton={clientX:e.clientX,clientY:e.clientY}; });
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)) return; if(e.pointerType==="mouse"&&e.button===2){ agachoMouse=true; return; } const p=K.alPlano(e,cam,plano); if(p) lanzar(jug[0],p.x,p.z); });
+addEventListener("pointerup",e=>{ if(e.pointerType==="mouse"&&e.button===2) agachoMouse=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+K.botonTactil("🧤",()=>{ agachoMouse=true; },()=>{ agachoMouse=false; });
+K.pantallas({titulo:"GUERRA DE NIEVE 3D",texto:"Tu equipo azul (tú tienes la bufanda amarilla) contra el equipo rojo. Haz clic donde quieres que caiga la bola de nieve: vuela en curva, así que apunta un poco adelante de quien se mueve. Dos bolazos y quedas congelado. Detrás de los fuertes estás más protegido (se van rompiendo), y si te <b>agachas</b> haces bolas nuevas. Gana el equipo que congele a todos los rivales: ¡al mejor de 5 rondas!",
+  teclas:"WASD: moverte · mouse: apuntar · clic: lanzar · clic derecho o C (mantener): agacharte y hacer bolas · en el celu: palanca a la izquierda, toca a la derecha para lanzar, 🧤 agacharse",boton:"¡A LA NIEVE!",alEmpezar:empezar,stats:()=>"Guerras ganadas: "+K.leer(CLAVE)});
+</script>
+</body></html>
