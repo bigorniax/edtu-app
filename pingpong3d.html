@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Ping Pong 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas{display:block;touch-action:none;cursor:none}
+  #marcador{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:rgba(2,3,10,.65);border:1px solid rgba(0,204,255,.35);border-radius:12px;padding:8px 18px;font-weight:900;font-size:26px;pointer-events:none}
+  #marcador small{font-size:12px;color:#9aa;display:block;text-align:center;letter-spacing:2px}
+  #aviso{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:34px;font-weight:900;pointer-events:none}
+  #saque{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#9aa;font-size:14px;pointer-events:none}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px;cursor:default}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #0cf,0 0 40px #ff3b5c}
+  p{margin:14px 0 22px;color:#a8dcef;line-height:1.6;font-size:16px;max-width:470px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #0cf;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #0cf}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+</style>
+</head>
+<body>
+<div id="marcador"><div><small>TÚ</small><span id="pYo">0</span></div><div>·</div><div><small>COMPU</small><span id="pCpu">0</span></div></div>
+<div id="aviso"></div>
+<div id="saque"></div>
+<div id="menu">
+  <h1>PING PONG 3D</h1>
+  <p>Partido a 11 puntos contra la compu (hay que ganar por 2). Mueve la paleta con el mouse o el dedo: la pelota se devuelve sola cuando le pegas. Pégale con el borde de la paleta para mandarla a los lados, y mueve rápido la paleta para un remate… ¡pero ojo, que se puede ir afuera!</p>
+  <button id="empezar">JUGAR</button>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT"></h1><p id="finP"></p><button id="otra">REVANCHA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_pingpong3d_mejor";
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* mesa oficial: 2,74 × 1,525 m, red de 15,25 cm; la mesa esta en y=0, tu lado es z>0 */
+const LX=1.525/2, LZ=2.74/2, RED=0.1525, RB=0.02, G=9.8, ZPAL=LZ+0.25;
+const render=new THREE.WebGLRenderer({antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio)); document.body.insertBefore(render.domElement,document.body.firstChild);
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x05040f);
+const cam=new THREE.PerspectiveCamera(50,1,0.05,50);
+escena.add(new THREE.HemisphereLight(0xdfe0ff,0x202030,0.8)); const foco=new THREE.SpotLight(0xffffff,1.2,12,0.8,0.5); foco.position.set(0,5,0); escena.add(foco); escena.add(foco.target);
+const suelo=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.MeshLambertMaterial({color:0x0c0a1c})); suelo.rotation.x=-Math.PI/2; suelo.position.y=-0.76; escena.add(suelo);
+const mesa=new THREE.Mesh(new THREE.BoxGeometry(LX*2,0.04,LZ*2),new THREE.MeshLambertMaterial({color:0x1747a6})); mesa.position.y=-0.02; escena.add(mesa);
+const blanco=new THREE.MeshBasicMaterial({color:0xffffff});
+[[0,LZ-0.01,LX*2,0.02],[0,-LZ+0.01,LX*2,0.02],[LX-0.01,0,0.02,LZ*2],[-LX+0.01,0,0.02,LZ*2],[0,0,0.006,LZ*2]].forEach(([x,z,w,d])=>{ const l=new THREE.Mesh(new THREE.PlaneGeometry(w,d),blanco); l.rotation.x=-Math.PI/2; l.position.set(x,0.001,z); escena.add(l); });
+[[-LX+0.1,-LZ+0.1],[LX-0.1,-LZ+0.1],[-LX+0.1,LZ-0.1],[LX-0.1,LZ-0.1]].forEach(([x,z])=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.74,0.05),new THREE.MeshLambertMaterial({color:0x222233})); p.position.set(x,-0.41,z); escena.add(p); });
+const red=new THREE.Mesh(new THREE.PlaneGeometry(LX*2+0.3,RED,24,4),new THREE.MeshBasicMaterial({color:0xeaf6ff,wireframe:true,transparent:true,opacity:0.55})); red.position.set(0,RED/2,0); escena.add(red);
+const cinta=new THREE.Mesh(new THREE.BoxGeometry(LX*2+0.3,0.015,0.01),blanco); cinta.position.set(0,RED,0); escena.add(cinta);
+// paletas
+function paletaM(col){ const g=new THREE.Group(); const cara=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,0.012,24),new THREE.MeshLambertMaterial({color:col})); cara.rotation.x=Math.PI/2; g.add(cara);
+  const mango=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.1,0.02),new THREE.MeshLambertMaterial({color:0xc69a6d})); mango.position.y=-0.12; g.add(mango); escena.add(g); return g; }
+const palYo=paletaM(0xff3b5c), palCpu=paletaM(0x0cf);
+const bolaM=new THREE.Mesh(new THREE.SphereGeometry(RB,16,12),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xff8a1a,emissiveIntensity:0.3})); escena.add(bolaM);
+const sombra=new THREE.Mesh(new THREE.CircleGeometry(RB*1.2,12),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.4})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
+
+let b={x:0,y:0.3,z:ZPAL,vx:0,vy:0,vz:0}, bote=null, ultimoGolpe=null, estado="menu", puntos={yo:0,cpu:0}, saca="yo", espera=0, pYo={x:0,y:0.15,vx:0}, pCpu={x:0,y:0.15}, metaYo=0, tAviso=0, ultimo=0, enJuego=false, golpesRally=0;
+/* tiro hacia un punto (tx,tz) en el lado contrario, en T segundos */
+function tirarA(tx,tz,T){ b.vx=(tx-b.x)/T; b.vz=(tz-b.z)/T; b.vy=(0-b.y+0.5*G*T*T)/T; }
+function prepararSaque(){
+  enJuego=false; bote=null; golpesRally=0;
+  if(saca==="yo"){ b={x:pYo.x,y:0.25,z:ZPAL-0.05,vx:0,vy:0,vz:0}; $("saque").textContent="SACAS TÚ · haz clic o toca para sacar"; espera=0; }
+  else { b={x:pCpu.x,y:0.25,z:-ZPAL+0.05,vx:0,vy:0,vz:0}; $("saque").textContent="saca la compu"; espera=1.2; }
+}
+function sacar(){ if(enJuego||saca!=="yo"||estado!=="jugando") return; ultimoGolpe="yo"; enJuego=true; tirarA(Math.max(-LX+0.15,Math.min(LX-0.15,pYo.x*0.6+(Math.random()-0.5)*0.4)),-LZ*0.6,0.62); tono(800,0.04,"square",0.05); $("saque").textContent=""; }
+function empezar(){ $("menu").style.display="none"; $("fin").style.display="none"; puntos={yo:0,cpu:0}; saca="yo"; estado="jugando"; pintaMarcador(); prepararSaque(); }
+function punto(quien,porque){
+  if(!enJuego) return; enJuego=false; puntos[quien]++; pintaMarcador();
+  aviso((quien==="yo"?"¡PUNTO TUYO! ":"PUNTO COMPU · ")+porque,quien==="yo"?"#b6ff00":"#ff3b5c"); tono(quien==="yo"?880:200,0.2,quien==="yo"?"sine":"sawtooth",0.07);
+  const a=puntos.yo, c=puntos.cpu;
+  if((a>=11||c>=11)&&Math.abs(a-c)>=2){ setTimeout(terminar,1300); estado="pausa"; return; }
+  const total=a+c; saca=(total>=20?total%2:Math.floor(total/2)%2)===0?"yo":"cpu";
+  estado="pausa"; setTimeout(()=>{ estado="jugando"; prepararSaque(); },1300);
+}
+function terminar(){ estado="fin"; const gane=puntos.yo>puntos.cpu; if(gane) guardar(leer()+1); $("finT").textContent=gane?"¡GANASTE EL PARTIDO!":"GANÓ LA COMPU"; $("finP").textContent=puntos.yo+" a "+puntos.cpu+" · partidos ganados: "+leer(); $("fin").style.display="flex"; }
+function aviso(t,col){ $("aviso").textContent=t; $("aviso").style.color=col; $("aviso").style.textShadow="0 0 16px "+col; tAviso=1.2; }
+function pintaMarcador(){ $("pYo").textContent=puntos.yo; $("pCpu").textContent=puntos.cpu; }
+function golpeYo(){
+  const off=(b.x-pYo.x)/0.09, rapido=Math.min(1,Math.abs(pYo.vx)/3);
+  const tx=b.x*0.25+off*0.45+pYo.vx*0.08, tz=-LZ*(0.45+Math.random()*0.4), T=0.7-rapido*0.25;
+  ultimoGolpe="yo"; bote=null; golpesRally++; tirarA(tx,tz,T); tono(900,0.04,"square",0.06);
+}
+function golpeCpu(){
+  const nivel=Math.min(1,golpesRally/14), err=0.06+Math.random()*0.08;
+  let tx=(Math.random()-0.5)*LX*1.5, tz=LZ*(0.4+Math.random()*0.45);
+  if(Math.random()<0.06+golpesRally*0.004) tx=Math.sign(tx||1)*(LX+0.1+Math.random()*0.2);   // a veces se equivoca
+  ultimoGolpe="cpu"; bote=null; golpesRally++; tirarA(tx+(Math.random()-0.5)*err,tz,0.72-nivel*0.18-Math.random()*0.06); tono(700,0.04,"square",0.06);
+}
+function paso(dt){
+  // paletas
+  const antes=pYo.x; pYo.x+=(metaYo-pYo.x)*Math.min(1,dt*18); pYo.vx=(pYo.x-antes)/dt;
+  if(!enJuego && saca==="yo"){ b.x=pYo.x; }
+  // la compu va hacia donde llegara la pelota
+  let objetivo=0; if(enJuego && b.vz<0){ const t=Math.max(0,(b.z-(-ZPAL))/-b.vz); objetivo=b.x+b.vx*t; } const vmax=2.2+Math.min(1.4,golpesRally*0.06);
+  pCpu.x+=Math.max(-vmax*dt,Math.min(vmax*dt,objetivo-pCpu.x));
+  if(!enJuego && saca==="cpu"){ b.x=pCpu.x; espera-=dt; if(espera<=0 && estado==="jugando"){ enJuego=true; ultimoGolpe="cpu"; tirarA((Math.random()-0.5)*LX*1.2,LZ*0.6,0.64); tono(700,0.04,"square",0.05); $("saque").textContent=""; } }
+  if(!enJuego) return;
+  const sub=4;
+  for(let s=0;s<sub;s++){
+    const h=dt/sub, zAntes=b.z;
+    b.vy-=G*h; b.x+=b.vx*h; b.y+=b.vy*h; b.z+=b.vz*h;
+    // red
+    if((zAntes>0)!==(b.z>0) && b.y<RED+RB && Math.abs(b.x)<LX+0.15){ punto(ultimoGolpe==="yo"?"cpu":"yo","¡a la red!"); return; }
+    // bote en la mesa
+    if(b.y<RB && b.vy<0){
+      if(Math.abs(b.x)<=LX && Math.abs(b.z)<=LZ){
+        const lado=b.z>0?"yo":"cpu";
+        if(lado===ultimoGolpe){ punto(ultimoGolpe==="yo"?"cpu":"yo","bote en su lado"); return; }
+        if(bote===lado){ punto(lado==="yo"?"cpu":"yo","dos botes"); return; }
+        bote=lado; b.y=RB; b.vy=-b.vy*0.78; tono(1200,0.02,"triangle",0.04);
+      } else if(b.y<-0.5){ const fuera=bote===null; punto(fuera?(ultimoGolpe==="yo"?"cpu":"yo"):(bote==="yo"?"cpu":"yo"),fuera?"¡afuera!":"no la alcanzó"); return; }
+    }
+    // golpes
+    if(b.vz>0 && b.z>=ZPAL-0.05 && bote==="yo"){ if(Math.abs(b.x-pYo.x)<0.15 && b.y<0.9){ golpeYo(); } }
+    if(b.vz<0 && b.z<=-ZPAL+0.05 && bote==="cpu"){ if(Math.abs(b.x-pCpu.x)<0.15 && b.y<0.9){ golpeCpu(); } }
+    if(b.z>ZPAL+0.6){ punto(bote==="yo"?"cpu":(ultimoGolpe==="yo"?"cpu":"yo"),bote==="yo"?"se te pasó":"¡afuera!"); return; }
+    if(b.z<-ZPAL-0.6){ punto(bote==="cpu"?"yo":(ultimoGolpe==="cpu"?"yo":"cpu"),bote==="cpu"?"no la alcanzó":"¡afuera!"); return; }
+  }
+}
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?80:50; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle);
+  const ahora=performance.now(), dt=Math.min(0.033,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="jugando"||estado==="pausa") paso(dt);
+  bolaM.position.set(b.x,b.y,b.z); sombra.position.set(b.x,0.002,b.z); sombra.visible=Math.abs(b.x)<LX&&Math.abs(b.z)<LZ;
+  palYo.position.set(pYo.x,Math.max(0.08,Math.min(0.4,b.z>0.5?b.y:0.15)),ZPAL+0.04); palYo.rotation.z=-pYo.vx*0.05;
+  palCpu.position.set(pCpu.x,Math.max(0.08,Math.min(0.4,b.z<-0.5?b.y:0.15)),-ZPAL-0.04);
+  cam.position.set(pYo.x*0.3,0.95,ZPAL+1.55); cam.lookAt(0,0,-0.3);
+  render.render(escena,cam);
+  if(tAviso>0){ tAviso-=dt; $("aviso").style.opacity=Math.min(1,tAviso*2); }
+  if(++cuadros===20) window.__listo=true;
+}
+bucle(); pintaMarcador();
+// mover la paleta: el mouse/dedo se proyecta a la linea de tu paleta
+const ray=new THREE.Raycaster(), plano=new THREE.Plane(new THREE.Vector3(0,0,1),-ZPAL), v2=new THREE.Vector2(), hit=new THREE.Vector3();
+function aPaleta(e){ v2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1); ray.setFromCamera(v2,cam); if(ray.ray.intersectPlane(plano,hit)) metaYo=Math.max(-LX-0.3,Math.min(LX+0.3,hit.x)); }
+addEventListener("pointermove",e=>{ aPaleta(e); });
+render.domElement.addEventListener("pointerdown",e=>{ aPaleta(e); sacar(); });
+addEventListener("keydown",e=>{ const k=e.key; if(k==="ArrowLeft"){ metaYo=Math.max(-LX-0.3,metaYo-0.12); e.preventDefault(); } if(k==="ArrowRight"){ metaYo=Math.min(LX+0.3,metaYo+0.12); e.preventDefault(); }
+  if(k===" "||k==="Enter"){ e.preventDefault(); if($("fin").style.display==="flex") empezar(); else sacar(); } });
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent="Partidos ganados: "+leer();
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
