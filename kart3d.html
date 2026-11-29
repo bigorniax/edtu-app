@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EDTU · Kart 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;background:#02030a;color:#eaf6ff}
+  canvas#cv3{display:block;touch-action:none}
+  #hud{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-weight:900}
+  #pos{font-size:44px;text-shadow:0 0 14px #ffd12e;color:#ffd12e}
+  #vuelta{font-size:20px;text-align:right;text-shadow:0 0 10px #0cf}
+  #tiempoK{font-size:14px;color:#9aa;text-align:right}
+  #cuenta{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:90px;font-weight:900;pointer-events:none;text-shadow:0 0 30px #ff3bd4}
+  #mapaK{position:absolute;bottom:12px;right:12px;border:1px solid rgba(0,204,255,.35);border-radius:10px;background:rgba(2,3,10,.6)}
+  #menu,#fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(2,3,10,.88);text-align:center;padding:20px}
+  #fin{display:none;background:rgba(2,3,10,.75)}
+  h1{font-size:40px;letter-spacing:4px;color:#fff;text-shadow:0 0 6px #fff,0 0 18px #ff3bd4,0 0 40px #ffd12e}
+  p{margin:14px 0 22px;color:#f0b4e6;line-height:1.6;font-size:16px;max-width:470px}
+  button{cursor:pointer;padding:16px 42px;border-radius:14px;border:2px solid #ff3bd4;background:rgba(0,0,0,.6);color:#fff;font-size:20px;font-weight:900;letter-spacing:2px;box-shadow:0 0 14px #ff3bd4}
+  .stats{margin-top:18px;color:#ffd12e;font-weight:800}
+  .teclas{margin-top:10px;color:#9aa;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="cv3"></canvas>
+<div id="hud"><div id="pos">1°</div><div><div id="vuelta">VUELTA 1/3</div><div id="tiempoK">0:00.0</div></div></div>
+<div id="cuenta"></div>
+<canvas id="mapaK" width="150" height="150"></canvas>
+<div id="menu">
+  <h1>KART 3D</h1>
+  <p>Tres vueltas contra tres karts de la compu. Mantente en la pista: el pasto te frena. Toma las curvas cerrando por dentro y pasa por las flechas amarillas para un turbo.</p>
+  <button id="empezar">A CORRER</button>
+  <div class="teclas">▲ o W acelerar · ▼ o S frenar · ◄ ► girar · en el celular acelera solo: toca izquierda o derecha para girar</div>
+  <div class="stats" id="stats"></div>
+</div>
+<div id="fin"><h1 id="finT"></h1><p id="finP"></p><button id="otra">OTRA CARRERA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const CLAVE="edtu_kart3d_mejor";   // mejor tiempo total en decimas (menos es mejor)
+function leer(){ try{ return parseInt(localStorage.getItem(CLAVE)||"0",10)||0; }catch(e){ return 0; } }
+function guardar(v){ try{ localStorage.setItem(CLAVE,String(v)); }catch(e){} }
+let audio=null;
+function tono(f,d,tipo,vol,subida){ try{ if(!audio) audio=new (window.AudioContext||window.webkitAudioContext)();
+  const o=audio.createOscillator(), g=audio.createGain(); o.type=tipo||"square"; const t=audio.currentTime;
+  o.frequency.setValueAtTime(f,t); if(subida) o.frequency.exponentialRampToValueAtTime(f*subida,t+d);
+  g.gain.setValueAtTime(vol||0.07,t); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+d); }catch(e){} }
+
+/* ---------- la pista: una curva cerrada suave ---------- */
+const CTRL=[[0,0],[60,-10],[110,20],[120,80],[80,120],[20,100],[-10,140],[-70,130],[-100,70],[-60,30],[-80,-20],[-40,-40]].map(([x,z])=>new THREE.Vector3(x*1.3,0,z*1.3));
+const curva=new THREE.CatmullRomCurve3(CTRL,true,"catmullrom",0.5);
+const N=900, PUNTOS=curva.getSpacedPoints(N), ANCHO=11;
+const TANG=PUNTOS.map((p,i)=>{ const q=PUNTOS[(i+1)%N]; return new THREE.Vector3().subVectors(q,p).normalize(); });
+const LARGO=curva.getLength();
+const render=new THREE.WebGLRenderer({canvas:$("cv3"),antialias:true}); render.setPixelRatio(Math.min(2,devicePixelRatio));
+const escena=new THREE.Scene(); escena.background=new THREE.Color(0x070414); escena.fog=new THREE.Fog(0x070414,60,220);
+const cam=new THREE.PerspectiveCamera(65,1,0.1,500);
+escena.add(new THREE.HemisphereLight(0xdfe0ff,0x203020,0.9)); const sol=new THREE.DirectionalLight(0xffffff,0.6); sol.position.set(30,60,20); escena.add(sol);
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshLambertMaterial({color:0x123a1c})); pasto.rotation.x=-Math.PI/2; pasto.position.y=-0.05; escena.add(pasto);
+// cinta de asfalto con bordes de neon
+function cinta(ancho,y,col,opac){ const pos=[], idx=[];
+  PUNTOS.forEach((p,i)=>{ const t=TANG[i], nx=-t.z, nz=t.x; pos.push(p.x+nx*ancho/2,y,p.z+nz*ancho/2, p.x-nx*ancho/2,y,p.z-nz*ancho/2); });
+  for(let i=0;i<N;i++){ const a=i*2, b=((i+1)%N)*2; idx.push(a,a+1,b, a+1,b+1,b); }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,transparent:opac<1,opacity:opac})); }
+escena.add(cinta(ANCHO+1.6,0.01,0xff3bd4,1)); escena.add(cinta(ANCHO,0.02,0x1a1a26,1));
+for(let i=0;i<N;i+=12){ const p=PUNTOS[i], t=TANG[i]; const raya=new THREE.Mesh(new THREE.PlaneGeometry(0.3,2.4),new THREE.MeshBasicMaterial({color:0x55556a})); raya.rotation.x=-Math.PI/2; raya.rotation.z=-Math.atan2(t.x,t.z)+Math.PI; raya.position.set(p.x,0.03,p.z); escena.add(raya); }
+// meta a cuadros
+const cv=document.createElement("canvas"); cv.width=64; cv.height=16; const cx=cv.getContext("2d"); for(let i=0;i<16;i++) for(let j=0;j<4;j++){ cx.fillStyle=(i+j)%2?"#fff":"#111"; cx.fillRect(i*4,j*4,4,4); }
+const meta=new THREE.Mesh(new THREE.PlaneGeometry(ANCHO,2.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv)})); meta.rotation.x=-Math.PI/2; meta.rotation.z=-Math.atan2(TANG[0].x,TANG[0].z); meta.position.set(PUNTOS[0].x,0.04,PUNTOS[0].z); escena.add(meta);
+const arco=new THREE.Mesh(new THREE.TorusGeometry(ANCHO/2+1,0.3,8,30,Math.PI),new THREE.MeshBasicMaterial({color:0xffd12e})); arco.position.copy(PUNTOS[0]); arco.rotation.y=Math.atan2(TANG[0].x,TANG[0].z)+Math.PI/2; escena.add(arco);
+// turbos
+const TURBOS=[120,330,560,760].map(i=>{ const p=PUNTOS[i], t=TANG[i]; const m=new THREE.Mesh(new THREE.ConeGeometry(1.4,2.4,3),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.85})); m.rotation.x=-Math.PI/2; m.rotation.z=-Math.atan2(t.x,t.z)+Math.PI; m.position.set(p.x,0.06,p.z); m.scale.y=0.05; escena.add(m); return {i,p}; });
+// postes de luz y conos
+for(let i=0;i<N;i+=30){ const p=PUNTOS[i], t=TANG[i]; [-1,1].forEach(s=>{ const x=p.x-t.z*s*(ANCHO/2+4), z=p.z+t.x*s*(ANCHO/2+4); const po=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,5,6),new THREE.MeshLambertMaterial({color:0x333344})); po.position.set(x,2.5,z); escena.add(po);
+  const luz=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),new THREE.MeshBasicMaterial({color:i%60?0x0cf:0xff3bd4})); luz.position.set(x,5.2,z); escena.add(luz); }); }
+// karts
+function kart(col){ const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.35,2.6),new THREE.MeshLambertMaterial({color:col,emissive:col,emissiveIntensity:0.3})); base.position.y=0.45; g.add(base);
+  const asiento=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.6,0.7),new THREE.MeshLambertMaterial({color:0x111122})); asiento.position.set(0,0.85,0.4); g.add(asiento);
+  const piloto=new THREE.Mesh(new THREE.SphereGeometry(0.38,12,10),new THREE.MeshLambertMaterial({color:col})); piloto.position.set(0,1.45,0.3); g.add(piloto);
+  const aleron=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.1,0.4),new THREE.MeshLambertMaterial({color:0x111122})); aleron.position.set(0,1,1.25); g.add(aleron);
+  [[-0.85,-0.85],[0.85,-0.85],[-0.85,0.85],[0.85,0.85]].forEach(([x,z])=>{ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.35,0.3,12),new THREE.MeshLambertMaterial({color:0x0a0a0a})); r.rotation.z=Math.PI/2; r.position.set(x,0.35,z); g.add(r); });
+  escena.add(g); return g; }
+const DATOS=[{nom:"TÚ",col:0x0cf},{nom:"ROJO",col:0xff3b5c},{nom:"VERDE",col:0xb6ff00},{nom:"MORADO",col:0xb46bff}];
+let karts=[], estado="menu", cuentaT=0, crono=0, ultimo=0, t=0, llegados=[];
+const VMAX=30;
+function prepararCarrera(){
+  karts.forEach(k=>escena.remove(k.m)); llegados=[];
+  karts=DATOS.map((d,i)=>{ const idx=(N-6-Math.floor(i/2)*6)%N, p=PUNTOS[idx], tg=TANG[idx], lado=(i%2?1:-1)*2.4;
+    const k={nom:d.nom,cpu:i>0,m:kart(d.col),x:p.x-tg.z*lado,z:p.z+tg.x*lado,ang:Math.atan2(tg.x,tg.z),v:0,idx,vueltas:-1,avance:0,turbo:0,carril:(i-1.5)*1.6,tope:VMAX*(0.9+i*0.025),fin:0};
+    return k; });
+}
+function empezar(){ $("menu").style.display="none"; $("fin").style.display="none"; prepararCarrera(); estado="cuenta"; cuentaT=3.99; crono=0; }
+function idxCercano(k){ let mejor=k.idx, md=1e9; for(let d=-25;d<=40;d++){ const i=(k.idx+d+N)%N, p=PUNTOS[i]; const dd=(p.x-k.x)**2+(p.z-k.z)**2; if(dd<md){ md=dd; mejor=i; } } return {i:mejor,d:Math.sqrt(md)}; }
+const tecla={};
+function paso(dt){
+  karts.forEach(k=>{
+    const c=idxCercano(k);
+    if(c.i<k.idx-N/2) k.vueltas++; else if(c.i>k.idx+N/2 && !k.fin) k.vueltas--;      // cruzo la meta
+    k.idx=c.i; k.avance=k.vueltas*N+k.idx;
+    const fuera=c.d>ANCHO/2;
+    let acel=0, giro=0;
+    if(k.fin){ acel=0; }
+    else if(k.cpu){
+      const mira=(k.idx+10+Math.floor(k.v*0.4))%N, p=PUNTOS[mira], tg=TANG[mira];
+      const tx=p.x-tg.z*k.carril, tz=p.z+tg.x*k.carril;
+      let da=Math.atan2(tx-k.x,tz-k.z)-k.ang; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
+      giro=Math.max(-1,Math.min(1,da*2.5)); const curvaFuerte=Math.abs(da)>0.35;
+      acel=k.v<(curvaFuerte?k.tope*0.75:k.tope)?1:-0.4;
+    } else {
+      const tactil=dedos.size>0;
+      acel=(tecla.arrowup||tecla.w||tactil?1:0)-(tecla.arrowdown||tecla.s?1.2:0);
+      giro=(tecla.arrowleft||tecla.a||toque.izq?1:0)-(tecla.arrowright||tecla.d||toque.der?1:0);
+    }
+    const tope=(fuera?VMAX*0.45:(k.cpu?k.tope:VMAX))*(k.turbo>0?1.45:1);
+    k.v+=acel*(acel>0?16:28)*dt; k.v=Math.max(k.fin?0:-6,Math.min(tope,k.v)); if(acel===0) k.v*=Math.pow(k.fin?0.3:0.5,dt);
+    if(k.v>tope) k.v-=40*dt;
+    const radioGiro=k.cpu?2.2:2.0;
+    k.ang+=giro*radioGiro*dt*Math.min(1,Math.abs(k.v)/8)*Math.sign(k.v||1);
+    k.x+=Math.sin(k.ang)*k.v*dt; k.z+=Math.cos(k.ang)*k.v*dt;
+    if(k.turbo>0) k.turbo-=dt;
+    TURBOS.forEach(tb=>{ if(Math.hypot(tb.p.x-k.x,tb.p.z-k.z)<2.2 && k.turbo<=0){ k.turbo=1.2; if(!k.cpu) tono(500,0.3,"sawtooth",0.05,2); } });
+    if(k.vueltas>=3 && !k.fin){ k.fin=crono; llegados.push(k); if(!k.cpu) llegue(); }
+  });
+  // choques entre karts
+  for(let i=0;i<karts.length;i++) for(let j=i+1;j<karts.length;j++){ const a=karts[i], b=karts[j], dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz);
+    if(d<2.2&&d>0){ const nx=dx/d, nz=dz/d, s=(2.2-d)/2; a.x-=nx*s; a.z-=nz*s; b.x+=nx*s; b.z+=nz*s; a.v*=0.97; b.v*=0.97; } }
+}
+function posicion(k){ return 1+karts.filter(o=>o!==k && (o.fin&&(!k.fin||o.fin<k.fin) || !o.fin&&!k.fin&&o.avance>k.avance)).length; }
+function llegue(){
+  const yo=karts[0], p=llegados.indexOf(yo)+1, dec=Math.round(yo.fin*10), mejor=leer(), nuevo=p===1&&(!mejor||dec<mejor); if(nuevo) guardar(dec);
+  [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,0.14,"triangle",0.07),i*90));
+  setTimeout(()=>{ $("finT").textContent=p===1?"¡PRIMER LUGAR!":p+"° LUGAR"; $("finP").textContent="Tiempo: "+formato(yo.fin)+(nuevo?" · ¡NUEVO RÉCORD!":leer()?" · récord "+formato(leer()/10):""); $("fin").style.display="flex"; estado="fin"; },1500);
+}
+function formato(s){ return Math.floor(s/60)+":"+(s%60).toFixed(1).padStart(4,"0"); }
+function ajustar(){ const w=innerWidth,h=innerHeight; render.setSize(w,h); cam.aspect=w/h; cam.fov=w<h?80:65; cam.updateProjectionMatrix(); }
+addEventListener("resize",ajustar); ajustar();
+let cuadros=0;
+function bucle(){
+  requestAnimationFrame(bucle); t++;
+  const ahora=performance.now(), dt=Math.min(0.05,(ahora-ultimo)/1000); ultimo=ahora;
+  if(estado==="cuenta"){ const antes=Math.ceil(cuentaT); cuentaT-=dt; const n=Math.ceil(cuentaT); if(n!==antes&&n>0) tono(440,0.15,"square",0.06); $("cuenta").textContent=n>0?n:"¡YA!"; if(cuentaT<=0){ estado="corre"; tono(880,0.3,"square",0.07); setTimeout(()=>$("cuenta").textContent="",700); } }
+  else if(estado==="corre"||estado==="fin"){ crono+=dt; paso(dt); }
+  karts.forEach(k=>{ k.m.position.set(k.x,0,k.z); k.m.rotation.y=k.ang; });
+  if(karts.length){ const yo=karts[0];
+    const cx=yo.x-Math.sin(yo.ang)*8, cz=yo.z-Math.cos(yo.ang)*8; cam.position.lerp(new THREE.Vector3(cx,3.8,cz),0.15); cam.lookAt(yo.x+Math.sin(yo.ang)*6,1,yo.z+Math.cos(yo.ang)*6);
+    $("pos").textContent=posicion(yo)+"°"; $("vuelta").textContent="VUELTA "+Math.min(3,Math.max(1,yo.vueltas+1))+"/3"; $("tiempoK").textContent=formato(yo.fin||crono)+" · "+Math.round(Math.abs(yo.v)*3.6)+" km/h";
+    if(t%4===0) mapa();
+  } else { cam.position.set(Math.cos(t/400)*200,90,Math.sin(t/400)*200); cam.lookAt(20,0,70); }
+  render.render(escena,cam);
+  if(++cuadros===20) window.__listo=true;
+}
+function mapa(){ const c=$("mapaK"), x=c.getContext("2d"), W=c.width; x.clearRect(0,0,W,W);
+  const xs=PUNTOS.map(p=>p.x), zs=PUNTOS.map(p=>p.z), mnx=Math.min(...xs), mxx=Math.max(...xs), mnz=Math.min(...zs), mxz=Math.max(...zs), s=(W-20)/Math.max(mxx-mnx,mxz-mnz);
+  const P=(px,pz)=>[10+(px-mnx)*s,10+(pz-mnz)*s];
+  x.strokeStyle="rgba(255,59,212,.6)"; x.lineWidth=4; x.beginPath(); PUNTOS.forEach((p,i)=>{ const [a,b]=P(p.x,p.z); i?x.lineTo(a,b):x.moveTo(a,b); }); x.closePath(); x.stroke();
+  karts.forEach((k,i)=>{ const [a,b]=P(k.x,k.z); x.fillStyle="#"+DATOS[i].col.toString(16).padStart(6,"0"); x.beginPath(); x.arc(a,b,i?3.5:5,0,7); x.fill(); }); }
+bucle();
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); tecla[k]=true; if(k.startsWith("arrow")) e.preventDefault(); if($("fin").style.display==="flex"&&(k===" "||k==="enter")){ e.preventDefault(); empezar(); } });
+addEventListener("keyup",e=>{ tecla[e.key.toLowerCase()]=false; });
+const dedos=new Map(), toque={izq:false,der:false};
+function recalcula(){ toque.izq=toque.der=false; dedos.forEach(l=>toque[l]=true); }
+$("cv3").addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") return; dedos.set(e.pointerId,e.clientX<innerWidth/2?"izq":"der"); recalcula(); });
+["pointerup","pointercancel"].forEach(t=>addEventListener(t,e=>{ dedos.delete(e.pointerId); recalcula(); }));
+$("empezar").onclick=empezar; $("otra").onclick=empezar;
+$("stats").textContent=leer()?"Récord (ganando): "+formato(leer()/10):"Todavía no hay récord";
+
+/* 🖱️ Botones laterales del mouse: avisan a EDTU para volver atrás */
+["mousedown","mouseup","auxclick"].forEach(ev=>{
+  document.addEventListener(ev, e=>{
+    if(e.button===3||e.button===4){ e.preventDefault(); e.stopPropagation();
+      if(ev==="mouseup"&&e.button===3){ try{ window.parent.postMessage({edtuAtras:1},"*"); }catch(x){} } }
+  }, true);
+});
+</script>
+</body>
+</html>
