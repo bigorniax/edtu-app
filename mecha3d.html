@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Mecha 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
+#pista{position:absolute;bottom:18%;left:0;right:0;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;display:none;z-index:3}
+.fija{position:absolute;width:44px;height:44px;margin:-22px;border:3px solid #ff3b5c;pointer-events:none;z-index:3;transform:rotate(45deg)}
+#enemigosB{position:absolute;top:46px;right:16px;width:180px;pointer-events:none;z-index:3}#enemigosB div{height:10px;margin-bottom:5px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden}#enemigosB i{display:block;height:100%;background:#ff3b5c}</style></head>
+<body>
+<div id="dolor"></div><div id="pista">🖱️ Haz clic en la pantalla para controlar con el mouse</div><div id="fijas"></div><div id="enemigosB"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_mecha3d_mejor", A=60;
+const {render,escena,cam}=K.escena({fondo:0xd8a878,niebla:[60,200],fov:62,lejos:500,suelo:0x6a4a3a,amb:0.7,sol:0.8});
+K.hud(["rondaT","puntosT","misT"],["acento","dorado",""]); K.barra("vidaB","#3bff8a","BLINDAJE"); K.barra("enerB","#0cf","ENERGÍA"); K.mira("#ffd12e"); K.palanca();
+let estado="menu";
+const ver=K.mirar({activo:()=>estado==="jugando",max:0.6});
+// ---- arena del cañón ----
+const piso=new THREE.Mesh(new THREE.CircleGeometry(A+30,48),new THREE.MeshLambertMaterial({color:0xa87a52})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+for(let i=0;i<34;i++){ const a=i/34*Math.PI*2, h=25+Math.random()*30; const m=new THREE.Mesh(new THREE.BoxGeometry(22,h,14),new THREE.MeshLambertMaterial({color:[0xa8704a,0x98603a,0xb8805a][i%3]})); m.position.set(Math.cos(a)*(A+14),h/2,Math.sin(a)*(A+14)); m.rotation.y=-a; escena.add(m); }
+const bloques=[], solidos=[]; [[-20,-15,8,8,10],[22,12,10,6,8],[0,30,14,5,6],[-30,20,6,12,12],[30,-28,8,8,14],[-8,-40,12,6,7],[12,-10,5,5,5],[-18,5,5,5,5],[40,10,6,6,9],[-42,-18,6,10,8]].forEach(([x,z,w,d,h])=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:0x7a6a5a})); m.position.set(x,h/2,z); escena.add(m); bloques.push({x,z,w,d,h}); solidos.push(m);
+  const b=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x4a3a2a})); b.position.copy(m.position); escena.add(b); });
+// ---- mechas ----
+function mecha(c1,c2){ const g=new THREE.Group(), M=c=>new THREE.MeshLambertMaterial({color:c}); const u={};
+  u.cadera=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.8,1.4),M(c2)); u.cadera.position.y=3.6; g.add(u.cadera);
+  u.torso=new THREE.Group(); u.torso.position.y=4.0; g.add(u.torso);
+  const pecho=new THREE.Mesh(new THREE.BoxGeometry(3,2.2,2.2),M(c1)); pecho.position.y=1.2; u.torso.add(pecho); const cab=new THREE.Mesh(new THREE.BoxGeometry(1,0.7,1),M(c2)); cab.position.set(0,2.6,-0.3); u.torso.add(cab);
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.2,0.05),new THREE.MeshBasicMaterial({color:c1===0x3a6ad8?0x5fe8ff:0xff3b5c})); visor.position.set(0,2.65,-0.83); u.torso.add(visor);
+  u.armas=[-1,1].map(s=>{ const br=new THREE.Group(); br.position.set(s*1.9,1.6,0); const hom=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.9,0.9),M(c2)); br.add(hom); const can=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.32,2.6,10),M(0x333338)); can.rotation.x=Math.PI/2; can.position.set(0,-0.5,-1); br.add(can); u.torso.add(br); return br; });
+  const pod=new THREE.Mesh(new THREE.BoxGeometry(1,0.9,1.4),M(c2)); pod.position.set(-1.1,2.5,0.4); u.torso.add(pod);
+  u.piernas=[-1,1].map(s=>{ const p=new THREE.Group(); p.position.set(s*0.8,3.4,0); const mu=new THREE.Mesh(new THREE.BoxGeometry(0.8,1.8,0.9),M(c1)); mu.position.y=-0.9; p.add(mu); const pi=new THREE.Mesh(new THREE.BoxGeometry(0.7,1.8,0.7),M(c2)); pi.position.y=-2.5; p.add(pi);
+    const pie=new THREE.Mesh(new THREE.BoxGeometry(1,0.35,1.6),M(0x333338)); pie.position.set(0,-3.3,-0.2); p.add(pie); g.add(p); return p; });
+  const fuego=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.6,8),new THREE.MeshBasicMaterial({color:0x5fe8ff,transparent:true,opacity:0.8})); fuego.rotation.x=Math.PI; fuego.position.set(0,4.4,1.3); fuego.visible=false; g.add(fuego); u.fuego=fuego;
+  g.userData=u; escena.add(g); return g; }
+const yoM=mecha(0x3a6ad8,0xd8d8e0);
+let yo, enemigos=[], balas=[], misiles=[], ronda=0, puntos=0, pausa=0, disparando=false, fijando=false, fijados=[], fijaT=0, rotos=0;
+const dolor=K.$("dolor"), pista=K.$("pista"), fijasDiv=K.$("fijas"), eneB=K.$("enemigosB");
+function limpiar(){ enemigos.forEach(e=>escena.remove(e.g)); [...balas,...misiles].forEach(b=>escena.remove(b.m)); enemigos=[]; balas=[]; misiles=[]; }
+function empezar(){ limpiar(); yo={p:new THREE.Vector3(0,0,35),vy:0,vida:100,energia:100,cad:0,lado:0,mis:4,misT:0,suelo:true,paso:0}; ver.yaw=0; ver.pitch=-0.05; ronda=0; puntos=0; rotos=0; pausa=0; estado="jugando"; ver.bloquear(); nuevaRonda(); }
+function nuevaRonda(){ ronda++; const n=ronda>=5?3:ronda>=3?2:1; for(let i=0;i<n;i++){ const a=-Math.PI/2+(i-(n-1)/2)*0.6; const g=mecha(0x8a2a2a,0x4a4a50); const p=new THREE.Vector3(Math.cos(a)*35,0,Math.sin(a)*35); const hp=40+ronda*12;
+  enemigos.push({g,p,vy:0,hp,max:hp,cad:1.5+Math.random(),misCad:5+Math.random()*3,lado:Math.random()<0.5?1:-1,ladoT:2,paso:0,golpe:0,salto:3+Math.random()*3,ang:0}); }
+  K.aviso("RONDA "+ronda+(n>1?" · ¡"+n+" MECHAS!":" · ¡DUELO!"),"#ffd12e",2); hud(); }
+function hud(){ K.pon("rondaT","RONDA "+ronda); K.pon("puntosT","⭐ "+puntos); K.pon("misT","🚀 "+yo.mis+(fijando?" · fijando "+fijados.length:"")); K.llenar("vidaB",yo.vida/100); K.llenar("enerB",yo.energia/100);
+  eneB.innerHTML=enemigos.map(e=>"<div><i style='width:"+Math.max(0,e.hp/e.max*100)+"%'></i></div>").join(""); }
+function choca(p,r){ for(const b of bloques){ const hx=b.w/2+r, hz=b.d/2+r, dx=p.x-b.x, dz=p.z-b.z; if(Math.abs(dx)<hx&&Math.abs(dz)<hz&&p.y<b.h-0.5){ if(hx-Math.abs(dx)<hz-Math.abs(dz)) p.x=b.x+Math.sign(dx||1)*hx; else p.z=b.z+Math.sign(dz||1)*hz; } } const d=Math.hypot(p.x,p.z); if(d>A){ p.x*=A/d; p.z*=A/d; } }
+function sueloEn(x,z){ let h=0; for(const b of bloques) if(Math.abs(x-b.x)<b.w/2&&Math.abs(z-b.z)<b.d/2) h=Math.max(h,b.h); return h; }
+const ray=new THREE.Raycaster(), cen=new THREE.Vector2();
+function puntoMira(){ ray.setFromCamera(cen,cam); ray.far=300; const h=ray.intersectObjects([...solidos,piso,...enemigos.map(e=>e.g)],true)[0]; return h?h.point:ray.ray.at(300,new THREE.Vector3()); }
+function bocaDe(g,i){ const p=new THREE.Vector3(0,-0.5,-2.4); return g.userData.armas[i].localToWorld(p); }
+function disparar(){ if(yo.cad>0) return; yo.cad=0.16; yo.lado=1-yo.lado; const ini=bocaDe(yoM,yo.lado), meta=puntoMira(); const v=meta.sub(ini).normalize().multiplyScalar(110);
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),new THREE.MeshBasicMaterial({color:0x5fe8ff})); m.position.copy(ini); escena.add(m); balas.push({m,p:ini,v,quien:"yo",t:2.5,dano:2}); K.tono(260,0.07,"square",0.04,0.5); }
+function lanzarMisiles(origen,blancos,quien,n){ for(let k=0;k<n;k++){ const b=blancos[k%blancos.length]; const ini=origen.clone().add(new THREE.Vector3((Math.random()-0.5)*2,6.8,0)); const m=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,1.2,6),new THREE.MeshLambertMaterial({color:quien==="yo"?0xeeeeee:0xff8a1a})); m.geometry.rotateX(Math.PI/2); m.position.copy(ini); escena.add(m);
+  misiles.push({m,p:ini,v:new THREE.Vector3((Math.random()-0.5)*14,18,(Math.random()-0.5)*14),blanco:b,quien,t:5,dano:quien==="yo"?6:7,retraso:k*0.12}); } K.tono(200,0.6,"sawtooth",0.05,2.5); }
+function herirYo(n){ if(estado!=="jugando") return; yo.vida-=n; dolor.style.opacity=1; K.tono(90,0.3,"sawtooth",0.07,0.5); hud(); if(yo.vida<=0){ estado="fin"; try{ document.exitPointerLock(); }catch(e){} K.explota(escena,yo.p.clone().add(new THREE.Vector3(0,4,0)),0xff8a1a,50,14); yoM.visible=false; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡MECHA DESTRUIDO!","Llegaste a la ronda "+ronda+" · "+rotos+" mechas destruidos · "+puntos+" puntos · récord "+K.leer(CLAVE)),1200); } }
+function herirE(e,n){ e.hp-=n; e.golpe=0.08; if(e.hp<=0&&!e.muerto){ e.muerto=true; rotos++; puntos+=200+ronda*50; K.explota(escena,e.p.clone().add(new THREE.Vector3(0,4,0)),0xff8a1a,50,14); K.explota(escena,e.p.clone().add(new THREE.Vector3(0,4,0)),0x333333,20,10); K.tono(60,0.9,"sawtooth",0.09,0.3); K.aviso("¡MECHA DESTRUIDO! +"+(200+ronda*50),"#ffd12e",1.4); } hud(); }
+function animar(g,paso,moviendo,yaw,pitch){ const u=g.userData, a=moviendo?Math.sin(paso)*0.5:0; u.piernas[0].rotation.x=a; u.piernas[1].rotation.x=-a; g.rotation.y=yaw; u.torso.rotation.y=0; u.armas.forEach(b=>b.rotation.x=pitch||0); u.cadera.position.y=3.6+Math.abs(Math.sin(paso))*0.1*(moviendo?1:0); }
+K.bucle(dt=>{
+  const t=performance.now()/1000; pista.style.display=estado==="jugando"&&!ver.bloq&&!K.tactil?"block":"none";
+  if(estado==="jugando"){
+    // moverte
+    const e=K.ejes(), f=ver.adelante(), d=ver.derecha(); const mv=f.multiplyScalar(e.y).add(d.multiplyScalar(e.x)); if(mv.length()>1) mv.normalize(); const dash=(K.tecla.shift||dashTactil)&&yo.energia>1&&mv.length()>0.1;
+    const vel=dash?24:9; yo.p.x+=mv.x*vel*dt; yo.p.z+=mv.z*vel*dt; if(dash) yo.energia-=dt*45; choca(yo.p,1.8);
+    const jet=(K.tecla[" "]||jetTactil)&&yo.energia>1; if(jet){ yo.vy=Math.min(9,yo.vy+30*dt); yo.energia-=dt*30; } yo.vy-=18*dt; yo.p.y+=yo.vy*dt; const sf=sueloEn(yo.p.x,yo.p.z); if(yo.p.y<=sf){ yo.p.y=sf; yo.vy=0; yo.suelo=true; } else yo.suelo=false;
+    if(!jet&&!dash) yo.energia=Math.min(100,yo.energia+dt*(yo.suelo?22:8)); yoM.userData.fuego.visible=jet||dash; if(mv.length()>0.1&&yo.suelo) yo.paso+=dt*vel*0.7;
+    yo.cad-=dt; if(disparando) disparar(); yo.misT+=dt; if(yo.mis<4&&yo.misT>5){ yo.misT=0; yo.mis++; hud(); }
+    // fijar blancos con el clic derecho
+    if(fijando){ fijaT+=dt; if(fijaT>0.4){ fijaT=0; const centro=puntoMira().sub(cam.position).normalize(); const c=enemigos.filter(q=>!q.muerto&&!fijados.includes(q)&&q.p.clone().add(new THREE.Vector3(0,4,0)).sub(cam.position).normalize().angleTo(centro)<0.25).sort((a,b)=>a.p.distanceTo(yo.p)-b.p.distanceTo(yo.p))[0]; if(c&&fijados.length<yo.mis){ fijados.push(c); K.tono(1200,0.06,"square",0.04); hud(); } } }
+    // enemigos
+    if(!enemigos.length&&pausa<=0){ pausa=3.5; yo.vida=Math.min(100,yo.vida+35); puntos+=ronda*100; K.aviso("¡RONDA GANADA! +"+ronda*100+" · blindaje reparado","#3bff8a",2); hud(); } if(pausa>0){ pausa-=dt; if(pausa<=0) nuevaRonda(); }
+    enemigos.forEach(q=>{ if(q.muerto) return; const dx=yo.p.x-q.p.x, dz=yo.p.z-q.p.z, dd=Math.hypot(dx,dz)||1; q.ang=Math.atan2(-dx,-dz); q.ladoT-=dt; if(q.ladoT<=0){ q.ladoT=1.5+Math.random()*2.5; q.lado*=-1; }
+      const quiere=dd>32?1:dd<18?-1:0; const vx=(dx/dd*quiere+(-dz/dd)*q.lado*0.8)*7, vz=(dz/dd*quiere+(dx/dd)*q.lado*0.8)*7; q.p.x+=vx*dt; q.p.z+=vz*dt; choca(q.p,1.8); q.paso+=dt*5;
+      q.salto-=dt; if(q.salto<=0&&q.p.y<=sueloEn(q.p.x,q.p.z)){ q.salto=4+Math.random()*4; q.vy=11; } q.vy-=18*dt; q.p.y+=q.vy*dt; const sq=sueloEn(q.p.x,q.p.z); if(q.p.y<=sq){ q.p.y=sq; q.vy=0; } q.g.userData.fuego.visible=q.vy>2;
+      q.cad-=dt; if(q.cad<=0&&dd<70){ q.cad=1.4+Math.random()*0.9; for(let k=0;k<3;k++) setTimeout(()=>{ if(q.muerto||estado!=="jugando") return; const ini=bocaDe(q.g,k%2); const meta=yo.p.clone().add(new THREE.Vector3((Math.random()-0.5)*5,3+Math.random()*2,(Math.random()-0.5)*5)); const v=meta.sub(ini).normalize().multiplyScalar(60);
+          const m=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),new THREE.MeshBasicMaterial({color:0xff5b3b})); m.position.copy(ini); escena.add(m); balas.push({m,p:ini,v,quien:"ene",t:2.5,dano:2}); K.tono(220,0.05,"square",0.02,0.5); },k*120); }
+      q.misCad-=dt; if(q.misCad<=0&&dd<80){ q.misCad=7+Math.random()*4; lanzarMisiles(q.p,[{p:yo.p,yo:true}],"ene",ronda>=4?4:2); K.aviso("⚠ ¡MISILES! (corre con SHIFT)","#ff8a1a",1); }
+      if(q.golpe>0) q.golpe-=dt; q.g.traverse(o=>{ if(o.isMesh&&o.material.emissive) o.material.emissive.setHex(q.golpe>0?0x884400:0); });
+      q.g.position.copy(q.p); animar(q.g,q.paso,true,q.ang,0); });
+    enemigos=enemigos.filter(q=>{ if(q.muerto){ escena.remove(q.g); fijados=fijados.filter(f=>f!==q); return false; } return true; });
+    balas=balas.filter(b=>{ b.t-=dt; const a=b.p.clone(); b.p.addScaledVector(b.v,dt); b.m.position.copy(b.p);
+      if(b.quien==="yo"){ const q=enemigos.find(q=>!q.muerto&&Math.hypot(q.p.x-b.p.x,q.p.z-b.p.z)<1.8&&b.p.y>q.p.y&&b.p.y<q.p.y+7); if(q){ herirE(q,b.dano); K.explota(escena,b.p.clone(),0x5fe8ff,5,4); escena.remove(b.m); return false; } }
+      else if(Math.hypot(yo.p.x-b.p.x,yo.p.z-b.p.z)<1.8&&b.p.y>yo.p.y&&b.p.y<yo.p.y+7){ herirYo(b.dano); K.explota(escena,b.p.clone(),0xff5b3b,5,4); escena.remove(b.m); return false; }
+      if(b.p.y<sueloEn(b.p.x,b.p.z)||b.t<=0){ K.explota(escena,b.p.clone(),0xc8986a,3,3); escena.remove(b.m); return false; } return true; });
+    misiles=misiles.filter(s=>{ s.t-=dt; if(s.retraso>0){ s.retraso-=dt; s.m.visible=false; return true; } s.m.visible=true; const meta=(s.blanco.yo?yo.p:s.blanco.p).clone().add(new THREE.Vector3(0,4,0));
+      const des=meta.sub(s.p).normalize().multiplyScalar(s.quien==="yo"?55:38); s.v.lerp(des,Math.min(1,dt*(s.quien==="yo"?3:1.6))); s.p.addScaledVector(s.v,dt); s.m.position.copy(s.p); s.m.lookAt(s.p.clone().add(s.v)); if(Math.random()<0.6) K.explota(escena,s.p.clone(),0xdddddd,1,1);
+      const blanco=s.blanco.yo?yo:s.blanco; const bp=s.blanco.yo?yo.p:s.blanco.p; if(s.p.distanceTo(bp.clone().add(new THREE.Vector3(0,4,0)))<2.4){ if(s.quien==="yo"){ if(!s.blanco.muerto) herirE(s.blanco,s.dano); } else herirYo(s.dano); K.explota(escena,s.p.clone(),0xff8a1a,16,8); escena.remove(s.m); return false; }
+      if(s.t<=0||s.p.y<sueloEn(s.p.x,s.p.z)||(s.quien==="yo"&&s.blanco.muerto)){ K.explota(escena,s.p.clone(),0xff8a1a,10,6); escena.remove(s.m); return false; } return true; });
+    hud();
+  }
+  dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*2); K.moverChispas(dt);
+  if(yo){ yoM.position.copy(yo.p); animar(yoM,yo.paso,true,ver.yaw,-ver.pitch*0.5); yoM.visible=estado!=="fin"||yo.vida>0;
+    const f=ver.adelante(), r=ver.derecha(); const atras=yo.p.clone().addScaledVector(f,-11).addScaledVector(r,2.6).add(new THREE.Vector3(0,7.2-ver.pitch*6,0)); cam.position.copy(atras); cam.rotation.set(ver.pitch-0.12,ver.yaw,0,"YXZ");
+    let s=""; fijados.forEach(q=>{ const v=q.p.clone().add(new THREE.Vector3(0,4,0)).project(cam); if(v.z<1) s+="<div class='fija' style='left:"+(v.x+1)/2*innerWidth+"px;top:"+(1-v.y)/2*innerHeight+"px'></div>"; }); fijasDiv.innerHTML=s; }
+  else { cam.position.set(Math.sin(t*0.1)*50,20,Math.cos(t*0.1)*50); cam.lookAt(0,4,0); }
+  render.render(escena,cam);
+});
+let dashTactil=false, jetTactil=false;
+function soltarMisiles(){ if(fijados.length&&yo.mis>0){ const n=Math.min(yo.mis,4); yo.mis-=n; lanzarMisiles(yo.p,fijados,"yo",n); } fijados=[]; fijando=false; hud(); }
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||e.pointerType!=="mouse"||!ver.bloq) return; if(e.button===2){ fijando=true; fijados=[]; fijaT=0.3; } else disparando=true; });
+addEventListener("pointerup",e=>{ if(e.pointerType!=="mouse") return; if(e.button===2&&fijando) soltarMisiles(); else disparando=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{ if(e.key.toLowerCase()==="e"&&estado==="jugando"&&!fijando){ fijando=true; fijados=[]; fijaT=0.3; } }); addEventListener("keyup",e=>{ if(e.key.toLowerCase()==="e"&&fijando) soltarMisiles(); });
+K.botonTactil("🔫",()=>{ disparando=true; },()=>{ disparando=false; }); K.botonTactil("🚀",()=>{ fijando=true; fijados=[]; fijaT=0.3; },soltarMisiles,24,116); K.botonTactil("🔥",()=>{ jetTactil=true; },()=>{ jetTactil=false; },116,24); K.botonTactil("💨",()=>{ dashTactil=true; },()=>{ dashTactil=false; },116,116);
+K.pantallas({titulo:"MECHA 3D",texto:"Pilotea el mecha azul en duelos contra mechas rojos. Dispara con los cañones de los brazos, vuela con los <b>propulsores</b> y esquiva con el <b>impulso</b> (los dos gastan energía). Mantén el clic derecho mirando a los enemigos para <b>fijarlos</b> 🔴 y suéltalo para lanzar misiles teledirigidos. Cuando te tiren misiles, ¡corre de lado con el impulso o escóndete detrás de una roca!",
+  teclas:"mouse: mirar · clic: cañones · clic derecho o E (mantener y soltar): misiles · WASD: caminar · ESPACIO: propulsores · SHIFT: impulso · en el celu: palanca, arrastra a la derecha para mirar y botones",boton:"¡ENCENDER MECHA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
