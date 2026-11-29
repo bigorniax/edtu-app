@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Arena Robot 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.55));opacity:0;z-index:2}
+#pista{position:absolute;bottom:18%;left:0;right:0;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;display:none;z-index:3}</style></head>
+<body>
+<div id="dolor"></div><div id="pista">🖱️ Haz clic en la pantalla para apuntar con el mouse (ESC para soltarlo)</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3bd4");
+const CLAVE="edtu_arena3d_mejor", A=26;
+const {render,escena,cam}=K.escena({fondo:0x07051a,niebla:[28,75],fov:75,suelo:0x1a1030,amb:0.75}); escena.add(cam);
+K.hud(["oleadaT","puntosT","energiaT"],["acento","dorado",""]); K.barra("vidaB","#ff3b5c","VIDA"); K.barra("enerB","#0cf","ENERGÍA"); K.mira("#ff3bd4"); K.palanca();
+let estado="menu", pausado=false;
+const ver=K.mirar({activo:()=>estado==="jugando",alSoltar:()=>{ if(estado==="jugando") pausado=true; }});
+// ---- la arena ----
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(A*2,A*2),new THREE.MeshStandardMaterial({color:0x14102a,roughness:0.8})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const grid=new THREE.GridHelper(A*2,26,0xff3bd4,0x3a2060); grid.position.y=0.01; escena.add(grid);
+const cajas=[], muros=[];
+function bloque(x,z,w,d,h,mat){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,h/2,z); escena.add(m); muros.push(m); cajas.push({x,z,w,d,h});
+  const b=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xff3bd4})); b.position.copy(m.position); escena.add(b); }
+const matMuro=new THREE.MeshStandardMaterial({color:0x2a1a4a,roughness:0.6}), matCaja=new THREE.MeshStandardMaterial({color:0x3a2a6a,roughness:0.5}), matPilar=new THREE.MeshStandardMaterial({color:0x1f1640,emissive:0x2a0a3a,roughness:0.4});
+bloque(0,-A,A*2,1,5,matMuro); bloque(0,A,A*2,1,5,matMuro); bloque(-A,0,1,A*2,5,matMuro); bloque(A,0,1,A*2,5,matMuro);
+[[-9,-9],[9,-9],[-9,9],[9,9],[0,-16],[0,16],[-16,0],[16,0]].forEach(([x,z])=>bloque(x,z,1.8,1.8,7,matPilar));
+[[-4,-4],[4,4],[-13,6],[13,-6],[6,-14],[-6,14],[18,16],[-18,-16],[-3,3],[3,-3]].forEach(([x,z])=>bloque(x,z,2,2,1,matCaja));
+[[0,-6,6,0.6],[0,6,6,0.6],[-20,8,0.6,6],[20,-8,0.6,6]].forEach(([x,z,w,d])=>bloque(x,z,w,d,1.6,matMuro));
+const PORTALES=[[-22,-22],[22,-22],[-22,22],[22,22]];
+PORTALES.forEach(([x,z])=>{ const r=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.15,8,32),K.neon(0xff3bd4,1)); r.position.set(x,1.8,z); r.rotation.y=Math.atan2(x,z); escena.add(r); r.userData.portal=1; const l=new THREE.PointLight(0xff3bd4,1,12); l.position.set(x,2,z); escena.add(l); });
+// ---- tu arma ----
+const arma=new THREE.Group(); const cuerpoA=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.13,0.45),new THREE.MeshLambertMaterial({color:0x8a8aa8,emissive:0x1a1a30})); arma.add(cuerpoA);
+const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.4,8),K.neon(0x0cf,1)); tubo.rotation.x=Math.PI/2; tubo.position.set(0,0.06,-0.3); arma.add(tubo);
+arma.position.set(0.26,-0.24,-0.6); arma.scale.setScalar(0.75); cam.add(arma); const fogon=new THREE.PointLight(0x0cf,0,6); fogon.position.set(0.3,-0.2,-1); cam.add(fogon);
+// ---- robots ----
+const TIPOS={andador:{hp:4,vel:3,pts:100,col:0xff3bd4},dron:{hp:2,vel:6.5,pts:60,col:0xffd12e},pesado:{hp:14,vel:1.8,pts:300,col:0xff5b1a}};
+function robot(tipo){ const T=TIPOS[tipo], g=new THREE.Group(), mat=K.neon(T.col,tipo==="dron"?0.5:0.25); let ojo;
+  if(tipo==="dron"){ const c=new THREE.Mesh(new THREE.OctahedronGeometry(0.55),mat); g.add(c); const aro=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.05,6,20),K.neon(0xffffff,0.6)); aro.rotation.x=Math.PI/2; g.add(aro); g.userData.aro=aro;
+    ojo=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),new THREE.MeshBasicMaterial({color:0xff2020})); ojo.position.z=-0.45; g.add(ojo); }
+  else { const s=tipo==="pesado"?1.6:1, metal=new THREE.MeshStandardMaterial({color:0x5a5a78,metalness:0.5,roughness:0.4});
+    const c=new THREE.Mesh(new THREE.BoxGeometry(1*s,0.9*s,0.7*s),mat); c.position.y=1.35*s; g.add(c);
+    const cab=new THREE.Mesh(new THREE.BoxGeometry(0.6*s,0.45*s,0.55*s),metal); cab.position.y=2.05*s; g.add(cab);
+    ojo=new THREE.Mesh(new THREE.SphereGeometry(0.14*s,10,8),new THREE.MeshBasicMaterial({color:0x00ffee})); ojo.position.set(0,2.08*s,-0.28*s); g.add(ojo);
+    [-0.3,0.3].forEach(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.25*s,0.9*s,0.3*s),metal); p.position.set(x*s,0.45*s,0); g.add(p); });
+    const can=new THREE.Mesh(new THREE.BoxGeometry(0.2*s,0.2*s,0.8*s),metal); can.position.set(0.65*s,1.45*s,-0.25*s); g.add(can); }
+  g.traverse(o=>{ o.userData.rob=true; }); escena.add(g); return {g,ojo,mat}; }
+let yo, robots=[], orbes=[], cosas=[], trazos=[], oleada=0, porSalir=0, salirT=0, pausa=0, puntos=0, muertos=0, disparando=false;
+const dolor=K.$("dolor"), pista=K.$("pista");
+function limpiar(){ robots.forEach(r=>escena.remove(r.g)); orbes.forEach(o=>escena.remove(o.m)); cosas.forEach(c=>escena.remove(c.m)); robots=[]; orbes=[]; cosas=[]; }
+function empezar(){ limpiar(); yo={p:new THREE.Vector3(0,0,10),vy:0,vida:100,energia:100,cad:0,descanso:0,suelo:true}; ver.yaw=0; ver.pitch=0; oleada=0; puntos=0; muertos=0; pausa=0; estado="jugando"; pausado=false; ver.bloquear(); nuevaOleada(); hud(); }
+function nuevaOleada(){ oleada++; porSalir=3+oleada*2; salirT=1.5; K.aviso("OLEADA "+oleada,"#ff3bd4",1.8); }
+function hud(){ K.pon("oleadaT","OLEADA "+oleada+" · 🤖 "+(robots.length+porSalir)); K.pon("puntosT","⭐ "+puntos); K.pon("energiaT",yo.energia<8?"⚠ RECARGANDO":""); K.llenar("vidaB",yo.vida/100); K.llenar("enerB",yo.energia/100); }
+function nuevoRobot(){ const r=Math.random(); const tipo=oleada>=3&&r<0.12+oleada*0.015?"pesado":oleada>=2&&r<0.45?"dron":"andador"; const T=TIPOS[tipo];
+  const [px,pz]=PORTALES[Math.floor(Math.random()*4)]; const {g,ojo,mat}=robot(tipo); const hp=T.hp*(1+oleada*0.06);
+  robots.push({g,ojo,mat,tipo,x:px,z:pz,y:tipo==="dron"?2.5:0,hp,max:hp,cad:1.5+Math.random()*2,lado:Math.random()<0.5?1:-1,ladoT:2,fase:0,golpe:0}); K.tono(300,0.3,"sine",0.04,2); }
+function dentro(x,z,y,c,r){ return Math.abs(x-c.x)<c.w/2+r&&Math.abs(z-c.z)<c.d/2+r&&y<c.h; }
+function empuja(o,r,y){ for(const c of cajas){ const hx=c.w/2+r, hz=c.d/2+r, dx=o.x-c.x, dz=o.z-c.z; if(Math.abs(dx)<hx&&Math.abs(dz)<hz&&(y||0)<c.h-0.05){ if(hx-Math.abs(dx)<hz-Math.abs(dz)) o.x=c.x+Math.sign(dx||1)*hx; else o.z=c.z+Math.sign(dz||1)*hz; } } }
+function alturaSuelo(x,z){ let h=0; for(const c of cajas) if(c.h<2&&Math.abs(x-c.x)<c.w/2+0.2&&Math.abs(z-c.z)<c.d/2+0.2) h=Math.max(h,c.h); return h; }
+const ray=new THREE.Raycaster(), centro=new THREE.Vector2(0,0), geoOrbe=new THREE.SphereGeometry(0.22,10,8);
+function disparar(){ if(yo.cad>0||yo.energia<7) return; yo.cad=0.15; yo.energia-=7; yo.descanso=0.45; fogon.intensity=3; arma.position.z=-0.5; K.tono(720,0.07,"sawtooth",0.04,0.4);
+  ray.setFromCamera(centro,cam); ray.far=90; const objs=[...muros,...robots.map(r=>r.g)]; const h=ray.intersectObjects(objs,true)[0];
+  const fin=h?h.point:ray.ray.at(90,new THREE.Vector3()); const ini=new THREE.Vector3(0.3,-0.2,-1).applyMatrix4(cam.matrixWorld);
+  const lg=new THREE.BufferGeometry().setFromPoints([ini,fin]), ln=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0x0cf,transparent:true})); escena.add(ln); trazos.push({m:ln,t:0.08});
+  if(h&&h.object.userData.rob){ const r=robots.find(q=>{ let o=h.object; while(o){ if(o===q.g) return true; o=o.parent; } return false; });
+    if(r){ const cabeza=h.object===r.ojo; r.hp-=cabeza?2:1; r.golpe=0.08; K.explota(escena,fin,cabeza?0xffffff:0x0cf,cabeza?8:4,3); if(cabeza) K.tono(1200,0.05,"square",0.04);
+      if(r.hp<=0){ const T=TIPOS[r.tipo]; puntos+=T.pts; muertos++; K.explota(escena,new THREE.Vector3(r.x,r.y+1.2,r.z),T.col,22,7); K.tono(140,0.3,"sawtooth",0.07,0.4);
+        if(Math.random()<0.22){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6),K.neon(0x3bff8a,0.9)); m.position.set(r.x,0.6,r.z); escena.add(m); cosas.push({m,x:r.x,z:r.z,vida:15}); }
+        escena.remove(r.g); robots.splice(robots.indexOf(r),1); } } }
+  else if(h) K.explota(escena,fin,0xff3bd4,3,2); hud(); }
+function orbe(x,y,z,dir,col){ const m=new THREE.Mesh(geoOrbe,new THREE.MeshBasicMaterial({color:col})); m.position.set(x,y,z); escena.add(m); orbes.push({m,v:dir.multiplyScalar(13),vida:5}); }
+function herirme(n){ yo.vida-=n; dolor.style.opacity=1; K.tono(100,0.25,"sawtooth",0.08,0.6); hud();
+  if(yo.vida<=0&&estado==="jugando"){ estado="fin"; try{ document.exitPointerLock(); }catch(e){} const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+    K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE DERRIBARON!","Oleada "+oleada+" · "+muertos+" robots · "+puntos+" puntos · récord "+K.leer(CLAVE)); } }
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  pista.style.display=estado==="jugando"&&!ver.bloq&&!K.tactil?"block":"none";
+  if(pausado&&ver.bloq) pausado=false;
+  if(estado==="jugando"&&!pausado){
+    // moverse
+    const e=K.ejes(), f=ver.adelante(), d=ver.derecha(); const mv=f.multiplyScalar(e.y).add(d.multiplyScalar(e.x)); if(mv.length()>1) mv.normalize();
+    yo.p.x+=mv.x*7*dt; yo.p.z+=mv.z*7*dt; empuja(yo.p,0.4,yo.p.y); yo.p.x=Math.max(-A+1,Math.min(A-1,yo.p.x)); yo.p.z=Math.max(-A+1,Math.min(A-1,yo.p.z));
+    const suelo=alturaSuelo(yo.p.x,yo.p.z); yo.vy-=22*dt; yo.p.y+=yo.vy*dt; if(yo.p.y<=suelo){ yo.p.y=suelo; yo.vy=0; yo.suelo=true; }
+    if(K.tecla[" "]&&yo.suelo){ yo.vy=7.5; yo.suelo=false; }
+    yo.cad-=dt; yo.descanso-=dt; if(yo.descanso<=0) yo.energia=Math.min(100,yo.energia+38*dt); if(disparando) disparar();
+    // robots
+    if(porSalir>0){ salirT-=dt; if(salirT<=0&&robots.length<10){ salirT=Math.max(0.6,1.6-oleada*0.08); porSalir--; nuevoRobot(); hud(); } }
+    else if(!robots.length&&pausa<=0){ pausa=3; yo.vida=Math.min(100,yo.vida+25); puntos+=oleada*50; K.aviso("¡OLEADA SUPERADA! +"+oleada*50,"#ffd12e",1.6); hud(); }
+    if(pausa>0){ pausa-=dt; if(pausa<=0) nuevaOleada(); }
+    const ojoYo=new THREE.Vector3(yo.p.x,yo.p.y+1.2,yo.p.z);
+    robots.forEach(r=>{ const dx=yo.p.x-r.x, dz=yo.p.z-r.z, dd=Math.hypot(dx,dz)||1; r.fase+=dt; const T=TIPOS[r.tipo];
+      if(r.tipo==="dron"){ r.x+=dx/dd*T.vel*dt; r.z+=dz/dd*T.vel*dt; r.y+=((dd<6?yo.p.y+1.3:2.5+Math.sin(r.fase*2)*0.5)-r.y)*Math.min(1,dt*2); empuja(r,0.5,r.y);
+        if(Math.hypot(dd,r.y-ojoYo.y)<1.4){ herirme(18); K.explota(escena,new THREE.Vector3(r.x,r.y,r.z),0xffd12e,20,6); escena.remove(r.g); r.hp=0; } }
+      else { r.ladoT-=dt; if(r.ladoT<=0){ r.ladoT=1.5+Math.random()*2; r.lado*=-1; } const quiere=dd>13?1:dd<8?-1:0, v=T.vel;
+        r.x+=(dx/dd*quiere+(-dz/dd)*r.lado*0.7)*v*dt; r.z+=(dz/dd*quiere+(dx/dd)*r.lado*0.7)*v*dt; empuja(r,r.tipo==="pesado"?1:0.6,0);
+        r.x=Math.max(-A+1.5,Math.min(A-1.5,r.x)); r.z=Math.max(-A+1.5,Math.min(A-1.5,r.z));
+        r.cad-=dt; if(r.cad<=0&&dd<34){ const s=r.tipo==="pesado"?1.6:1, o=new THREE.Vector3(r.x,2.08*s,r.z), dir=ojoYo.clone().sub(o).normalize();
+          if(r.tipo==="pesado"){ r.cad=2.4; [-0.18,0,0.18].forEach(a=>orbe(o.x,o.y,o.z,dir.clone().applyAxisAngle(new THREE.Vector3(0,1,0),a),0xff8a1a)); } else { r.cad=1.6+Math.random()*1.2; orbe(o.x,o.y,o.z,dir,0xff3bd4); }
+          K.tono(420,0.1,"triangle",0.03,0.5); } }
+      r.g.position.set(r.x,r.y,r.z); r.g.rotation.y=Math.atan2(-dx,-dz); if(r.g.userData.aro) r.g.userData.aro.rotation.z+=dt*8;
+      r.mat.emissive.setHex(r.golpe>0?0xffffff:TIPOS[r.tipo].col); if(r.golpe>0) r.golpe-=dt; });
+    robots=robots.filter(r=>r.hp>0);
+    orbes=orbes.filter(o=>{ o.vida-=dt; o.m.position.addScaledVector(o.v,dt); const p=o.m.position;
+      if(p.distanceTo(ojoYo)<0.75||Math.hypot(p.x-yo.p.x,p.z-yo.p.z)<0.5&&p.y>yo.p.y&&p.y<yo.p.y+1.8){ herirme(10); escena.remove(o.m); return false; }
+      if(o.vida<=0||p.y<0||cajas.some(c=>dentro(p.x,p.z,p.y,c,0.1))){ K.explota(escena,p.clone(),0xff3bd4,3,2); escena.remove(o.m); return false; } return true; });
+    cosas=cosas.filter(c=>{ c.vida-=dt; c.m.rotation.y+=dt*2; if(Math.hypot(c.x-yo.p.x,c.z-yo.p.z)<1.3){ yo.vida=Math.min(100,yo.vida+25); K.aviso("+25 VIDA","#3bff8a",1); K.tono(880,0.12,"triangle",0.06,1.5); escena.remove(c.m); hud(); return false; }
+      if(c.vida<=0){ escena.remove(c.m); return false; } return true; });
+    hud();
+  }
+  trazos=trazos.filter(s=>{ s.t-=dt; s.m.material.opacity=s.t/0.08; if(s.t<=0){ escena.remove(s.m); return false; } return true; });
+  fogon.intensity=Math.max(0,fogon.intensity-dt*30); arma.position.z+=(-0.6-arma.position.z)*Math.min(1,dt*12);
+  dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*2); K.moverChispas(dt);
+  escena.children.forEach(o=>{ if(o.userData.portal) o.rotation.z+=dt; });
+  if(yo){ const bam=yo.suelo?Math.sin(t*10)*0.03*Math.min(1,Math.hypot(K.ejes().x,K.ejes().y)):0; ver.aplicar(cam,new THREE.Vector3(yo.p.x,yo.p.y+1.6+bam,yo.p.z)); }
+  else { cam.position.set(Math.sin(t*0.15)*14,6,Math.cos(t*0.15)*14); cam.lookAt(0,1,0); }
+  render.render(escena,cam);
+});
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse"&&e.button===0) disparando=true; });
+addEventListener("pointerup",e=>{ if(e.pointerType==="mouse") disparando=false; });
+K.botonTactil("🔫",()=>{ disparando=true; },()=>{ disparando=false; });
+K.botonTactil("⤒",()=>{ if(yo&&yo.suelo){ yo.vy=7.5; yo.suelo=false; } },null,24,116);
+K.pantallas({titulo:"ARENA ROBOT 3D",texto:"Primera persona: los robots salen de los portales rosados. Los <b style='color:#ff3bd4'>andadores</b> disparan bolas de energía (escóndete detrás de los pilares), los <b style='color:#ffd12e'>drones</b> se lanzan contra ti y los <b style='color:#ff5b1a'>pesados</b> disparan de a tres. Apunta al ojo: vale doble. Tu blaster usa energía y se recarga solo.",
+  teclas:"mouse: mirar · clic: disparar · WASD: moverte · ESPACIO: saltar (te puedes subir a las cajas) · ESC: soltar el mouse · en el celu: dedo izquierdo mueve, derecho mira, botones para disparar y saltar",boton:"ENTRAR A LA ARENA",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Zombis 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.55));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b6ff00");
+const CLAVE="edtu_zombis3d_mejor", A=30;
+const {render,escena,cam,sol}=K.escena({fondo:0x0a0f18,niebla:[20,58],fov:50,suelo:0x101810,amb:0.42,sol:0.3}); sol.color.set(0x9fb8ff);
+K.hud(["oleadaT","puntosT","armaT"],["acento","dorado",""]); K.barra("vidaB","#ff3b5c","VIDA"); K.palanca();
+// ---- el barrio ----
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(A*2+40,A*2+40),new THREE.MeshLambertMaterial({color:0x1f3320})); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const calle=new THREE.Mesh(new THREE.PlaneGeometry(8,A*2),new THREE.MeshLambertMaterial({color:0x2a2a30})); calle.rotation.x=-Math.PI/2; calle.position.y=0.01; escena.add(calle);
+for(let z=-A+2;z<A;z+=4){ const l=new THREE.Mesh(new THREE.PlaneGeometry(0.25,1.6),new THREE.MeshBasicMaterial({color:0x9a9a50})); l.rotation.x=-Math.PI/2; l.position.set(0,0.02,z); escena.add(l); }
+const obst=[];
+function caja(x,z,s,col){ const m=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),new THREE.MeshLambertMaterial({color:col||0x6b4a2a})); m.position.set(x,s/2,z); m.rotation.y=Math.random(); escena.add(m); obst.push({x,z,r:s*0.62}); }
+function auto(x,z,rot,col){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.BoxGeometry(2,0.8,4),new THREE.MeshLambertMaterial({color:col})); c.position.y=0.6; g.add(c);
+  const t=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.6,2),new THREE.MeshLambertMaterial({color:0x223344})); t.position.set(0,1.3,-0.2); g.add(t); g.position.set(x,0,z); g.rotation.y=rot; escena.add(g);
+  const dx=Math.sin(rot), dz=Math.cos(rot); obst.push({x:x+dx,z:z+dz,r:1.3},{x:x-dx,z:z-dz,r:1.3}); }
+auto(2.4,-11,0.12,0x8a2a2a); auto(-2.6,13,3.1,0x2a5a8a); auto(15,-19,1.4,0x7a7a2a); auto(-17,5,0.7,0x5a2a7a); auto(18,15,2.2,0x3a6a4a);
+[[-8,-6,1.6],[-9.6,-6.4,1.2],[9,4,1.6],[10,6,1.2],[-14,-18,1.6],[22,-4,1.6],[-22,18,1.6],[6,22,1.4],[-6,-24,1.4],[24,24,1.6],[-24,-10,1.4]].forEach(([x,z,s])=>caja(x,z,s));
+const matCerca=new THREE.MeshLambertMaterial({color:0x4a3520});
+[[0,-A,A*2,0.3],[0,A,A*2,0.3],[-A,0,0.3,A*2],[A,0,0.3,A*2]].forEach(([x,z,w,d])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.1,d),matCerca); m.position.set(x,0.55,z); escena.add(m); });
+for(let i=0;i<40;i++){ const a=Math.random()*Math.PI*2, r=A+4+Math.random()*12, h=4+Math.random()*4; const p=new THREE.Mesh(new THREE.ConeGeometry(1.6,h,6),new THREE.MeshLambertMaterial({color:0x10261a})); p.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r); escena.add(p); }
+[[-5,-16],[5,0],[-5,18],[16,-6]].forEach(([x,z])=>{ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,5,6),new THREE.MeshLambertMaterial({color:0x333333})); p.position.set(x,2.5,z); escena.add(p);
+  const f=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),new THREE.MeshBasicMaterial({color:0xffe0a0})); f.position.set(x,5,z); escena.add(f); const l=new THREE.PointLight(0xffd8a0,1.1,20); l.position.set(x,4.8,z); escena.add(l); obst.push({x,z,r:0.3}); });
+// ---- tú ----
+const yoM=K.persona({ropa:0x3b7bff,pantalon:0x23324a}); escena.add(yoM);
+const pistola=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.7,0.13),new THREE.MeshLambertMaterial({color:0x222222})); pistola.position.y=-0.8; yoM.userData.brazoD.add(pistola);
+yoM.userData.brazoD.rotation.x=Math.PI/2; yoM.userData.brazoI.rotation.x=Math.PI/2.4;
+const linterna=new THREE.SpotLight(0xfff2d0,1.6,26,0.5,0.5); escena.add(linterna); escena.add(linterna.target);
+const luzYo=new THREE.PointLight(0xffe0b0,0.7,10); escena.add(luzYo);
+const ARMAS={pistola:{cad:0.26,dano:1.5,bal:1,disp:0.03,vel:42,col:0xffe08a,nom:"🔫 Pistola"},escopeta:{cad:0.65,dano:1.2,bal:6,disp:0.2,vel:34,col:0xffb04a,nom:"💥 Escopeta"},metra:{cad:0.08,dano:0.9,bal:1,disp:0.07,vel:48,col:0x9fe8ff,nom:"⚡ Metralleta"}};
+const geoBala=new THREE.BoxGeometry(0.09,0.09,0.7), matBala={}; for(const k in ARMAS) matBala[k]=new THREE.MeshBasicMaterial({color:ARMAS[k].col});
+const TIPOS={normal:{hp:2.6,vel:1.9,esc:1,piel:0x6fae5a,ropa:0x5a4a7a,pts:10,dano:12},corredor:{hp:2,vel:3.7,esc:0.95,piel:0xb8c8a0,ropa:0x8a2a2a,pts:15,dano:10,ojos:0xff2222},
+  gordo:{hp:10,vel:1.15,esc:1.45,piel:0x5a8a4a,ropa:0x3a5a3a,pts:40,dano:22},jefe:{hp:70,vel:1.5,esc:2.6,piel:0x7a5aa0,ropa:0x2a1a3a,pts:300,dano:35,ojos:0xff3bd4}};
+const COSAS={vida:{col:0xff3b5c,txt:"+30 VIDA"},escopeta:{col:0xffb04a,txt:"ESCOPETA +12"},metra:{col:0x9fe8ff,txt:"METRALLETA +60"}};
+let yo, zombis=[], caidos=[], balas=[], cosas=[], oleada=0, porSalir=0, salirT=0, pausa=0, puntos=0, muertos=0, estado="menu", jefePend=false, apunta={x:0,z:-5}, puntero=null, disparando=false, dedo=null;
+const dolor=K.$("dolor");
+function limpiar(){ [...zombis,...caidos].forEach(z=>escena.remove(z.m)); balas.forEach(b=>escena.remove(b.m)); cosas.forEach(c=>escena.remove(c.m)); zombis=[]; caidos=[]; balas=[]; cosas=[]; }
+function empezar(){ limpiar(); yo={x:0,z:0,vida:100,arma:"pistola",mun:{escopeta:0,metra:0},cad:0,fase:0}; oleada=0; puntos=0; muertos=0; pausa=0; estado="jugando"; nuevaOleada(); hud(); }
+function nuevaOleada(){ oleada++; porSalir=6+oleada*3; salirT=1; jefePend=oleada%5===0; K.aviso("OLEADA "+oleada+(jefePend?" · ¡JEFE!":""),jefePend?"#ff3bd4":"#b6ff00",2); hud(); }
+function hud(){ const jefe=zombis.find(z=>z.tipo==="jefe");
+  K.pon("oleadaT","OLEADA "+oleada+" · 🧟 "+(zombis.length+porSalir)+(jefe?" · JEFE "+Math.ceil(jefe.hp/jefe.max*100)+"%":"")); K.pon("puntosT","⭐ "+puntos);
+  K.pon("armaT",ARMAS[yo.arma].nom+" "+(yo.arma==="pistola"?"∞":yo.mun[yo.arma])); K.llenar("vidaB",yo.vida/100); }
+function nuevoZombi(tipo){ const T=TIPOS[tipo]; let x,z,n=0;
+  do{ x=(Math.random()*2-1)*(A-2); z=(Math.random()*2-1)*(A-2); n++; } while((Math.hypot(x-yo.x,z-yo.z)<14||obst.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1.5))&&n<60);
+  const m=K.persona({piel:T.piel,ropa:T.ropa,pantalon:0x2a2a22,ojos:T.ojos||0xffee55}); m.scale.setScalar(T.esc); escena.add(m);
+  const hp=T.hp*(1+oleada*0.05); zombis.push({m,tipo,x,z,hp,max:hp,vel:T.vel*(0.9+Math.random()*0.2)*(1+Math.min(0.35,oleada*0.025)),r:0.45*T.esc,sube:1,ataque:0.5,fase:Math.random()*6,golpe:0}); }
+function soltar(x,z,seguro){ if(!seguro&&Math.random()>0.14) return; const t=["vida","escopeta","metra"][Math.floor(Math.random()*3)];
+  const m=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6),K.neon(COSAS[t].col,0.8)); m.position.set(x,0.5,z); escena.add(m); cosas.push({m,t,x,z,vida:15}); }
+function distSeg(px,pz,ax,az,bx,bz){ const vx=bx-ax, vz=bz-az, l=vx*vx+vz*vz; let t=l?((px-ax)*vx+(pz-az)*vz)/l:0; t=Math.max(0,Math.min(1,t)); return Math.hypot(px-ax-vx*t,pz-az-vz*t); }
+function herir(z,dano,dx,dz){ z.hp-=dano; z.golpe=0.08; z.x+=dx*0.25/TIPOS[z.tipo].esc; z.z+=dz*0.25/TIPOS[z.tipo].esc; K.tono(220,0.04,"square",0.03);
+  if(z.hp<=0){ const T=TIPOS[z.tipo]; puntos+=T.pts; muertos++; K.explota(escena,new THREE.Vector3(z.x,1,z.z),T.piel,z.tipo==="jefe"?40:10,z.tipo==="jefe"?10:5);
+    if(z.tipo==="jefe"){ K.fanfarria(); K.aviso("¡JEFE DERROTADO! +300","#ff3bd4",2); soltar(z.x+1,z.z,true); soltar(z.x-1,z.z,true); } else soltar(z.x,z.z);
+    zombis.splice(zombis.indexOf(z),1); caidos.push({m:z.m,t:0}); } hud(); }
+function disparar(){ const W=ARMAS[yo.arma]; if(yo.cad>0) return;
+  if(yo.arma!=="pistola"){ if(yo.mun[yo.arma]<=0){ yo.arma="pistola"; hud(); return; } yo.mun[yo.arma]--; }
+  yo.cad=W.cad; const base=Math.atan2(apunta.x-yo.x,apunta.z-yo.z);
+  for(let i=0;i<W.bal;i++){ const a=base+(Math.random()-0.5)*W.disp*2, dx=Math.sin(a), dz=Math.cos(a); const m=new THREE.Mesh(geoBala,matBala[yo.arma]); m.rotation.y=a; escena.add(m);
+    balas.push({m,x:yo.x+dx*0.9,z:yo.z+dz*0.9,dx,dz,vel:W.vel*(0.9+Math.random()*0.2),vida:0.8,dano:W.dano}); }
+  K.tono(yo.arma==="escopeta"?110:yo.arma==="metra"?330:240,yo.arma==="escopeta"?0.18:0.06,"square",0.045,0.5);
+  if(yo.arma!=="pistola"&&yo.mun[yo.arma]<=0){ yo.arma="pistola"; K.aviso("sin munición","#aaa",0.8); } hud(); }
+function cambiar(a){ if(a==="pistola"||yo.mun[a]>0){ yo.arma=a; hud(); } }
+function empuja(o,r){ for(const b of obst){ const dx=o.x-b.x, dz=o.z-b.z, d=Math.hypot(dx,dz), m=b.r+r; if(d<m&&d>0.001){ o.x=b.x+dx/d*m; o.z=b.z+dz/d*m; } } o.x=Math.max(-A+0.6,Math.min(A-0.6,o.x)); o.z=Math.max(-A+0.6,Math.min(A-0.6,o.z)); }
+const plano=new THREE.Plane(new THREE.Vector3(0,1,0),-1.2);
+K.bucle(dt=>{
+  const t=performance.now()/1000;
+  if(estado==="jugando"){
+    if(puntero){ const p=K.alPlano(puntero,cam,plano); if(p) apunta={x:p.x,z:p.z}; }
+    const e=K.ejes(); let mx=e.x, mz=-e.y; const ml=Math.hypot(mx,mz); if(ml>1){ mx/=ml; mz/=ml; }
+    yo.x+=mx*6.5*dt; yo.z+=mz*6.5*dt; empuja(yo,0.45); if(ml>0.1) yo.fase+=dt*11;
+    yo.cad-=dt; if(disparando||K.tecla[" "]) disparar();
+    // aparecen zombis
+    if(porSalir>0){ salirT-=dt; if(salirT<=0&&zombis.length<24){ salirT=Math.max(0.3,1.15-oleada*0.07); porSalir--; const r=Math.random();
+        nuevoZombi(jefePend?(jefePend=false,"jefe"):oleada>=3&&r<0.08+oleada*0.01?"gordo":oleada>=2&&r<0.35?"corredor":"normal"); hud(); } }
+    else if(!zombis.length&&pausa<=0){ pausa=3; yo.vida=Math.min(100,yo.vida+20); puntos+=oleada*25; K.aviso("¡OLEADA SUPERADA! +"+oleada*25,"#ffd12e",1.6); hud(); }
+    if(pausa>0){ pausa-=dt; if(pausa<=0) nuevaOleada(); }
+    // balas
+    balas=balas.filter(b=>{ b.vida-=dt; const paso=b.vel*dt, nx=b.x+b.dx*paso, nz=b.z+b.dz*paso;
+      for(const o of obst) if(Math.hypot(nx-o.x,nz-o.z)<o.r){ K.explota(escena,new THREE.Vector3(nx,1.2,nz),0xffe08a,3,2); escena.remove(b.m); return false; }
+      for(const z of zombis){ if(z.sube>0.4) continue; if(distSeg(z.x,z.z,b.x,b.z,nx,nz)<z.r+0.15){ herir(z,b.dano,b.dx,b.dz); escena.remove(b.m); return false; } }
+      b.x=nx; b.z=nz; b.m.position.set(nx,1.2,nz); if(b.vida<=0){ escena.remove(b.m); return false; } return true; });
+    // zombis
+    zombis.forEach(z=>{ if(z.sube>0){ z.sube=Math.max(0,z.sube-dt*0.7); return; }
+      const dx=yo.x-z.x, dz=yo.z-z.z, d=Math.hypot(dx,dz)||1; z.ang=Math.atan2(-dx,-dz);
+      if(d>z.r+0.6){ z.x+=dx/d*z.vel*dt; z.z+=dz/d*z.vel*dt; z.fase+=dt*z.vel*3.2; }
+      else if(estado==="jugando"){ z.ataque-=dt; if(z.ataque<=0){ z.ataque=0.9; yo.vida-=TIPOS[z.tipo].dano; dolor.style.opacity=1; K.tono(90,0.25,"sawtooth",0.08,0.6); hud();
+          if(yo.vida<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.explota(escena,new THREE.Vector3(yo.x,1,yo.z),0x3b7bff,24,6);
+            setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE ATRAPARON!","Llegaste a la oleada "+oleada+" · "+muertos+" zombis · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); } } } });
+    for(let i=0;i<zombis.length;i++) for(let j=i+1;j<zombis.length;j++){ const a=zombis[i], b=zombis[j], dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz), m=a.r+b.r; if(d<m&&d>0.001){ const f=(m-d)/2/d; a.x-=dx*f; a.z-=dz*f; b.x+=dx*f; b.z+=dz*f; } }
+    zombis.forEach(z=>{ if(!z.sube) empuja(z,z.r); });
+    // cosas para recoger
+    cosas=cosas.filter(c=>{ c.vida-=dt; c.m.rotation.y+=dt*2; c.m.position.y=0.5+Math.sin(t*4)*0.15; c.m.visible=c.vida>3||Math.floor(c.vida*6)%2===0;
+      if(Math.hypot(c.x-yo.x,c.z-yo.z)<1.2){ if(c.t==="vida") yo.vida=Math.min(100,yo.vida+30); else { yo.mun[c.t]+=c.t==="escopeta"?12:60; yo.arma=c.t; }
+        K.aviso(COSAS[c.t].txt,"#"+COSAS[c.t].col.toString(16).padStart(6,"0"),1); K.tono(880,0.12,"triangle",0.06,1.5); escena.remove(c.m); hud(); return false; }
+      if(c.vida<=0){ escena.remove(c.m); return false; } return true; });
+  }
+  dolor.style.opacity=Math.max(0,parseFloat(dolor.style.opacity||0)-dt*2);
+  K.moverChispas(dt);
+  caidos=caidos.filter(c=>{ c.t+=dt; c.m.rotation.x=-Math.min(1,c.t*3)*Math.PI/2; c.m.position.y=-Math.max(0,c.t-1)*1.5; if(c.t>2.2){ escena.remove(c.m); return false; } return true; });
+  zombis.forEach(z=>{ const u=z.m.userData, a=Math.sin(z.fase)*0.55; u.piernaI.rotation.x=a; u.piernaD.rotation.x=-a; u.brazoI.rotation.x=Math.PI/2.1+Math.sin(z.fase*0.5)*0.15; u.brazoD.rotation.x=Math.PI/2.1-Math.sin(z.fase*0.5)*0.15;
+    z.m.position.set(z.x,-1.9*TIPOS[z.tipo].esc*z.sube,z.z); z.m.rotation.y=z.ang||0; z.m.rotation.z=Math.sin(z.fase*0.5)*0.08;
+    u.torso.material.emissive.setHex(z.golpe>0?0xff2020:0); if(z.golpe>0) z.golpe-=dt; });
+  if(yo){ const a=Math.atan2(apunta.x-yo.x,apunta.z-yo.z); yoM.position.set(yo.x,0,yo.z); yoM.rotation.y=a+Math.PI; const s=Math.sin(yo.fase)*0.6; yoM.userData.piernaI.rotation.x=s; yoM.userData.piernaD.rotation.x=-s;
+    linterna.position.set(yo.x,2.2,yo.z); linterna.target.position.set(yo.x+Math.sin(a)*8,0,yo.z+Math.cos(a)*8); luzYo.position.set(yo.x,3,yo.z);
+    cam.position.set(yo.x,14.5,yo.z+8.5); cam.lookAt(yo.x,0,yo.z-0.8); }
+  else { cam.position.set(Math.sin(t*0.1)*20,16,Math.cos(t*0.1)*20); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+addEventListener("pointerdown",e=>{ if(estado!=="jugando"||e.target.tagName==="BUTTON"||K.esPalanca(e)) return; dedo=e.pointerId; puntero={clientX:e.clientX,clientY:e.clientY}; disparando=true; });
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse"||e.pointerId===dedo) puntero={clientX:e.clientX,clientY:e.clientY}; });
+addEventListener("pointerup",e=>{ if(e.pointerId===dedo){ dedo=null; disparando=false; } });
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; const k=e.key.toLowerCase(); if(k==="1") cambiar("pistola"); if(k==="2") cambiar("escopeta"); if(k==="3") cambiar("metra");
+  if(k==="q"){ const l=["pistola","escopeta","metra"].filter(a=>a==="pistola"||yo.mun[a]>0); cambiar(l[(l.indexOf(yo.arma)+1)%l.length]); } });
+K.pantallas({titulo:"ZOMBIS 3D",texto:"Es de noche y los zombis salen de la tierra. Aguanta todas las oleadas que puedas. Los <b style='color:#ff5b6e'>corredores</b> son rápidos, los <b style='color:#b6ff00'>gordos</b> aguantan mucho y cada 5 oleadas sale un <b style='color:#ff3bd4'>jefe gigante</b>. Recoge las cajas que dejan: vida, escopeta y metralleta.",
+  teclas:"WASD o flechas: moverte · mouse: apuntar · clic (mantener) o ESPACIO: disparar · 1 2 3 o Q: cambiar arma · en el celu: dedo izquierdo mueve, dedo derecho apunta y dispara",boton:"A SOBREVIVIR",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

@@ -118,7 +118,11 @@ canvas.k3d{display:block;touch-action:none}
   K.tecla = {};
   addEventListener("keydown", e => { const k = e.key.toLowerCase(); K.tecla[k] = true; if (k.startsWith("arrow") || k === " ") e.preventDefault(); });
   addEventListener("keyup", e => { K.tecla[e.key.toLowerCase()] = false; });
-  K.ejes = () => ({ x: (K.tecla.arrowright || K.tecla.d ? 1 : 0) - (K.tecla.arrowleft || K.tecla.a ? 1 : 0), y: (K.tecla.arrowup || K.tecla.w ? 1 : 0) - (K.tecla.arrowdown || K.tecla.s ? 1 : 0) });
+  K.ejes = () => {
+    const x = (K.tecla.arrowright || K.tecla.d ? 1 : 0) - (K.tecla.arrowleft || K.tecla.a ? 1 : 0), y = (K.tecla.arrowup || K.tecla.w ? 1 : 0) - (K.tecla.arrowdown || K.tecla.s ? 1 : 0);
+    if (!x && !y && K.palancaXY) return { x: K.palancaXY.x, y: K.palancaXY.y };
+    return { x, y };
+  };
 
   /* ---------- material de neón y chispas ---------- */
   K.neon = (col, brillo) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: brillo != null ? brillo : 0.45, roughness: 0.45 });
@@ -126,6 +130,85 @@ canvas.k3d{display:block;touch-action:none}
   K.chispas = [];
   K.explota = (escena, pos, col, n, fuerza) => { for (let i = 0; i < (n || 14); i++) { const m = new THREE.Mesh(geoChispa, new THREE.MeshBasicMaterial({ color: col })); m.position.copy(pos); escena.add(m); const f = fuerza || 6; K.chispas.push({ m, escena, v: new THREE.Vector3((Math.random() - 0.5) * f, Math.random() * f, (Math.random() - 0.5) * f), vida: 0.7 }); } };
   K.moverChispas = (dt) => { K.chispas.forEach(c => { c.vida -= dt; c.v.y -= 12 * dt; c.m.position.addScaledVector(c.v, dt); }); K.chispas = K.chispas.filter(c => { if (c.vida <= 0) { c.escena.remove(c.m); return false; } return true; }); };
+
+  /* ---------- muñeco 3D (zombis, vaqueros, ninjas...). Mira hacia -z ---------- */
+  K.persona = (o) => {
+    o = o || {};
+    const g = new THREE.Group(), mat = c => new THREE.MeshLambertMaterial({ color: c });
+    const piel = mat(o.piel != null ? o.piel : 0xf0c8a0), ropa = mat(o.ropa != null ? o.ropa : 0x3b7bff), pant = mat(o.pantalon != null ? o.pantalon : 0x333344);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.35), ropa); torso.position.y = 1.05; g.add(torso);
+    const cabeza = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), piel); cabeza.position.y = 1.65; g.add(cabeza);
+    const miembro = (w, h, m, x, y) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), m); p.position.y = -h / 2; piv.add(p); g.add(piv); return piv; };
+    const brazoI = miembro(0.18, 0.65, ropa, -0.4, 1.38), brazoD = miembro(0.18, 0.65, ropa, 0.4, 1.38);
+    const piernaI = miembro(0.22, 0.7, pant, -0.15, 0.7), piernaD = miembro(0.22, 0.7, pant, 0.15, 0.7);
+    [-0.1, 0.1].forEach(x => { const ojo = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.02), new THREE.MeshBasicMaterial({ color: o.ojos != null ? o.ojos : 0x111111 })); ojo.position.set(x, 1.7, -0.22); g.add(ojo); });
+    g.userData = { cabeza, torso, brazoI, brazoD, piernaI, piernaD };
+    return g;
+  };
+  K.caminar = (g, fase, amp) => { const u = g.userData, a = Math.sin(fase) * (amp != null ? amp : 0.6); u.piernaI.rotation.x = a; u.piernaD.rotation.x = -a; u.brazoI.rotation.x = -a * 0.8; u.brazoD.rotation.x = a * 0.8; };
+
+  /* ---------- mira en el centro de la pantalla ---------- */
+  K.mira = (color) => {
+    const c = color || "#fff", m = document.createElement("div"); m.id = "mira";
+    m.style.cssText = "position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid " + c + ";border-radius:50%;pointer-events:none;z-index:4;box-shadow:0 0 6px #000";
+    m.innerHTML = "<div style='position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:" + c + ";border-radius:50%'></div>";
+    document.body.appendChild(m); return m;
+  };
+
+  /* ---------- barras (vida, energía...) debajo del marcador ---------- */
+  K.barra = (id, color, etiqueta) => {
+    let c = K.$("barras"); if (!c) { c = document.createElement("div"); c.id = "barras"; c.style.cssText = "position:absolute;top:44px;left:16px;display:flex;flex-direction:column;gap:5px;pointer-events:none;z-index:3"; document.body.appendChild(c); }
+    const b = document.createElement("div"); b.style.cssText = "width:170px;height:13px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);overflow:hidden;position:relative";
+    b.innerHTML = "<div id='" + id + "' style='height:100%;width:100%;background:" + color + ";box-shadow:0 0 8px " + color + "'></div>" + (etiqueta ? "<span style='position:absolute;left:6px;top:-1px;font-size:10px;font-weight:900;color:#fff;text-shadow:0 0 3px #000'>" + etiqueta + "</span>" : "");
+    c.appendChild(b);
+  };
+  K.llenar = (id, f) => { const e = K.$(id); if (e) e.style.width = Math.max(0, Math.min(1, f)) * 100 + "%"; };
+
+  /* ---------- palanca táctil: un dedo en la mitad izquierda mueve (se suma a K.ejes) ---------- */
+  K.palancaXY = null;
+  K.palanca = () => {
+    const base = document.createElement("div"), bola = document.createElement("div");
+    base.style.cssText = "position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);display:none;pointer-events:none;z-index:6";
+    bola.style.cssText = "position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.4)";
+    base.appendChild(bola); document.body.appendChild(base);
+    let id = null, cx = 0, cy = 0;
+    addEventListener("pointerdown", e => { if (e.pointerType !== "touch" || id !== null || e.clientX > innerWidth * 0.45 || e.target.tagName === "BUTTON") return; id = e.pointerId; cx = e.clientX; cy = e.clientY; base.style.display = "block"; base.style.left = cx - 55 + "px"; base.style.top = cy - 55 + "px"; K.palancaXY = { x: 0, y: 0 }; });
+    addEventListener("pointermove", e => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy), m = 45; if (d > m) { dx *= m / d; dy *= m / d; } bola.style.left = 35 + dx + "px"; bola.style.top = 35 + dy + "px"; K.palancaXY = { x: dx / m, y: -dy / m }; });
+    const suelta = e => { if (e.pointerId !== id) return; id = null; base.style.display = "none"; K.palancaXY = null; };
+    addEventListener("pointerup", suelta); addEventListener("pointercancel", suelta);
+  };
+  /* el dedo que maneja la palanca no debe disparar */
+  K.esPalanca = e => e.pointerType === "touch" && e.clientX < innerWidth * 0.45;
+  K.tactil = matchMedia("(pointer:coarse)").matches;
+
+  /* ---------- botón grande para el celular (solo aparece en pantallas táctiles) ---------- */
+  K.botonTactil = (txt, alApretar, alSoltar, abajo, derecha) => {
+    const b = document.createElement("button"); b.textContent = txt;
+    b.style.cssText = "position:absolute;bottom:" + (abajo || 24) + "px;right:" + (derecha || 24) + "px;width:78px;height:78px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.35);color:#fff;font-size:26px;z-index:7;touch-action:none;display:" + (K.tactil ? "block" : "none");
+    b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); alApretar && alApretar(); });
+    if (alSoltar) { b.addEventListener("pointerup", alSoltar); b.addEventListener("pointercancel", alSoltar); }
+    document.body.appendChild(b); return b;
+  };
+
+  /* ---------- cámara en primera persona: puntero bloqueado en PC, arrastrar el dedo (mitad derecha) en el celu ---------- */
+  K.mirar = (o) => {
+    o = o || {};
+    const s = { yaw: o.yaw || 0, pitch: 0, sens: o.sens || 0.0022, bloq: false, max: o.max || 1.3 };
+    const lienzo = document.querySelector("canvas.k3d");
+    const tope = () => { s.pitch = Math.max(-s.max, Math.min(s.max, s.pitch)); };
+    s.bloquear = () => { if (K.tactil) return; try { const p = lienzo.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} };
+    lienzo.addEventListener("mousedown", () => { if (!s.bloq && (!o.activo || o.activo())) s.bloquear(); });
+    document.addEventListener("pointerlockchange", () => { s.bloq = document.pointerLockElement === lienzo; if (!s.bloq && o.alSoltar) o.alSoltar(); });
+    addEventListener("mousemove", e => { if (!s.bloq && !(e.buttons & 1)) return; const f = s.sens * (o.zoom ? o.zoom() : 1); s.yaw -= e.movementX * f; s.pitch -= e.movementY * f; tope(); });
+    let dedo = null, px = 0, py = 0;
+    addEventListener("pointerdown", e => { if (e.pointerType !== "touch" || dedo !== null || e.clientX < innerWidth * 0.45 || e.target.tagName === "BUTTON") return; dedo = e.pointerId; px = e.clientX; py = e.clientY; });
+    addEventListener("pointermove", e => { if (e.pointerId !== dedo) return; const f = 0.005 * (o.zoom ? o.zoom() : 1); s.yaw -= (e.clientX - px) * f; s.pitch -= (e.clientY - py) * f; tope(); px = e.clientX; py = e.clientY; });
+    const suelta = e => { if (e.pointerId === dedo) dedo = null; }; addEventListener("pointerup", suelta); addEventListener("pointercancel", suelta);
+    s.aplicar = (cam, pos) => { if (pos) cam.position.copy(pos); cam.rotation.set(s.pitch, s.yaw, 0, "YXZ"); };
+    s.adelante = () => new THREE.Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
+    s.derecha = () => new THREE.Vector3(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
+    return s;
+  };
 
   /* ---------- botón lateral del mouse: avisa a EDTU para volver atrás ---------- */
   ["mousedown", "mouseup", "auxclick"].forEach(ev => {
