@@ -56,7 +56,7 @@ input.cod{font-size:32px;letter-spacing:12px}
 <div class="holo" id="pInicio">
   <h1>MK3</h1><div class="sub" style="letter-spacing:4px;font-family:Orbitron">COMBATE DE MECHAS · HOLO</div>
   <div class="jug" style="justify-content:center;border:0" id="yoInfo"></div>
-  <button class="hb" id="empezar">⚔ OFFLINE</button>
+  <button class="hb" id="bOffline">⚔ OFFLINE</button>
   <button class="hb" id="bOnline">🌐 ONLINE</button>
   <button class="hb sec" id="bHangar">🛠 HANGAR · PERSONALIZAR</button>
   <p>Mouse: mirar · clic: disparar · WASD: moverte · ESPACIO: propulsores · SHIFT: impulso · clic derecho o E (mantener y soltar): misiles · TAB: tabla</p>
@@ -275,7 +275,7 @@ $("bEntrarCod").onclick=()=>{ const c=$("inCodigo").value; if(!/^\d{6}$/.test(c)
 $("bSalirSala").onclick=aMenu; $("bMenu").onclick=aMenu; $("salirOn").onclick=aMenu;
 $("bIniciar").onclick=()=>{ if(!RED.host) return; const pl={dura:DURA,meta:META,n:Math.floor(Math.random()*1e6)}; enviar("inicio",pl); iniciarOnline(pl); };
 $("bOtra").onclick=()=>{ if(modo==="offline"){ empezarOffline(); return; } if(!RED.host) return; const pl={dura:DURA,meta:META,n:Math.floor(Math.random()*1e6)}; enviar("inicio",pl); iniciarOnline(pl); };
-$("empezar").onclick=()=>empezarOffline();
+$("bOffline").onclick=()=>empezarOffline();
 
 /* =================== estado del juego =================== */
 let yo=null, st=null, yoM=null, enemigos=[], balas=[], misiles=[], efectos=[], ronda=0, puntos=0, pausa=0, disparando=false, fijando=false, fijados=[], fijaT=0, rotos=0, temblor=0, reloj=0, verTabla=false, ultimoGolpe=null;
