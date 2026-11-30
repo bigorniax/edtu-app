@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Abeja 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
+#flecha{position:absolute;top:50px;left:50%;margin-left:-45px;width:90px;text-align:center;pointer-events:none;z-index:3;font-weight:900;color:#ffd12e;text-shadow:0 0 8px #000}
+#flecha div{font-size:30px;line-height:1}</style></head>
+<body>
+<div id="dolor"></div><div id="flecha"><div>🏠</div><span id="flechaT"></span></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_abeja3d_mejor", V=THREE.Vector3, MUNDO=70, CAP=5, DIA=120;
+const {render,escena,cam,sol}=K.escena({fondo:0xa8dcff,niebla:[40,140],fov:62,lejos:300,suelo:0x5aaa42,amb:0.95,sol:0.8});
+K.hud(["nivelT","mielT","vidasT"],["acento","dorado",""]); K.barra("polenB","#ffd12e","POLEN"); K.barra("tarroB","#ff9a2a","MIEL DEL DÍA"); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- jardín ----
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0x6aba4a)); pasto.rotation.x=-Math.PI/2; escena.add(pasto);
+const estanque=new THREE.Mesh(new THREE.CircleGeometry(10,32),L(0x3a8ad8)); estanque.rotation.x=-Math.PI/2; estanque.position.set(25,0.05,25); escena.add(estanque);
+for(let k=0;k<6;k++){ const a=k/6*Math.PI*2; const h=new THREE.Mesh(new THREE.CircleGeometry(1.4,10),L(0x3aa03a)); h.rotation.x=-Math.PI/2; h.position.set(25+Math.cos(a)*6,0.08,25+Math.sin(a)*6); escena.add(h); }
+const nP=900, hierba=new THREE.InstancedMesh(new THREE.ConeGeometry(0.12,0.8,4),L(0x4a9a3a),nP), mt=new THREE.Matrix4(); for(let k=0;k<nP;k++){ mt.makeTranslation((Math.random()-0.5)*MUNDO*2.2,0.4,(Math.random()-0.5)*MUNDO*2.2); hierba.setMatrixAt(k,mt); } escena.add(hierba);
+// árbol con la colmena
+const COLMENA=new V(-20,7,-20); const arbol=new THREE.Group(); const tr=new THREE.Mesh(new THREE.CylinderGeometry(1,1.4,12,10),L(0x6a4022)); tr.position.y=6; arbol.add(tr); for(let k=0;k<6;k++){ const c=new THREE.Mesh(new THREE.SphereGeometry(4+Math.random()*2,12,10),L(0x3a8a3a)); c.position.set((Math.random()-0.5)*6,13+Math.random()*3,(Math.random()-0.5)*6); arbol.add(c); } arbol.position.set(COLMENA.x-2.5,0,COLMENA.z); escena.add(arbol);
+const colmena=new THREE.Group(); for(let k=0;k<5;k++){ const r=1.4-Math.abs(k-2)*0.3; const a=new THREE.Mesh(new THREE.TorusGeometry(r,0.35,8,18),L(0xe8b040)); a.rotation.x=Math.PI/2; a.position.y=(k-2)*0.6; colmena.add(a); }
+const entrada=new THREE.Mesh(new THREE.CircleGeometry(0.4,12),new THREE.MeshBasicMaterial({color:0x2a1a0a})); entrada.position.set(0,-0.5,1.4); colmena.add(entrada); colmena.position.copy(COLMENA); escena.add(colmena);
+const aroC=new THREE.Mesh(new THREE.TorusGeometry(2.6,0.1,8,32),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.6})); aroC.position.copy(COLMENA); escena.add(aroC);
+for(let k=0;k<12;k++){ const a=Math.random()*Math.PI*2, r=MUNDO+5+Math.random()*30; const t2=new THREE.Mesh(new THREE.CylinderGeometry(0.8,1,10,8),L(0x6a4022)); t2.position.set(Math.cos(a)*r,5,Math.sin(a)*r); escena.add(t2); const c=new THREE.Mesh(new THREE.SphereGeometry(5,10,8),L(0x2f7a32)); c.position.set(t2.position.x,12,t2.position.z); escena.add(c); }
+// flores
+const COLF=[0xff5a7a,0xffd12e,0xa05aff,0xff8a2a,0xffffff,0x3bdcff], flores=[];
+for(let k=0;k<45;k++){ let x,z; do{ x=(Math.random()-0.5)*MUNDO*1.8; z=(Math.random()-0.5)*MUNDO*1.8; }while(Math.hypot(x-25,z-25)<12||Math.hypot(x-COLMENA.x,z-COLMENA.z)<6);
+  const g=new THREE.Group(), h=1.2+Math.random()*2.2; const tallo=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,h,5),L(0x3a8a2a)); tallo.position.y=h/2; g.add(tallo); const col=COLF[k%6];
+  for(let p=0;p<6;p++){ const a=p/6*Math.PI*2; const pe=new THREE.Mesh(new THREE.SphereGeometry(0.35,8,6),L(col)); pe.scale.set(1,0.3,0.6); pe.position.set(Math.cos(a)*0.42,h,Math.sin(a)*0.42); pe.rotation.y=-a; g.add(pe); }
+  const cen=new THREE.Mesh(new THREE.SphereGeometry(0.25,10,8),new THREE.MeshLambertMaterial({color:0xffb020,emissive:0x8a5a00})); cen.position.y=h+0.05; g.add(cen);
+  g.position.set(x,0,z); escena.add(g); flores.push({g,p:new V(x,h,z),cen,polen:true,t:0}); }
+// ---- abeja ----
+function abejaM(esAvispa){ const g=new THREE.Group(); const am=L(esAvispa?0xffc020:0xffd12e), ne=L(0x1a1a1a);
+  const c=new THREE.Mesh(new THREE.SphereGeometry(0.45,14,10),am); c.scale.set(0.85,0.85,1.3); g.add(c); for(const z of [-0.15,0.25]){ const f=new THREE.Mesh(new THREE.TorusGeometry(0.38,0.07,6,16),ne); f.position.z=z; g.add(f); }
+  if(esAvispa){ const ag=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.4,6),ne); ag.rotation.x=Math.PI/2; ag.position.z=0.75; g.add(ag); }
+  const cab=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),ne); cab.position.z=-0.6; g.add(cab); for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshBasicMaterial({color:esAvispa?0xff2020:0xffffff})); o.position.set(s*0.14,0.08,-0.82); g.add(o);
+    const an=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,0.4,4),ne); an.position.set(s*0.1,0.35,-0.7); an.rotation.x=-0.5; g.add(an); }
+  const alas=[]; for(const s of [-1,1]){ const a=new THREE.Mesh(new THREE.SphereGeometry(0.4,10,6),new THREE.MeshLambertMaterial({color:0xddf4ff,transparent:true,opacity:0.6})); a.geometry.translate(s*0.35,0,0); a.scale.set(1,0.08,0.55); a.position.set(s*0.12,0.35,-0.1); g.add(a); alas.push(a); }
+  g.userData.alas=alas; escena.add(g); return g; }
+const abeja=abejaM(false); const polenM=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),L(0xffa020)); polenM.position.set(0,-0.35,0.1); abeja.add(polenM);
+// rana
+function ranaM(){ const g=new THREE.Group(), v=L(0x3ab03a); const c=new THREE.Mesh(new THREE.SphereGeometry(0.8,12,10),v); c.scale.set(1,0.7,1.1); c.position.y=0.5; g.add(c); for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.SphereGeometry(0.22,10,8),L(0xffffff)); o.position.set(s*0.35,1.05,-0.45); g.add(o); const pu=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshBasicMaterial({color:0x111111})); pu.position.set(s*0.35,1.08,-0.64); g.add(pu); }
+  const lengua=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,1,6),L(0xff5a7a)); lengua.geometry.translate(0,0.5,0); lengua.rotation.x=-Math.PI/2; lengua.position.set(0,0.6,-0.7); lengua.scale.y=0.01; g.add(lengua); g.userData.lengua=lengua; escena.add(g); return g; }
+// ---- estado ----
+let estado="menu", yo=null, avispas=[], ranas=[], nivel=1, miel=0, mielDia=0, meta=0, vidas=3, tiempo=DIA, t=0, dashT=0, dashCD=0, subeT=false, bajaT=false;
+function hud(){ K.pon("nivelT","DÍA "+nivel+" · ⏱ "+Math.ceil(tiempo)); K.pon("mielT","🍯 "+miel); K.pon("vidasT","🐝".repeat(Math.max(0,vidas))); if(yo){ K.llenar("polenB",yo.polen/CAP); K.llenar("tarroB",mielDia/meta); } }
+function nuevoDia(){ avispas.forEach(a=>escena.remove(a.g)); ranas.forEach(r=>escena.remove(r.g)); avispas=[]; ranas=[]; meta=8+nivel*4; mielDia=0; tiempo=DIA; flores.forEach(f=>{ f.polen=true; f.cen.material.color.setHex(0xffb020); });
+  for(let k=0;k<1+nivel;k++){ const c=new V((Math.random()-0.5)*80,3+Math.random()*4,(Math.random()-0.5)*80); avispas.push({g:abejaM(true),c,p:c.clone(),a:Math.random()*6,r:8+Math.random()*10,caza:0,cd:0,vel:5+nivel*0.5}); }
+  for(let k=0;k<Math.min(5,1+Math.floor(nivel/1.5));k++){ const a=k/5*Math.PI*2; const g=ranaM(); const p=new V(25+Math.cos(a)*6,0.1,25+Math.sin(a)*6); g.position.copy(p); ranas.push({g,p,cd:1,lengua:0,obj:null}); }
+  K.aviso("DÍA "+nivel+" · ¡junta "+meta+" de miel! 🍯","#ffd12e",2.4); hud(); }
+function empezar(){ yo={p:new V(COLMENA.x+4,4,COLMENA.z+4),yaw:Math.PI*0.75,v:new V(),polen:0,inv:0}; nivel=1; miel=0; vidas=3; estado="jugando"; nuevoDia(); }
+function picar(txt){ if(yo.inv>0) return; vidas--; yo.inv=2; const perdido=yo.polen; yo.polen=0; K.$("dolor").style.opacity=1; K.tono(120,0.4,"sawtooth",0.07,0.5); K.aviso(txt+(perdido?" (se te cayó el polen)":""),"#ff3b5c",1.6); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=miel>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,miel); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DEL VUELO!","Llegaste al día "+nivel+" · "+miel+" de miel · récord "+K.leer(CLAVE)),900); } }
+function zumbido(){ if(estado!=="jugando"||dashCD>0) return; dashT=0.45; dashCD=1.6; K.tono(220,0.3,"sawtooth",0.04,1.8); }
+K.bucle(dt=>{ t+=dt; aroC.rotation.z+=dt; aroC.material.opacity=0.4+0.3*Math.sin(t*4);
+  if(estado==="jugando"&&yo){ tiempo-=dt; dashT-=dt; dashCD-=dt; yo.inv-=dt;
+    const e=K.ejes(); yo.yaw-=e.x*2.4*dt; const f=new V(-Math.sin(yo.yaw),0,-Math.cos(yo.yaw)); const vel=(dashT>0?16:8.5)*(yo.polen>=CAP?0.85:1);
+    const meta2=f.clone().multiplyScalar(e.y*vel); if(K.tecla[" "]||subeT) meta2.y=5; else if(K.tecla.shift||bajaT) meta2.y=-5; yo.v.lerp(meta2,Math.min(1,dt*4)); yo.p.addScaledVector(yo.v,dt);
+    yo.p.y=Math.max(0.6,Math.min(22,yo.p.y)); yo.p.x=Math.max(-MUNDO,Math.min(MUNDO,yo.p.x)); yo.p.z=Math.max(-MUNDO,Math.min(MUNDO,yo.p.z));
+    // flores
+    flores.forEach(fl=>{ if(!fl.polen){ fl.t-=dt; if(fl.t<=0){ fl.polen=true; fl.cen.material.color.setHex(0xffb020); } return; } if(yo.polen<CAP&&fl.p.distanceTo(yo.p)<1.3){ fl.polen=false; fl.t=18; fl.cen.material.color.setHex(0x8a6a3a); yo.polen++; K.tono(700+yo.polen*100,0.08,"triangle",0.05,1.3); K.explota(escena,fl.p.clone().add(new V(0,0.3,0)),0xffd12e,8,2); if(yo.polen>=CAP) K.aviso("¡Canasta llena! Vuelve a la colmena 🏠","#ffd12e",1.4); } });
+    if(yo.polen>0&&yo.p.distanceTo(COLMENA)<3){ const n=yo.polen; miel+=n; mielDia+=n; yo.polen=0; K.fanfarria(); K.aviso("🍯 +"+n+" de miel","#ff9a2a",1.2);
+      if(mielDia>=meta&&tiempo>0){ const b=Math.ceil(tiempo/10); miel+=b; K.aviso("¡META DEL DÍA! +"+b+" de premio 🌻","#3bff8a",2.4); nivel++; setTimeout(()=>{ if(estado==="jugando") nuevoDia(); },2400); tiempo=99; } }
+    if(tiempo<=0){ estado="fin"; const nuevo=miel>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,miel); K.finJuego("¡SE HIZO DE NOCHE!","No alcanzaste la meta del día "+nivel+" ("+mielDia+"/"+meta+") · total "+miel+" de miel · récord "+K.leer(CLAVE)); }
+    // avispas
+    avispas.forEach(a=>{ a.cd-=dt; const d=a.p.distanceTo(yo.p); if(d<10&&a.caza<=0&&a.cd<=0&&yo.inv<=0) a.caza=4; let m;
+      if(a.caza>0){ a.caza-=dt; m=yo.p.clone(); if(a.caza<=0) a.cd=4; } else { a.a+=dt*0.6; m=a.c.clone().add(new V(Math.cos(a.a)*a.r,Math.sin(a.a*2)*1.5,Math.sin(a.a)*a.r)); }
+      const dir=m.sub(a.p); if(dir.length()>0.1){ dir.normalize(); a.p.addScaledVector(dir,(a.caza>0?a.vel:4)*dt); a.g.rotation.y=Math.atan2(-dir.x,-dir.z); }
+      a.g.position.copy(a.p); a.g.userData.alas.forEach((w,k)=>w.rotation.z=(k?1:-1)*Math.sin(t*50)*0.5);
+      if(d<1&&a.caza>0){ picar("¡TE PICÓ UNA AVISPA! 🐝"); a.caza=0; a.cd=5; } });
+    // ranas del estanque
+    ranas.forEach(r=>{ r.cd-=dt; const d=Math.hypot(yo.p.x-r.p.x,yo.p.z-r.p.z); r.g.rotation.y=Math.atan2(-(yo.p.x-r.p.x),-(yo.p.z-r.p.z));
+      if(r.lengua>0){ r.lengua-=dt; const k=Math.sin((1-r.lengua/0.5)*Math.PI); r.g.userData.lengua.scale.y=Math.max(0.01,k*r.alc); r.g.userData.lengua.rotation.x=-Math.PI/2+r.inc;
+        if(k>0.85&&yo.p.distanceTo(r.obj)<1.2) picar("¡TE ATRAPÓ UNA RANA! 🐸"); }
+      else if(d<7&&yo.p.y<4&&r.cd<=0){ r.lengua=0.5; r.cd=2; r.obj=yo.p.clone(); r.alc=r.obj.distanceTo(r.p.clone().setY(0.6)); r.inc=Math.atan2(r.obj.y-0.6,Math.hypot(r.obj.x-r.p.x,r.obj.z-r.p.z)); K.tono(500,0.1,"square",0.03,0.4); } });
+    // flecha: a la colmena si hay polen, si no a la flor más cercana
+    const obj=yo.polen>=CAP||(yo.polen>0&&!flores.some(f=>f.polen&&f.p.distanceTo(yo.p)<15))?COLMENA:(flores.filter(f=>f.polen).sort((a,b)=>a.p.distanceTo(yo.p)-b.p.distanceTo(yo.p))[0]||{p:COLMENA}).p; const rel=obj.clone().sub(yo.p);
+    K.$("flecha").firstChild.textContent=obj===COLMENA?"🏠":"🌼"; K.$("flecha").firstChild.style.transform="rotate("+Math.atan2(rel.dot(new V(Math.cos(yo.yaw),0,-Math.sin(yo.yaw))),rel.dot(f))+"rad)"; K.pon("flechaT",Math.round(rel.length())+" m");
+    // atardecer
+    const k=1-tiempo/DIA; const cielo=new THREE.Color(0xa8dcff).lerp(new THREE.Color(0xff9a6a),Math.max(0,k-0.7)*3); escena.background.copy(cielo); escena.fog.color.copy(cielo);
+    hud(); }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(yo){ abeja.position.copy(yo.p); abeja.position.y+=Math.sin(t*6)*0.08; abeja.rotation.set(0,yo.yaw,0); abeja.userData.alas.forEach((w,k)=>w.rotation.z=(k?1:-1)*Math.sin(t*60)*0.6); polenM.visible=yo.polen>0; polenM.scale.setScalar(0.6+yo.polen*0.15); abeja.visible=!(yo.inv>0&&Math.floor(t*12)%2===0);
+    const f=new V(-Math.sin(yo.yaw),0,-Math.cos(yo.yaw)); cam.position.lerp(yo.p.clone().addScaledVector(f,-7).add(new V(0,3,0)),Math.min(1,dt*5)); if(cam.position.y<0.8) cam.position.y=0.8; cam.lookAt(yo.p.clone().addScaledVector(f,3).add(new V(0,0.5,0))); }
+  else { cam.position.set(Math.sin(t*0.15)*30,10,Math.cos(t*0.15)*30); cam.lookAt(0,2,0); abeja.position.set(Math.sin(t)*6,4,Math.cos(t)*6); abeja.rotation.y=-t; abeja.userData.alas.forEach((w,k)=>w.rotation.z=(k?1:-1)*Math.sin(t*60)*0.6); }
+  render.render(escena,cam);
+});
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="e"||k==="q") zumbido(); }); render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") zumbido(); });
+K.botonTactil("⬆",()=>{ subeT=true; },()=>{ subeT=false; },110,24); K.botonTactil("⬇",()=>{ bajaT=true; },()=>{ bajaT=false; },24,24); K.botonTactil("💨",zumbido,null,24,110);
+K.pantallas({titulo:"ABEJA 3D",texto:"¡Eres una abejita! 🐝 Vuela hasta las <b>flores</b> y pasa por su centro para juntar <b style='color:#ffd12e'>polen</b> (caben 5). Llévalo a la <b>colmena 🏠</b> del árbol para hacer miel 🍯. Cada día hay una meta antes de que anochezca. Cuidado con las <b>avispas</b> (escapa con el zumbido 💨) y con las <b>ranas</b> 🐸 del estanque: ¡no vueles bajito cerca de ellas!",
+  teclas:"W/S: adelante y atrás · A/D: girar · ESPACIO: subir · SHIFT: bajar · E o clic: zumbido veloz · en el celu: palanca, ⬆ ⬇ y 💨",boton:"¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" de miel"});
+</script>
+</body></html>
