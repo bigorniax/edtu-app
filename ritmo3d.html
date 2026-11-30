@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Ritmo 3D</title>
+<style>#juicio{position:absolute;left:0;right:0;top:38%;text-align:center;font-weight:900;font-size:34px;pointer-events:none;z-index:3;text-shadow:0 0 14px currentColor}
+#combo{position:absolute;left:0;right:0;top:46%;text-align:center;font-weight:900;font-size:22px;color:#fff;pointer-events:none;z-index:3;text-shadow:0 0 8px #000}
+#teclas{position:absolute;left:0;right:0;bottom:0;height:34%;display:flex;z-index:4}
+@media (pointer:fine){#teclas{left:24%;right:24%}}
+#teclas div{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;font-weight:900;font-size:18px;color:rgba(255,255,255,.55);text-shadow:0 0 6px #000}</style></head>
+<body>
+<div id="juicio"></div><div id="combo"></div><div id="teclas"><div>D</div><div>F</div><div>J</div><div>K</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3bd8");
+const CLAVE="edtu_ritmo3d_mejor", V=THREE.Vector3, VEL=26, HZ=0, ANTES=2.6, CARRIL=[-3,-1,1,3], COLS=[0xff3b5c,0xffd12e,0x3bff8a,0x3bdcff];
+const ESCALA=[261.6,293.7,329.6,392,440,523.3,587.3,659.3,784,880];
+const {render,escena,cam}=K.escena({fondo:0x0a0420,niebla:[40,120],fov:60,lejos:300,suelo:0x200840,amb:0.8,sol:0.4});
+K.hud(["cancionT","puntosT","precisionT"],["acento","dorado",""]); K.barra("vidaB","#3bff8a","ENERGÍA");
+// ---- escenario synthwave ----
+const autopista=new THREE.Mesh(new THREE.PlaneGeometry(8.4,400),new THREE.MeshBasicMaterial({color:0x14082a})); autopista.rotation.x=-Math.PI/2; autopista.position.z=-190; escena.add(autopista);
+[-4.2,-2,0,2,4.2].forEach((x,i)=>{ const l=new THREE.Mesh(new THREE.PlaneGeometry(i%4===0?0.18:0.06,400),new THREE.MeshBasicMaterial({color:i%4===0?0xff3bd8:0x6a3aa8})); l.rotation.x=-Math.PI/2; l.position.set(x,0.01,-190); escena.add(l); });
+const grid=new THREE.GridHelper(400,80,0xff3bd8,0x5a1a8a); grid.position.set(0,-0.6,-150); escena.add(grid);
+const solC=document.createElement("canvas"); solC.width=solC.height=256; const sc=solC.getContext("2d"); const gs=sc.createLinearGradient(0,0,0,256); gs.addColorStop(0,"#ffe25a"); gs.addColorStop(0.6,"#ff3bd8"); gs.addColorStop(1,"#a01ad8"); sc.fillStyle=gs; sc.beginPath(); sc.arc(128,128,126,0,7); sc.fill();
+sc.globalCompositeOperation="destination-out"; for(let k=0;k<7;k++){ sc.fillRect(0,150+k*15,256,3+k*1.3); }
+const sol=new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(solC),transparent:true,fog:false})); sol.position.set(0,22,-200); escena.add(sol);
+for(let k=0;k<14;k++){ const l=k%2?-1:1, h=8+Math.random()*30; const m=new THREE.Mesh(new THREE.ConeGeometry(10+Math.random()*10,h,4),new THREE.MeshBasicMaterial({color:0x2a0a4a,wireframe:false})); m.position.set(l*(30+Math.random()*50),h/2-0.6,-60-Math.random()*140); escena.add(m);
+  const w=new THREE.Mesh(m.geometry,new THREE.MeshBasicMaterial({color:0xff3bd8,wireframe:true})); w.position.copy(m.position); escena.add(w); }
+// línea de golpe y botones
+const pads=CARRIL.map((x,i)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.85,0.15,28),new THREE.MeshBasicMaterial({color:COLS[i],transparent:true,opacity:0.35})); m.position.set(x,0.08,HZ); escena.add(m);
+  const aro=new THREE.Mesh(new THREE.TorusGeometry(0.9,0.07,8,32),new THREE.MeshBasicMaterial({color:COLS[i]})); aro.rotation.x=Math.PI/2; aro.position.set(x,0.12,HZ); escena.add(aro); return {m,aro,luz:0}; });
+const notaG=new THREE.CylinderGeometry(0.75,0.75,0.3,24), notaMs=COLS.map(c=>new THREE.MeshBasicMaterial({color:c})), brilloG=new THREE.CylinderGeometry(0.45,0.45,0.32,16), brilloM=new THREE.MeshBasicMaterial({color:0xffffff});
+// ---- audio de la batería y el bajo (se generan) ----
+function bombo(){ K.tono(110,0.18,"sine",0.12,0.35); } function platillo(){ K.tono(5200+Math.random()*800,0.04,"square",0.012); } function caja(){ K.tono(220,0.1,"triangle",0.05,0.6); K.tono(3000,0.06,"square",0.015,0.8); }
+// ---- canción ----
+let estado="menu", notas=[], cancion=0, bpm=100, largo=0, tSong=0, inicioT=0, puntos=0, combo=0, maxCombo=0, vida=1, golpes=0, total=0, ultimoBeat=-1, bajo=[], t=0, juicioT=0, fin=false;
+function generar(){ notas=[]; bpm=96+cancion*10; const b=60/bpm, compases=20+cancion*2; largo=compases*4*b+2;
+  const raiz=[0,3,4,2,0,4,3,1]; bajo=[];
+  let ultimo=-1, lane=Math.random()*4|0, dens=Math.min(0.9,0.35+cancion*0.1);
+  for(let c=1;c<compases;c++){ const r=raiz[c%8]; bajo.push(r);
+    for(let s=0;s<8;s++){ const tt=2.4+(c*4+s/2)*b; let p=s%2===0?0.75:dens*0.6; if(c%4===3&&s>=6) p=0.9; if(Math.random()>p) continue; if(tt-ultimo<Math.max(0.16,b/2-0.01)) continue;
+      lane=Math.max(0,Math.min(3,lane+[-1,1,-2,2,0][Math.random()*5|0])); if(Math.random()<0.15) lane=Math.random()*4|0; notas.push({t:tt,lane,tono:ESCALA[Math.min(9,lane+(r%3)*2)],m:null,estado:0}); ultimo=tt;
+      if(cancion>=2&&s%4===0&&Math.random()<0.18+cancion*0.04){ const o=(lane+2)%4; notas.push({t:tt,lane:o,tono:ESCALA[Math.min(9,o+(r%3)*2)],m:null,estado:0}); } } }
+  total=notas.length; }
+function nuevaCancion(){ notas.forEach(n=>n.m&&escena.remove(n.m)); cancion++; generar(); tSong=-1.5; ultimoBeat=-1; fin=false; K.aviso("CANCIÓN "+cancion+" · "+bpm+" BPM","#ff3bd8",2); }
+function hud(){ K.pon("cancionT","CANCIÓN "+cancion); K.pon("puntosT","⭐ "+puntos); K.pon("precisionT",total?Math.round(golpes/Math.max(1,notas.filter(n=>n.estado).length)*100)+"%":""); K.llenar("vidaB",vida); K.$("combo").textContent=combo>=5?"COMBO "+combo:""; }
+function empezar(){ cancion=0; puntos=0; combo=0; maxCombo=0; vida=1; golpes=0; estado="jugando"; nuevaCancion(); hud(); }
+function juicio(txt,col){ const j=K.$("juicio"); j.textContent=txt; j.style.color=col; juicioT=0.5; }
+function pulsar(l){ if(estado!=="jugando") return; pads[l].luz=0.12; let mejor=null, md=0.16;
+  notas.forEach(n=>{ if(n.estado||n.lane!==l) return; const d=Math.abs(n.t-tSong); if(d<md){ md=d; mejor=n; } });
+  if(!mejor){ K.tono(140,0.05,"square",0.02); return; }
+  mejor.estado=1; if(mejor.m){ escena.remove(mejor.m); } golpes++; combo++; maxCombo=Math.max(maxCombo,combo); const mult=1+Math.min(3,Math.floor(combo/10));
+  let p, txt, col; if(md<0.05){ p=300; txt="¡PERFECTO!"; col="#ffd12e"; } else if(md<0.1){ p=100; txt="¡BIEN!"; col="#3bff8a"; } else { p=50; txt="OK"; col="#3bdcff"; }
+  puntos+=p*mult; vida=Math.min(1,vida+0.02); juicio(txt+(mult>1?" x"+mult:""),col); K.tono(mejor.tono,0.25,"triangle",0.07); K.tono(mejor.tono*2,0.12,"sine",0.025);
+  K.explota(escena,new V(CARRIL[l],0.4,HZ),COLS[l],10,6); hud(); }
+function fallar(){ combo=0; vida-=0.07; juicio("FALLÉ","#ff3b5c"); K.tono(90,0.12,"sawtooth",0.03,0.6); hud();
+  if(vida<=0&&estado==="jugando"){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SE CORTÓ LA MÚSICA!","Llegaste a la canción "+cancion+" · combo máximo "+maxCombo+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); } }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){ tSong+=dt; const b=60/bpm, beat=Math.floor(tSong/b);
+    if(beat!==ultimoBeat&&tSong>0&&tSong<largo-1.5){ ultimoBeat=beat; const bb=beat%4; if(bb===0||bb===2) bombo(); if(bb===1||bb===3) caja(); const r=bajo[Math.floor((tSong-2.4)/(4*b))+0]; if(r!=null) K.tono(ESCALA[r]/4,b*0.9,"sawtooth",0.025); sol.scale.setScalar(1.04); grid.material.opacity=1; }
+    if(Math.floor(tSong/(b/2))!==Math.floor((tSong-dt)/(b/2))&&tSong>0&&tSong<largo-1.5) platillo();
+    sol.scale.lerp(new V(1,1,1),Math.min(1,dt*6));
+    notas.forEach(n=>{ if(n.estado) return; const dz=(n.t-tSong);
+      if(dz<ANTES&&!n.m){ n.m=new THREE.Mesh(notaG,notaMs[n.lane]); const br=new THREE.Mesh(brilloG,brilloM); n.m.add(br); escena.add(n.m); }
+      if(n.m){ n.m.position.set(CARRIL[n.lane],0.25,HZ-dz*VEL); }
+      if(dz<-0.16){ n.estado=2; if(n.m) escena.remove(n.m); fallar(); } });
+    if(!fin&&tSong>largo){ fin=true; const prec=Math.round(golpes/Math.max(1,total)*100); const b2=500*cancion; puntos+=b2; K.aviso("¡CANCIÓN COMPLETA! +"+b2+" 🎵","#ffd12e",2.5); K.fanfarria(); vida=Math.min(1,vida+0.3); golpes=0; setTimeout(()=>{ if(estado==="jugando") nuevaCancion(); },2800); }
+    hud(); }
+  pads.forEach((p,i)=>{ p.luz-=dt; p.m.material.opacity=p.luz>0?0.95:0.35; p.aro.scale.setScalar(p.luz>0?1.15:1); });
+  if(juicioT>0){ juicioT-=dt; K.$("juicio").style.opacity=Math.min(1,juicioT*3); }
+  K.moverChispas(dt); grid.position.z=-150+((t*VEL)%5);
+  const vert=innerHeight>innerWidth; cam.position.set(0,vert?7:5.2,vert?8.5:6.5); cam.lookAt(0,0,-14);
+  render.render(escena,cam);
+});
+const MAPA={d:0,f:1,j:2,k:3,arrowleft:0,arrowdown:1,arrowup:2,arrowright:3,"1":0,"2":1,"3":2,"4":3,a:0,s:1,l:3};
+addEventListener("keydown",e=>{ if(e.repeat) return; const l=MAPA[e.key.toLowerCase()]; if(l!=null) pulsar(l); });
+[...document.querySelectorAll("#teclas div")].forEach((d,i)=>d.addEventListener("pointerdown",e=>{ e.preventDefault(); pulsar(i); }));
+K.pantallas({titulo:"RITMO 3D",texto:"¡Toca la música! 🎵 Las notas de colores bajan por la autopista de neón. Aprieta la tecla de su carril <b>justo cuando la nota pasa por el círculo</b>: si le achuntas, suena la melodía. ¡Haz combos para multiplicar los puntos! Si fallas muchas, se acaba la energía. Cada canción es más rápida.",
+  teclas:"D F J K (o flechas, o 1 2 3 4) para los 4 carriles · en el celu: toca la parte de abajo de la pantalla en cada carril",boton:"¡A TOCAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
