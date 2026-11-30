@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Ovni 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
+.marca{position:absolute;pointer-events:none;z-index:3;transform:translate(-50%,-50%);font-size:16px;text-shadow:0 0 6px #000}</style></head>
+<body>
+<div id="dolor"></div><div id="marcas"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bff8a");
+const CLAVE="edtu_ovni3d_mejor", V=THREE.Vector3, ALT=12, RAD=3.4, MUNDO=95;
+const {render,escena,cam}=K.escena({fondo:0x1a2450,niebla:[60,170],fov:58,lejos:400,suelo:0x2a4a2a,amb:0.62,sol:0.45});
+K.hud(["nivelT","cuotaT","puntosT"],["acento","",""]); K.$("puntosT").className="dorado"; K.barra("escudoB","#3bdcff","ESCUDO"); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c}), ang=a=>{ while(a>Math.PI) a-=Math.PI*2; while(a<-Math.PI) a+=Math.PI*2; return a; };
+// ---- granja ----
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(800,800),L(0x4f8a35)); pasto.rotation.x=-Math.PI/2; escena.add(pasto);
+for(let k=0;k<16;k++){ const w=18+Math.random()*24, d=18+Math.random()*24, x=(Math.random()-0.5)*170, z=(Math.random()-0.5)*170; const f=new THREE.Mesh(new THREE.PlaneGeometry(w,d),L([0x8a6a3a,0xc8b048,0x6a9a3a,0x9a7a4a][k%4])); f.rotation.x=-Math.PI/2; f.position.set(x,0.02+k*0.002,z); escena.add(f); }
+const posteG=new THREE.BoxGeometry(0.2,1.2,0.2), tablaG=new THREE.BoxGeometry(0.1,0.15,4), madera=L(0x8a6a4a);
+function cerca(x,z,largo,rot){ const g=new THREE.Group(); for(let i=0;i<=largo/4;i++){ const p=new THREE.Mesh(posteG,madera); p.position.set(0,0.6,i*4-largo/2); g.add(p); if(i<largo/4) for(const y of [0.5,1]){ const t=new THREE.Mesh(tablaG,madera); t.position.set(0,y,i*4+2-largo/2); g.add(t); } } g.position.set(x,0,z); g.rotation.y=rot; escena.add(g); }
+cerca(-30,0,40,0); cerca(30,0,40,0); cerca(0,-20,60,Math.PI/2); cerca(0,20,60,Math.PI/2);
+function granero(x,z,r){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.BoxGeometry(10,7,14),L(0xb02a22)); b.position.y=3.5; g.add(b);
+  const tg=new THREE.Group(); const prisma=new THREE.Mesh(new THREE.CylinderGeometry(5.8,5.8,14.4,3,1),L(0x3a3a40)); prisma.rotation.x=Math.PI/2; prisma.rotation.y=0; tg.add(prisma); tg.rotation.z=Math.PI/2; tg.position.y=8.4; tg.scale.set(0.55,1,1); g.add(tg);
+  const pu=new THREE.Mesh(new THREE.BoxGeometry(4,5,0.2),L(0xf2f2f2)); pu.position.set(0,2.5,7.05); g.add(pu); g.position.set(x,0,z); g.rotation.y=r; escena.add(g); }
+granero(-55,-40,0.4); granero(60,45,-2.2);
+for(const [x,z] of [[-44,-52],[70,30]]){ const s=new THREE.Mesh(new THREE.CylinderGeometry(3,3,14,14),L(0xc8ccd4)); s.position.set(x,7,z); escena.add(s); const d=new THREE.Mesh(new THREE.SphereGeometry(3,14,8,0,Math.PI*2,0,Math.PI/2),L(0x8a9098)); d.position.set(x,14,z); escena.add(d); }
+const casa=new THREE.Mesh(new THREE.BoxGeometry(9,6,8),L(0xf2e6c8)); casa.position.set(40,3,-55); escena.add(casa); const te=new THREE.Mesh(new THREE.ConeGeometry(7,4,4),L(0x6a3a2a)); te.rotation.y=Math.PI/4; te.position.set(40,8,-55); escena.add(te);
+for(let k=0;k<60;k++){ const a=Math.random()*Math.PI*2, r=MUNDO+5+Math.random()*60, x=Math.cos(a)*r, z=Math.sin(a)*r; const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.5,3,6),L(0x5a3a22)); tr.position.set(x,1.5,z); escena.add(tr); const co=new THREE.Mesh(new THREE.SphereGeometry(2.6,8,6),L(0x2f7a32)); co.position.set(x,4.6,z); escena.add(co); }
+const estrellas=new THREE.BufferGeometry(), ep=[]; for(let k=0;k<500;k++){ const a=Math.random()*Math.PI*2, b=Math.random()*1.2+0.15, r=300; ep.push(Math.cos(a)*Math.cos(b)*r,Math.sin(b)*r,Math.sin(a)*Math.cos(b)*r); } estrellas.setAttribute("position",new THREE.Float32BufferAttribute(ep,3));
+const cielo=new THREE.Points(estrellas,new THREE.PointsMaterial({color:0xffffff,size:1.4,fog:false})); escena.add(cielo);
+const luna=new THREE.Mesh(new THREE.SphereGeometry(14,20,14),new THREE.MeshBasicMaterial({color:0xf8f2d8,fog:false})); luna.position.set(-160,140,-260); escena.add(luna);
+// ---- ovni ----
+const ovni=new THREE.Group(); const metal=new THREE.MeshPhongMaterial({color:0xb8c0cc,shininess:80,specular:0xffffff});
+const disco=new THREE.Mesh(new THREE.SphereGeometry(4,28,14),metal); disco.scale.y=0.24; ovni.add(disco);
+const anillo=new THREE.Mesh(new THREE.TorusGeometry(3.9,0.18,8,40),new THREE.MeshPhongMaterial({color:0x6a7484})); anillo.rotation.x=Math.PI/2; ovni.add(anillo);
+const cupula=new THREE.Mesh(new THREE.SphereGeometry(1.8,20,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshPhongMaterial({color:0x7af0ff,transparent:true,opacity:0.45,shininess:120})); cupula.position.y=0.6; ovni.add(cupula);
+const alien=new THREE.Group(); const cab=new THREE.Mesh(new THREE.SphereGeometry(0.62,14,10),L(0x6af05a)); cab.scale.set(1,1.15,1); alien.add(cab);
+for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),new THREE.MeshBasicMaterial({color:0x050505})); o.scale.set(1,1.5,0.6); o.position.set(s*0.25,0.08,0.52); o.rotation.z=s*0.4; alien.add(o); }
+alien.position.y=1.15; ovni.add(alien);
+const lucesO=[]; for(let k=0;k<12;k++){ const a=k/12*Math.PI*2, m=new THREE.MeshBasicMaterial({color:0xffffff}); const l=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),m); l.position.set(Math.cos(a)*3.6,-0.25,Math.sin(a)*3.6); ovni.add(l); lucesO.push(m); }
+const panza=new THREE.Mesh(new THREE.CircleGeometry(1.4,20),new THREE.MeshBasicMaterial({color:0x3bff8a})); panza.rotation.x=Math.PI/2; panza.position.y=-0.95; ovni.add(panza);
+const rayoG=new THREE.CylinderGeometry(1.2,RAD,ALT,24,1,true); rayoG.translate(0,-ALT/2,0);
+const rayoM=new THREE.MeshBasicMaterial({color:0x3bff8a,transparent:true,opacity:0.28,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const rayo=new THREE.Mesh(rayoG,rayoM); rayo.position.y=-0.9; rayo.visible=false; ovni.add(rayo);
+const luzR=new THREE.PointLight(0x3bff8a,0,22); luzR.position.y=-4; ovni.add(luzR);
+escena.add(ovni);
+const sombra=new THREE.Mesh(new THREE.CircleGeometry(RAD,28),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.3,depthWrite:false})); sombra.rotation.x=-Math.PI/2; sombra.position.y=0.06; escena.add(sombra);
+const aroS=new THREE.Mesh(new THREE.RingGeometry(RAD-0.15,RAD,32),new THREE.MeshBasicMaterial({color:0x3bff8a,transparent:true,opacity:0.7})); aroS.rotation.x=-Math.PI/2; aroS.position.y=0.07; escena.add(aroS);
+// ---- animales ----
+function animal(tipo){ const g=new THREE.Group(), cuerpoC=tipo==="cerdo"?0xf2a0b0:tipo==="oveja"?0xf4f4f0:0xf6f6f6;
+  const c=new THREE.Mesh(tipo==="oveja"?new THREE.SphereGeometry(0.85,10,8):new THREE.BoxGeometry(1.1,0.9,1.8),L(cuerpoC)); c.position.y=1.05; if(tipo==="oveja") c.scale.set(1,0.85,1.2); g.add(c);
+  const h=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.7),L(tipo==="oveja"?0x2a2a2a:cuerpoC)); h.position.set(0,1.35,-1.1); g.add(h);
+  if(tipo==="vaca"){ for(let k=0;k<4;k++){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.4,0.5),L(0x1a1a1a)); m.position.set((Math.random()<0.5?-1:1)*0.36,1.05+(Math.random()-0.5)*0.4,(Math.random()-0.5)*1.3); m.scale.x=0.6; g.add(m); }
+    for(const s of [-1,1]){ const cu=new THREE.Mesh(new THREE.ConeGeometry(0.08,0.35,5),L(0xeee0c0)); cu.position.set(s*0.22,1.8,-1.05); g.add(cu); } const ho=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.3,0.2),L(0xf0a0a8)); ho.position.set(0,1.2,-1.48); g.add(ho); }
+  if(tipo==="cerdo"){ const ho=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.15,10),L(0xe07a90)); ho.rotation.x=Math.PI/2; ho.position.set(0,1.3,-1.5); g.add(ho); }
+  for(const sx of [-0.35,0.35]) for(const sz of [-0.6,0.6]){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.6,0.22),L(tipo==="oveja"?0x2a2a2a:cuerpoC)); p.position.set(sx,0.3,sz); g.add(p); }
+  escena.add(g); return g; }
+const PUNTOS={vaca:100,cerdo:90,oveja:80,jeep:150,tanque:300};
+// ---- ejército ----
+const verde=L(0x4a5a2a), oscuro=L(0x2a3320);
+function vehiculo(tipo){ const g=new THREE.Group(), tan=tipo==="tanque";
+  const b=new THREE.Mesh(new THREE.BoxGeometry(tan?3.2:2.2,tan?1.2:1,tan?5:3.8),verde); b.position.y=tan?1.1:1; g.add(b);
+  if(tan){ for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.BoxGeometry(0.8,1,5.4),oscuro); o.position.set(s*1.7,0.6,0); g.add(o); } }
+  else for(const s of [-1,1]) for(const zz of [-1.2,1.2]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.4,10),L(0x111111)); r.rotation.z=Math.PI/2; r.position.set(s*1.15,0.5,zz); g.add(r); }
+  const torre=new THREE.Group(); torre.position.y=tan?2.1:1.7; g.add(torre); const tb=new THREE.Mesh(new THREE.BoxGeometry(tan?1.9:0.9,tan?0.8:0.6,tan?2.2:0.9),oscuro); torre.add(tb);
+  const canon=new THREE.Group(); torre.add(canon); const cn=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,tan?3:2,8),L(0x222820)); cn.rotation.x=-Math.PI/2; cn.position.z=-(tan?1.5:1); canon.add(cn);
+  g.userData={torre,canon}; escena.add(g); return g; }
+const balaG=new THREE.SphereGeometry(0.35,10,8), balaM=new THREE.MeshBasicMaterial({color:0xff3b3b}), balaM2=new THREE.MeshBasicMaterial({color:0xffaa22});
+const laserM=new THREE.MeshBasicMaterial({color:0x3bff8a,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending});
+// ---- estado ----
+let estado="menu", yo=null, cosas=[], balas=[], laseres=[], puntos=0, nivel=1, cuota=0, abducidos=0, t=0, rayoOn=false, rayoTactil=false, laserCD=0, tEj=0, golpeT=0, pausa=0;
+function libre(lejos){ for(let k=0;k<40;k++){ const p=new V((Math.random()-0.5)*2*(MUNDO-8),0,(Math.random()-0.5)*2*(MUNDO-8)); if(!yo||Math.hypot(p.x-yo.p.x,p.z-yo.p.z)>lejos) return p; } return new V(0,0,0); }
+function nuevoAnimal(){ const tipo=["vaca","vaca","cerdo","oveja"][Math.random()*4|0]; const g=animal(tipo); const c={tipo,g,p:libre(25),y:0,vy:0,yaw:Math.random()*6,dest:null,animal:true,hp:1}; cosas.push(c); }
+function nuevoVehiculo(tipo){ const a=Math.random()*Math.PI*2; const p=new V(Math.cos(a)*(MUNDO+10),0,Math.sin(a)*(MUNDO+10)); const c={tipo,g:vehiculo(tipo),p,y:0,vy:0,yaw:0,dest:null,animal:false,hp:tipo==="tanque"?200:100,cd:1.5+Math.random()*2,reT:0}; cosas.push(c); K.aviso(tipo==="tanque"?"¡LLEGÓ UN TANQUE! 🛡️":"¡JEEP DEL EJÉRCITO! 🚙","#ff3b5c",1.2); }
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("cuotaT","🐄 "+abducidos+"/"+cuota); K.pon("puntosT","⭐ "+puntos); if(yo) K.llenar("escudoB",yo.escudo/100); }
+function nivelNuevo(){ cuota=5+nivel*2; abducidos=0; tEj=nivel>1?2:6; K.aviso("NIVEL "+nivel+" · ¡ABDUCE "+cuota+" ANIMALES! 🛸","#3bff8a",2.4); hud(); }
+function empezar(){ cosas.forEach(c=>escena.remove(c.g)); balas.forEach(b=>escena.remove(b.m)); laseres.forEach(l=>escena.remove(l.m)); cosas=[]; balas=[]; laseres=[];
+  yo={p:new V(0,ALT,10),v:new V(),escudo:100,quieto:0}; puntos=0; nivel=1; pausa=0; for(let k=0;k<16;k++) nuevoAnimal(); estado="jugando"; nivelNuevo(); }
+function herir(n){ if(estado!=="jugando") return; yo.escudo-=n; yo.quieto=0; K.$("dolor").style.opacity=1; K.tono(110,0.25,"sawtooth",0.07,0.5); hud();
+  if(yo.escudo<=0){ yo.escudo=0; estado="fin"; K.explota(escena,yo.p.clone(),0x3bff8a,50,14); K.explota(escena,yo.p.clone(),0xffffff,30,10); ovni.visible=false; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+    setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡OVNI DERRIBADO!","Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),1300); } }
+function romper(c,txt){ c.muerto=true; escena.remove(c.g); K.explota(escena,c.p.clone().setY(c.y+1.5),0xff8a1a,30,10); K.explota(escena,c.p.clone().setY(c.y+1.5),0x333333,14,7); K.tono(70,0.6,"sawtooth",0.08,0.4); const pts=c.tipo==="tanque"?120:60; puntos+=pts; K.aviso(txt+" +"+pts,"#ffd12e",1.2); }
+function disparaLaser(){ if(estado!=="jugando"||laserCD>0) return; let m=null, md=48; cosas.forEach(c=>{ if(c.animal||c.muerto) return; const d=c.p.clone().setY(c.y+1.5).distanceTo(yo.p); if(d<md){ md=d; m=c; } }); if(!m) return;
+  laserCD=0.35; const a=yo.p.clone().add(new V(0,-0.9,0)), b=m.p.clone().setY(m.y+1.4), L2=a.distanceTo(b); const g=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,L2,6),laserM); g.position.copy(a).lerp(b,0.5); g.quaternion.setFromUnitVectors(new V(0,1,0),b.clone().sub(a).normalize()); escena.add(g); laseres.push({m:g,vida:0.12});
+  K.tono(1400,0.12,"square",0.04,0.3); K.explota(escena,b,0x3bff8a,8,6); m.hp-=34; if(m.hp<=0) romper(m,m.tipo==="tanque"?"¡TANQUE DESTRUIDO!":"¡JEEP DESTRUIDO!"); }
+K.bucle(dt=>{ t+=dt; laserCD-=dt;
+  lucesO.forEach((m,k)=>m.color.setHSL(((k/12)+t*0.6)%1,1,0.6)); cielo.rotation.y+=dt*0.004;
+  if(estado==="jugando"){
+    const e=K.ejes(), on=rayoOn||rayoTactil; rayo.visible=on; luzR.intensity=on?1.6:0; rayoM.opacity=0.22+0.08*Math.sin(t*20);
+    const vmax=on?6.5:12; yo.v.lerp(new V(e.x,0,-e.y).multiplyScalar(vmax),Math.min(1,dt*3)); yo.p.addScaledVector(yo.v,dt); yo.p.x=Math.max(-MUNDO,Math.min(MUNDO,yo.p.x)); yo.p.z=Math.max(-MUNDO,Math.min(MUNDO,yo.p.z));
+    yo.p.y=ALT+Math.sin(t*2)*0.3; yo.quieto+=dt; if(yo.quieto>5&&yo.escudo<100){ yo.escudo=Math.min(100,yo.escudo+2*dt); }
+    if(on&&Math.random()<dt*8) K.tono(300+Math.sin(t*6)*80,0.08,"sine",0.012);
+    // animales, vehículos y el rayo tractor
+    cosas.forEach(c=>{ if(c.muerto) return; const dh=Math.hypot(c.p.x-yo.p.x,c.p.z-yo.p.z), enRayo=on&&dh<RAD*(0.6+0.4*Math.max(0,1-c.y/ALT));
+      if(enRayo){ const sube=c.animal?4.2:c.tipo==="jeep"?2.4:1.5; c.vy=sube; c.y+=sube*dt; c.p.x+=(yo.p.x-c.p.x)*Math.min(1,dt*2); c.p.z+=(yo.p.z-c.p.z)*Math.min(1,dt*2); c.g.rotation.y+=dt*2;
+        if(c.y>=ALT-2.2){ c.muerto=true; escena.remove(c.g); const pts=PUNTOS[c.tipo]; puntos+=pts; K.explota(escena,yo.p.clone().add(new V(0,-1,0)),0x3bff8a,14,5); K.tono(900,0.1,"triangle",0.06,2); K.tono(1300,0.12,"triangle",0.05,1.5);
+          if(c.animal){ abducidos++; K.aviso({vaca:"🐄",cerdo:"🐷",oveja:"🐑"}[c.tipo]+" ¡ABDUCIDA! +"+pts,"#3bff8a",1); } else K.aviso((c.tipo==="tanque"?"🛡️ ¡TANQUE":"🚙 ¡JEEP")+" ABDUCIDO! +"+pts,"#ffd12e",1.3); }
+        return; }
+      if(c.y>0){ c.vy-=16*dt; c.y+=c.vy*dt; if(c.y<=0){ const golpe=-c.vy; c.y=0; c.vy=0; if(!c.animal&&golpe>11){ romper(c,"¡LO SOLTASTE DESDE ARRIBA!"); return; } if(c.animal&&golpe>4){ c.vy=golpe*0.3; c.y=0.01; } } }
+      if(c.y>0.05){ c.g.position.set(c.p.x,c.y,c.p.z); return; }
+      if(c.animal){ // pasear o arrancar del ovni
+        const huye=dh<12&&on; if(huye){ const d=new V(c.p.x-yo.p.x,0,c.p.z-yo.p.z).normalize(); c.p.addScaledVector(d,3.2*dt); c.yaw=Math.atan2(-d.x,-d.z); c.fase=(c.fase||0)+dt*12; }
+        else { if(!c.dest||Math.hypot(c.dest.x-c.p.x,c.dest.z-c.p.z)<1) c.dest=c.p.clone().add(new V((Math.random()-0.5)*20,0,(Math.random()-0.5)*20)); const d=c.dest.clone().sub(c.p).setY(0); if(Math.random()<dt*0.3) c.pasto=2+Math.random()*3; if(c.pasto>0){ c.pasto-=dt; } else { d.normalize(); c.p.addScaledVector(d,1.1*dt); c.yaw=Math.atan2(-d.x,-d.z); c.fase=(c.fase||0)+dt*6; } }
+        c.p.x=Math.max(-MUNDO,Math.min(MUNDO,c.p.x)); c.p.z=Math.max(-MUNDO,Math.min(MUNDO,c.p.z)); c.g.position.set(c.p.x,Math.abs(Math.sin(c.fase||0))*0.12,c.p.z); c.g.rotation.y=c.yaw; }
+      else { // vehículo: se acerca y dispara
+        c.reT-=dt; if(!c.dest||c.reT<=0||Math.hypot(c.dest.x-yo.p.x,c.dest.z-yo.p.z)>34){ const a=Math.random()*Math.PI*2, r=16+Math.random()*10; c.dest=new V(yo.p.x+Math.cos(a)*r,0,yo.p.z+Math.sin(a)*r); c.reT=5+Math.random()*3; }
+        const d=c.dest.clone().sub(c.p).setY(0), dist=d.length(); if(dist>2){ d.normalize(); const sp=c.tipo==="tanque"?4.5:8.5; c.p.addScaledVector(d,sp*dt); c.yaw+=(ang(Math.atan2(-d.x,-d.z)-c.yaw))*Math.min(1,dt*3); }
+        c.g.position.set(c.p.x,0,c.p.z); c.g.rotation.y=c.yaw;
+        const u=c.g.userData, a=yo.p.clone().sub(c.p); u.torre.rotation.y=Math.atan2(-a.x,-a.z)-c.yaw; u.canon.rotation.x=Math.atan2(a.y,Math.hypot(a.x,a.z));
+        c.cd-=dt; if(c.cd<=0&&Math.hypot(a.x,a.z)<55){ c.cd=(c.tipo==="tanque"?3.4:2.6)*Math.max(0.6,1-nivel*0.05);
+          const o=c.p.clone().add(new V(0,c.tipo==="tanque"?2.1:1.7,0)), meta=yo.p.clone().addScaledVector(yo.v,Math.hypot(a.x,a.z)/26*(0.6+Math.random()*0.6)), dir=meta.sub(o).normalize();
+          const n=c.tipo==="tanque"?2:1; for(let k=0;k<n;k++){ const m=new THREE.Mesh(balaG,c.tipo==="tanque"?balaM2:balaM); m.position.copy(o).addScaledVector(dir,1.5+k*1.6); escena.add(m); balas.push({m,v:dir.clone().multiplyScalar(26),vida:4,dmg:c.tipo==="tanque"?14:9}); }
+          K.tono(160,0.15,"square",0.04,0.6); } } });
+    cosas=cosas.filter(c=>!c.muerto);
+    while(cosas.filter(c=>c.animal).length<16) nuevoAnimal();
+    // el ejército llega cada vez más seguido
+    tEj-=dt; const ejercito=cosas.filter(c=>!c.animal).length; if(tEj<=0){ tEj=Math.max(4,13-nivel*1.5); if(ejercito<2+nivel) nuevoVehiculo(nivel>=2&&Math.random()<0.25+nivel*0.08?"tanque":"jeep"); }
+    if(abducidos>=cuota&&pausa<=0){ const b=250*nivel; puntos+=b; pausa=3; K.aviso("¡MISIÓN CUMPLIDA! +"+b+" 👽","#ffd12e",2.5); K.fanfarria(); }
+    if(pausa>0){ pausa-=dt; if(pausa<=0){ nivel++; nivelNuevo(); } }
+    hud();
+  } else { rayo.visible=false; luzR.intensity=0; }
+  balas.forEach(b=>{ b.vida-=dt; b.m.position.addScaledVector(b.v,dt); if(yo&&estado==="jugando"&&b.m.position.distanceTo(yo.p)<3.8&&Math.abs(b.m.position.y-yo.p.y)<2){ b.vida=0; herir(b.dmg); K.explota(escena,b.m.position.clone(),0xff5a3b,10,6); } if(b.vida<=0) escena.remove(b.m); }); balas=balas.filter(b=>b.vida>0);
+  laseres.forEach(l=>{ l.vida-=dt; if(l.vida<=0) escena.remove(l.m); }); laseres=laseres.filter(l=>l.vida>0);
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(yo){ ovni.position.copy(yo.p); ovni.rotation.y+=dt*0.8; ovni.rotation.z=-yo.v.x*0.02; ovni.rotation.x=yo.v.z*0.02; alien.rotation.y=-ovni.rotation.y;
+    sombra.position.set(yo.p.x,0.06,yo.p.z); aroS.position.set(yo.p.x,0.07,yo.p.z);
+    cam.position.lerp(new V(yo.p.x,yo.p.y+20,yo.p.z+21),Math.min(1,dt*4)); cam.lookAt(yo.p.x,1,yo.p.z-3); }
+  else { ovni.position.set(Math.sin(t*0.3)*20,ALT,Math.cos(t*0.3)*20); ovni.rotation.y+=dt; cam.position.set(0,26,48); cam.lookAt(0,4,0); }
+  render.render(escena,cam);
+});
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando"||K.esPalanca(e)||e.pointerType!=="mouse") return; if(e.button===2) disparaLaser(); else rayoOn=true; });
+addEventListener("pointerup",e=>{ if(e.pointerType==="mouse"&&e.button!==2) rayoOn=false; }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k===" ") rayoOn=true; if(k==="e"||k==="f") disparaLaser(); });
+addEventListener("keyup",e=>{ if(e.key===" ") rayoOn=false; });
+K.botonTactil("🛸",()=>{ rayoTactil=true; },()=>{ rayoTactil=false; },24,24); K.botonTactil("⚡",disparaLaser,null,110,24);
+K.pantallas({titulo:"OVNI 3D",texto:"Eres un extraterrestre 👽 de visita en una granja. Ponte encima de las vacas 🐄, los chanchos 🐷 y las ovejas 🐑 y usa el <b style='color:#3bff8a'>rayo tractor</b> para subirlos a tu platillo. ¡Arrancan cuando ven el rayo! El ejército manda jeeps y tanques que te disparan: destrúyelos con tu láser ⚡ o súbelos con el rayo… ¡y suéltalos desde arriba!",
+  teclas:"WASD o flechas: volar · ESPACIO o clic (mantener): rayo tractor · E o clic derecho: láser (apunta solo) · en el celu: palanca, 🛸 y ⚡",boton:"¡A ABDUCIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
