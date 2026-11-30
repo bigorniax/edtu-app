@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Reciclaje 3D</title>
+<style>#botones{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;z-index:4}
+#botones button{cursor:pointer;width:84px;padding:8px 0;border-radius:12px;border:3px solid rgba(255,255,255,.7);color:#fff;font-weight:900;font-size:13px;text-shadow:0 0 4px #000}
+#nombre{position:absolute;left:0;right:0;top:46px;text-align:center;font-weight:900;font-size:24px;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;z-index:3}
+@media (max-width:560px){#botones button{width:62px;font-size:11px}}</style></head>
+<body>
+<div id="nombre"></div><div id="botones"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bff8a");
+const CLAVE="edtu_reciclaje3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xcfe8f0,fov:50,lejos:200,suelo:0x8a9aa8,amb:0.95,sol:0.8});
+K.hud(["nivelT","puntosT","vidasT"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c}), T=c=>new THREE.MeshPhongMaterial({color:c,transparent:true,opacity:0.65,shininess:120});
+const TACHOS=[{n:"PLÁSTICO",col:0xffd12e,css:"#d8a800",k:"1"},{n:"PAPEL",col:0x2a6ad8,css:"#2a6ad8",k:"2"},{n:"VIDRIO",col:0x2a9a4a,css:"#2a9a4a",k:"3"},{n:"LATAS",col:0x9aa0a8,css:"#7a8088",k:"4"},{n:"ORGÁNICO",col:0x8a5a2a,css:"#8a5a2a",k:"5"}];
+// ---- fábrica ----
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(80,60),L(0x9aa4ac)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(80,30),L(0xd8e4ea)); pared.position.set(0,15,-14); escena.add(pared);
+const cinta=new THREE.Group(); const banda=new THREE.Mesh(new THREE.BoxGeometry(22,0.3,2.4),L(0x2a2a30)); banda.position.y=2; cinta.add(banda);
+const rayas=[]; for(let k=0;k<22;k++){ const r=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.02,2.3),L(0x4a4a52)); r.position.set(-11+k,2.16,0); cinta.add(r); rayas.push(r); }
+for(const x of [-10,-3,4]) for(const z of [-1,1]){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.3,2,0.3),L(0x5a6a7a)); p.position.set(x,1,z); cinta.add(p); }
+cinta.position.set(-4,0,-4); escena.add(cinta);
+const zona=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.05,2.5),new THREE.MeshBasicMaterial({color:0x3bff8a,transparent:true,opacity:0.45})); zona.position.set(5.4,2.2,-4); escena.add(zona);
+const tachos=TACHOS.map((d,i)=>{ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.CylinderGeometry(1.1,0.95,2.6,20,1,true),new THREE.MeshLambertMaterial({color:d.col,side:THREE.DoubleSide})); c.position.y=1.3; g.add(c);
+  const fondo=new THREE.Mesh(new THREE.CircleGeometry(0.95,20),L(0x222222)); fondo.rotation.x=-Math.PI/2; fondo.position.y=0.2; g.add(fondo); const aro=new THREE.Mesh(new THREE.TorusGeometry(1.1,0.08,8,24),L(d.col)); aro.rotation.x=Math.PI/2; aro.position.y=2.6; g.add(aro);
+  const cc=document.createElement("canvas"); cc.width=256; cc.height=64; const x=cc.getContext("2d"); x.fillStyle="#fff"; x.font="bold 34px sans-serif"; x.textAlign="center"; x.fillText(d.n,128,44); const et=new THREE.Mesh(new THREE.PlaneGeometry(2,0.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cc),transparent:true})); et.position.set(0,1.4,1.12); g.add(et);
+  const sim=new THREE.Mesh(new THREE.TorusGeometry(0.28,0.06,6,3),new THREE.MeshBasicMaterial({color:0xffffff})); sim.position.set(0,0.8,1.12); g.add(sim);
+  g.position.set(-6+i*3.2,0,3); escena.add(g); return g; });
+// ---- objetos ----
+const OBJETOS=[
+ {n:"Botella de plástico",t:0,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.9,14),T(0x7ad0ff)); g.add(b); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.22,0.3,12),T(0x7ad0ff)); c.position.y=0.6; g.add(c); const ta=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.1,10),L(0x2a6ad8)); ta.position.y=0.8; g.add(ta); const et=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.3,14),L(0xff3b5c)); g.add(et); g.rotation.z=Math.PI/2; return g; }},
+ {n:"Envase de yogur",t:0,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.25,0.5,14),L(0xffffff)); g.add(b); const ta=new THREE.Mesh(new THREE.CylinderGeometry(0.33,0.33,0.03,14),L(0xc8c8d0)); ta.position.y=0.26; g.add(ta); return g; }},
+ {n:"Diario viejo",t:1,hacer(){ const g=new THREE.Group(); for(let k=0;k<3;k++){ const h=new THREE.Mesh(new THREE.BoxGeometry(1,0.04,0.7),L(k%2?0xe8e4d8:0xf2efe6)); h.position.y=k*0.05; h.rotation.y=k*0.05; g.add(h); } const lt=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.01,0.1),L(0x222222)); lt.position.y=0.13; g.add(lt); return g; }},
+ {n:"Caja de cartón",t:1,hacer(){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.6,0.7),L(0xc8965a)); const g=new THREE.Group(); g.add(b); const ci=new THREE.Mesh(new THREE.BoxGeometry(0.82,0.05,0.15),L(0xa8763a)); ci.position.y=0.3; g.add(ci); return g; }},
+ {n:"Botella de vidrio",t:2,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.24,0.8,14),T(0x2a9a4a)); g.add(b); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.22,0.5,12),T(0x2a9a4a)); c.position.y=0.65; g.add(c); g.rotation.z=Math.PI/2; return g; }},
+ {n:"Frasco de mermelada",t:2,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.55,14),T(0xd8f0ff)); g.add(b); const r=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.35,12),L(0xc8203a)); g.add(r); const ta=new THREE.Mesh(new THREE.CylinderGeometry(0.31,0.31,0.1,14),L(0xffd12e)); ta.position.y=0.32; g.add(ta); return g; }},
+ {n:"Lata de bebida",t:3,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.7,16),new THREE.MeshPhongMaterial({color:0xc8ccd4,shininess:100})); g.add(b); const et=new THREE.Mesh(new THREE.CylinderGeometry(0.225,0.225,0.4,16),L(0x3a8aff)); g.add(et); g.rotation.z=Math.PI/2; return g; }},
+ {n:"Tarro de conservas",t:3,hacer(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.5,16),new THREE.MeshPhongMaterial({color:0xb8bcc4,shininess:90})); g.add(b); const et=new THREE.Mesh(new THREE.CylinderGeometry(0.305,0.305,0.3,16),L(0xff8a2a)); g.add(et); return g; }},
+ {n:"Cáscara de plátano",t:4,hacer(){ const g=new THREE.Group(); for(let k=0;k<3;k++){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.05,0.7),L(0xffd84a)); p.rotation.y=k*2.1; p.position.set(Math.sin(k*2.1)*0.2,0,Math.cos(k*2.1)*0.2); g.add(p); } const c=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.2,6),L(0x6a5a2a)); c.position.y=0.1; g.add(c); return g; }},
+ {n:"Manzana mordida",t:4,hacer(){ const g=new THREE.Group(); const m=new THREE.Mesh(new THREE.SphereGeometry(0.32,14,10),L(0xd8202a)); g.add(m); const mo=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),L(0xf2e6c0)); mo.position.set(0.24,0.05,0); mo.scale.set(0.5,1,1); g.add(mo); const pa=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.15,5),L(0x5a3a1a)); pa.position.y=0.35; g.add(pa); return g; }},
+ {n:"Cáscaras de huevo",t:4,hacer(){ const g=new THREE.Group(); for(let k=0;k<3;k++){ const h=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xf2e6d0,side:THREE.DoubleSide})); h.position.set((k-1)*0.3,0,(k%2)*0.15); h.rotation.x=k; g.add(h); } return g; }}
+];
+// ---- estado ----
+let estado="menu", items=[], volando=[], puntos=0, vidas=5, nivel=1, combo=0, aciertos=0, t=0, sacarT=0, vel=1.6;
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("puntosT","⭐ "+puntos+(combo>2?"  🔥x"+Math.min(5,1+Math.floor(combo/3)):"")); K.pon("vidasT","♻️".repeat(Math.max(0,vidas))); const f=frente(); K.pon("nombre",f&&f.x>3?f.o.n:""); }
+function frente(){ return items.filter(i=>!i.fin).sort((a,b)=>b.x-a.x)[0]; }
+function empezar(){ items.forEach(i=>escena.remove(i.g)); volando.forEach(v=>escena.remove(v.g)); items=[]; volando=[]; puntos=0; vidas=5; nivel=1; combo=0; aciertos=0; vel=1.6; sacarT=0.5; estado="jugando"; K.aviso("¡Manda cada cosa a su contenedor! ♻️","#3bff8a",2.2); hud(); }
+function separar(i){ if(estado!=="jugando") return; const f=frente(); if(!f||f.x<0) return; f.fin=true; items=items.filter(x=>x!==f); const dest=tachos[i].position.clone().add(new V(0,2.8,0)); volando.push({g:f.g,a:f.g.position.clone(),b:dest,t:0,ok:f.o.t===i,o:f.o,i}); K.tono(500,0.08,"triangle",0.04,1.3); }
+function resultado(v){ escena.remove(v.g); if(v.ok){ combo++; aciertos++; const mult=Math.min(5,1+Math.floor(combo/3)); puntos+=10*mult; K.tono(900,0.1,"triangle",0.05,1.4); K.explota(escena,v.b.clone(),TACHOS[v.i].col,10,4);
+    if(aciertos%10===0){ nivel++; vel+=0.35; K.aviso("¡NIVEL "+nivel+"! La cinta va más rápido","#3bff8a",1.8); K.fanfarria(); } }
+  else { combo=0; vidas--; K.tono(130,0.4,"sawtooth",0.06,0.5); K.aviso("❌ "+v.o.n+" va en "+TACHOS[v.o.t].n,"#ff3b5c",2.2); if(vidas<=0) terminar(); } hud(); }
+function terminar(){ if(estado!=="jugando") return; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DEL TURNO!","Separaste bien "+aciertos+" cosas · nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); }
+K.bucle(dt=>{ t+=dt; rayas.forEach(r=>{ r.position.x+=vel*dt; if(r.position.x>11) r.position.x-=22; });
+  if(estado==="jugando"){ sacarT-=dt; if(sacarT<=0){ sacarT=Math.max(0.9,2.6-nivel*0.18)*(0.8+Math.random()*0.4); const o=OBJETOS[Math.random()*OBJETOS.length|0]; const g=o.hacer(); g.position.set(-14,2.5,-4); escena.add(g); items.push({o,g,x:-14,fin:false}); }
+    items.forEach(i=>{ i.x+=vel*dt; i.g.position.x=i.x; i.g.rotation.y+=dt*0.5;
+      if(i.x>7.2){ i.fin=true; i.cae=true; } }); items.filter(i=>i.cae).forEach(i=>{ volando.push({g:i.g,a:i.g.position.clone(),b:new V(9,0.2,-4),t:0,cae:true,o:i.o}); }); items=items.filter(i=>!i.fin);
+    hud(); }
+  volando.forEach(v=>{ v.t+=dt/(v.cae?0.5:0.55); const k=Math.min(1,v.t); v.g.position.copy(v.a).lerp(v.b,k); v.g.position.y+=Math.sin(k*Math.PI)*(v.cae?0.5:3); v.g.rotation.x+=dt*6;
+    if(k>=1&&!v.done){ v.done=true; if(v.cae){ escena.remove(v.g); combo=0; vidas--; K.tono(100,0.3,"sawtooth",0.05,0.5); K.aviso("¡Se cayó "+v.o.n.toLowerCase()+"! Iba en "+TACHOS[v.o.t].n,"#ff3b5c",1.8); hud(); if(vidas<=0) terminar(); } else resultado(v); } }); volando=volando.filter(v=>!v.done);
+  tachos.forEach((g,i)=>{ g.scale.setScalar(1); }); zona.material.opacity=0.3+0.2*Math.sin(t*5);
+  K.moverChispas(dt); const vert=innerHeight>innerWidth; cam.position.set(1,vert?16:9.5,vert?20:14); cam.lookAt(0.5,1.5,-1);
+  render.render(escena,cam);
+});
+K.$("botones").innerHTML=TACHOS.map((d,i)=>"<button style='background:"+d.css+"' data-i='"+i+"'>"+d.k+" · "+d.n+"</button>").join(""); [...K.$("botones").children].forEach(b=>b.onclick=()=>separar(+b.dataset.i));
+addEventListener("keydown",e=>{ const i=TACHOS.findIndex(d=>d.k===e.key); if(i>=0) separar(i); });
+render.domElement.addEventListener("pointerdown",e=>{ const r=K.rayo(e,cam); const h=r.intersectObjects(tachos,true)[0]; if(h){ let o=h.object; while(o&&!tachos.includes(o)) o=o.parent; if(o) separar(tachos.indexOf(o)); } });
+K.pantallas({titulo:"RECICLAJE 3D",texto:"¡Ayuda al planeta! 🌎 La basura llega por la cinta. Cuando la cosa llegue a la <b style='color:#3bff8a'>zona verde</b>, mándala a su contenedor: <b style='color:#d8a800'>amarillo</b> plástico, <b style='color:#2a6ad8'>azul</b> papel y cartón, <b style='color:#2a9a4a'>verde</b> vidrio, <b style='color:#7a8088'>gris</b> latas y <b style='color:#8a5a2a'>café</b> orgánico (restos de comida). ¡Si te equivocas, te explico dónde iba!",
+  teclas:"teclas 1 2 3 4 5, clic en un contenedor o los botones de abajo",boton:"¡A RECICLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
