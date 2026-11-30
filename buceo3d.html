@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Buceo 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,60,.5));opacity:0;z-index:2}
+#flecha{position:absolute;top:50px;left:50%;margin-left:-45px;width:90px;text-align:center;pointer-events:none;z-index:3;font-weight:900;color:#ffd12e;text-shadow:0 0 8px #000}
+#flecha div{font-size:32px;line-height:1}
+#aire{position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 rgba(255,0,0,0)}
+#pausaM{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#fff;background:rgba(0,0,0,.4);z-index:5;pointer-events:none}</style></head>
+<body>
+<div id="dolor"></div><div id="aire"></div><div id="flecha"><div>⬆</div><span id="flechaT"></span></div><div id="pausaM">⏸ PAUSA · haz clic para seguir</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bdcff");
+const CLAVE="edtu_buceo3d_mejor", V=THREE.Vector3, MAR=95, FONDO=-30;
+const {render,escena,cam}=K.escena({fondo:0x0a4a6a,niebla:[8,70],fov:65,lejos:200,suelo:0x0a2a3a,amb:0.7,sol:0.45});
+K.hud(["cofresT","puntosT","vidasT"],["acento","dorado",""]); K.barra("oxiB","#3bdcff","OXÍGENO"); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+let estado="menu", pausado=false;
+const ver=K.mirar({activo:()=>estado==="jugando",alSoltar:()=>{ if(estado==="jugando") pausado=true; },max:1.2});
+// ---- fondo del mar ----
+const alto=(x,z)=>FONDO+3*Math.sin(x*0.07)*Math.cos(z*0.06)+2*Math.sin(x*0.17+z*0.13)-(Math.hypot(x-40,z+30)<22?10*(1-Math.hypot(x-40,z+30)/22):0);
+const cauC=document.createElement("canvas"); cauC.width=cauC.height=128; const cc=cauC.getContext("2d"); cc.fillStyle="#8a7e5a"; cc.fillRect(0,0,128,128); cc.strokeStyle="rgba(220,240,230,.35)"; cc.lineWidth=2;
+for(let k=0;k<26;k++){ cc.beginPath(); const x=Math.random()*128, y=Math.random()*128; cc.moveTo(x,y); for(let j=0;j<4;j++) cc.quadraticCurveTo(x+(Math.random()-0.5)*50,y+(Math.random()-0.5)*50,x+(Math.random()-0.5)*40,y+(Math.random()-0.5)*40); cc.stroke(); }
+const cauT=new THREE.CanvasTexture(cauC); cauT.wrapS=cauT.wrapT=THREE.RepeatWrapping; cauT.repeat.set(24,24);
+const geoF=new THREE.PlaneGeometry(MAR*2.4,MAR*2.4,90,90); geoF.rotateX(-Math.PI/2); const pf=geoF.attributes.position; for(let i=0;i<pf.count;i++) pf.setY(i,alto(pf.getX(i),pf.getZ(i))); geoF.computeVertexNormals();
+escena.add(new THREE.Mesh(geoF,new THREE.MeshLambertMaterial({map:cauT})));
+const superficie=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshBasicMaterial({color:0x7ad8f0,transparent:true,opacity:0.55,side:THREE.DoubleSide})); superficie.rotation.x=-Math.PI/2; escena.add(superficie);
+// rayos de luz
+const rayoM=new THREE.MeshBasicMaterial({color:0xbff0ff,transparent:true,opacity:0.07,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}), rayos=[];
+for(let k=0;k<16;k++){ const m=new THREE.Mesh(new THREE.PlaneGeometry(3+Math.random()*4,40),rayoM); m.position.set((Math.random()-0.5)*120,-18,(Math.random()-0.5)*120); m.rotation.set(0,Math.random()*3,0.25); escena.add(m); rayos.push(m); }
+// corales, algas y rocas
+const CORAL=[0xff5a7a,0xff9a3a,0xb05aff,0xffd12e,0x3bdca0];
+for(let k=0;k<120;k++){ const x=(Math.random()-0.5)*MAR*1.9, z=(Math.random()-0.5)*MAR*1.9, y=alto(x,z), c=CORAL[k%5]; let m;
+  if(k%3===0){ m=new THREE.Group(); for(let j=0;j<4;j++){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.25,1.5+Math.random()*2,6),L(c)); r.position.set((Math.random()-0.5)*1.2,0.8,(Math.random()-0.5)*1.2); r.rotation.set((Math.random()-0.5)*0.8,0,(Math.random()-0.5)*0.8); m.add(r); } }
+  else if(k%3===1){ m=new THREE.Mesh(new THREE.SphereGeometry(0.8+Math.random()*1.2,10,8),L(c)); m.scale.y=0.6; }
+  else { m=new THREE.Mesh(new THREE.DodecahedronGeometry(1.5+Math.random()*3),L(0x5a6a6a)); m.scale.y=0.6; }
+  m.position.set(x,y,z); escena.add(m); }
+const algas=[]; for(let k=0;k<70;k++){ const x=(Math.random()-0.5)*MAR*1.9, z=(Math.random()-0.5)*MAR*1.9, h=3+Math.random()*6; const g=new THREE.PlaneGeometry(0.6,h,1,6); g.translate(0,h/2,0); const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0x2a9a4a,side:THREE.DoubleSide})); m.position.set(x,alto(x,z),z); m.rotation.y=Math.random()*3; escena.add(m); algas.push(m); }
+// barco hundido
+const barco=new THREE.Group(); const madera=L(0x5a3a22); const casco=new THREE.Mesh(new THREE.BoxGeometry(6,4,18),madera); casco.position.y=2; barco.add(casco); const pu=new THREE.Mesh(new THREE.BoxGeometry(5.6,0.3,17),L(0x6a4a2a)); pu.position.y=4.1; barco.add(pu);
+const mastil=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,12,8),madera); mastil.position.set(0,9,-2); mastil.rotation.z=0.5; barco.add(mastil); barco.position.set(-35,alto(-35,25)+0.5,25); barco.rotation.set(0.15,0.6,0.25); escena.add(barco);
+// arcos de roca (cuevas)
+for(const [x,z] of [[30,40],[-50,-35]]){ const y=alto(x,z); const a=new THREE.Mesh(new THREE.TorusGeometry(6,2.2,8,16,Math.PI),L(0x4a5a5a)); a.position.set(x,y,z); a.rotation.y=Math.random()*3; escena.add(a); }
+// respiraderos de burbujas
+const ventilas=[[-20,-10],[25,10],[-10,45],[45,-45],[-55,10]].map(([x,z])=>{ const y=alto(x,z); const b=new THREE.Mesh(new THREE.CylinderGeometry(1,1.6,1.2,10),L(0x3a4a4a)); b.position.set(x,y+0.4,z); escena.add(b); return new V(x,y,z); });
+const burbG=new THREE.SphereGeometry(0.15,6,4), burbM=new THREE.MeshBasicMaterial({color:0xdffaff,transparent:true,opacity:0.6}), burbujas=[];
+for(let k=0;k<160;k++){ const m=new THREE.Mesh(burbG,burbM); escena.add(m); burbujas.push({m,v:ventilas[k%ventilas.length],y:Math.random()*30,off:new V((Math.random()-0.5)*1.6,0,(Math.random()-0.5)*1.6)}); }
+// cardumen
+const pezG=new THREE.ConeGeometry(0.18,0.7,5); pezG.rotateX(Math.PI/2); const peces=new THREE.InstancedMesh(pezG,new THREE.MeshLambertMaterial({color:0xffd12e}),120); escena.add(peces); const pecesD=[];
+for(let k=0;k<120;k++){ const g=k%4; pecesD.push({c:new V([20,-30,-10,40][g],-12-g*3,[-20,10,30,-40][g]),r:4+Math.random()*4,f:Math.random()*6,v:0.6+Math.random()*0.3,dy:(Math.random()-0.5)*3}); }
+// ---- buzo ----
+const buzo=new THREE.Group(); const pb=K.persona({ropa:0x1a1a2a,pantalon:0x1a1a2a}); pb.rotation.x=-Math.PI/2; pb.position.set(0,0,0.9); buzo.add(pb);
+const tanque=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.9,10),L(0xffd12e)); tanque.position.set(0,0.4,0); tanque.rotation.x=Math.PI/2; pb.add(tanque); tanque.position.set(0,1.05,0.3); tanque.rotation.x=0;
+const masc=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.2,0.08),new THREE.MeshBasicMaterial({color:0x7ad8ff})); masc.position.set(0,1.7,-0.24); pb.add(masc);
+for(const p of [pb.userData.piernaI,pb.userData.piernaD]){ const a=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.5,0.08),L(0xff7a2a)); a.position.set(0,-0.85,-0.1); a.rotation.x=0.3; p.add(a); }
+const linterna=new THREE.SpotLight(0xfff2c8,0.7,25,0.5,0.6); linterna.position.set(0,0,0); buzo.add(linterna); const linMeta=new THREE.Object3D(); linMeta.position.set(0,0,-5); buzo.add(linMeta); linterna.target=linMeta;
+escena.add(buzo);
+// ---- cosas del nivel ----
+const cofreG=new THREE.BoxGeometry(1.4,0.9,1), tapaG=new THREE.BoxGeometry(1.45,0.35,1.05), oroM=K.neon(0xffd12e,0.6), maderaC=L(0x8a5a2a);
+const perlaG=new THREE.SphereGeometry(0.25,10,8), perlaM=K.neon(0xfff0ff,0.7);
+function medusaM(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.9,14,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xff7ad8,transparent:true,opacity:0.7,emissive:0x5a1a4a})); g.add(c);
+  const ts=[]; for(let k=0;k<6;k++){ const tg=new THREE.CylinderGeometry(0.04,0.02,2.4,4); tg.translate(0,-1.2,0); const t=new THREE.Mesh(tg,new THREE.MeshLambertMaterial({color:0xffaaf0,transparent:true,opacity:0.6})); const a=k/6*Math.PI*2; t.position.set(Math.cos(a)*0.5,0,Math.sin(a)*0.5); g.add(t); ts.push(t); } g.userData.ts=ts; escena.add(g); return g; }
+function tiburonM(){ const g=new THREE.Group(), gris=L(0x6a7a8a); const c=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),gris); c.scale.set(0.8,0.8,3); g.add(c); const pan=new THREE.Mesh(new THREE.SphereGeometry(0.95,12,8),L(0xe8eef4)); pan.scale.set(0.7,0.5,2.6); pan.position.y=-0.25; g.add(pan);
+  const al=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.4,4),gris); al.position.set(0,1.1,0.2); al.scale.z=0.3; g.add(al); const cola=new THREE.Mesh(new THREE.ConeGeometry(0.6,1.6,4),gris); cola.rotation.x=-Math.PI/2; cola.position.z=3.2; cola.scale.x=0.25; g.add(cola); g.userData.cola=cola;
+  for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,6,4),new THREE.MeshBasicMaterial({color:0x000000})); o.position.set(s*0.55,0.25,-2); g.add(o); } escena.add(g); return g; }
+let yo=null, cofres=[], perlas=[], medusas=[], tiburones=[], nivel=1, puntos=0, vidas=3, t=0, dashT=0, dashCD=0, sonarT=0;
+function lugarFondo(){ const x=(Math.random()-0.5)*MAR*1.7, z=(Math.random()-0.5)*MAR*1.7; return new V(x,alto(x,z)+0.5,z); }
+function preparar(){ cofres.forEach(c=>escena.remove(c.g)); perlas.forEach(p=>escena.remove(p.m)); medusas.forEach(m=>escena.remove(m.g)); tiburones.forEach(s=>escena.remove(s.g)); cofres=[]; perlas=[]; medusas=[]; tiburones=[];
+  const sitios=[new V(-35,alto(-35,25)+1.5,25),new V(30,alto(30,40)+0.5,40),new V(-50,alto(-50,-35)+0.5,-35),new V(40,alto(40,-30)+0.5,-30)]; while(sitios.length<5+Math.min(3,nivel-1)) sitios.push(lugarFondo());
+  sitios.forEach(p=>{ const g=new THREE.Group(); const b=new THREE.Mesh(cofreG,maderaC); g.add(b); const tp=new THREE.Group(); tp.position.set(0,0.45,0.5); const tm=new THREE.Mesh(tapaG,maderaC); tm.position.set(0,0.17,-0.5); tp.add(tm); g.add(tp); const o=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.2,0.8),oroM); o.position.y=0.4; g.add(o); const l=new THREE.PointLight(0xffd12e,0.8,7); l.position.y=1.5; g.add(l);
+    g.position.copy(p); g.rotation.y=Math.random()*6; escena.add(g); cofres.push({g,p,tapa:tp,abierto:false}); });
+  for(let k=0;k<30;k++){ const p=lugarFondo().add(new V(0,Math.random()*12,0)); const m=new THREE.Mesh(perlaG,perlaM); m.position.copy(p); escena.add(m); perlas.push({m}); }
+  for(let k=0;k<8+nivel*4;k++){ const g=medusaM(); const p=lugarFondo().add(new V(0,4+Math.random()*14,0)); g.position.copy(p); medusas.push({g,base:p.clone(),f:Math.random()*6}); }
+  for(let k=0;k<1+nivel;k++){ const g=tiburonM(); const c=new V((Math.random()-0.5)*100,-10-Math.random()*12,(Math.random()-0.5)*100); tiburones.push({g,c,r:15+Math.random()*15,a:Math.random()*6,p:c.clone(),caza:0,cd:0,yaw:0,vel:6+nivel*0.6}); }
+  K.aviso("NIVEL "+nivel+" · ¡BUSCA "+cofres.length+" COFRES! 🪙","#ffd12e",2.4); }
+function hud(){ K.pon("cofresT","🧰 "+cofres.filter(c=>c.abierto).length+"/"+cofres.length); K.pon("puntosT","⭐ "+puntos); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); if(yo) K.llenar("oxiB",yo.oxi/100); }
+function empezar(){ yo={p:new V(0,-2,20),v:new V(),oxi:100,inv:0,fase:0}; nivel=1; puntos=0; vidas=3; ver.yaw=0; ver.pitch=-0.3; estado="jugando"; pausado=false; ver.bloquear(); preparar(); hud(); }
+function herir(txt,desde){ if(yo.inv>0) return; vidas--; yo.inv=2; K.$("dolor").style.opacity=1; K.tono(110,0.3,"sawtooth",0.07,0.5); K.aviso(txt,"#ff3b5c",1.4); if(desde){ const e=yo.p.clone().sub(desde).normalize(); yo.v.addScaledVector(e,12); } hud();
+  if(vidas<=0){ estado="fin"; try{ document.exitPointerLock(); }catch(x){} const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DE LA EXPEDICIÓN!","Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); } }
+function impulso(){ if(estado!=="jugando"||dashCD>0) return; dashT=0.4; dashCD=1.4; yo.oxi=Math.max(0,yo.oxi-2); K.tono(240,0.2,"sine",0.04,1.8); }
+const mt=new THREE.Matrix4(), q=new THREE.Quaternion(), sv=new V(1,1,1), dum=new THREE.Object3D();
+K.bucle(dt=>{ t+=dt; cauT.offset.set(Math.sin(t*0.3)*0.05,t*0.02); algas.forEach((a,k)=>a.rotation.z=Math.sin(t*1.2+k)*0.12); rayos.forEach((r,k)=>r.material.opacity=0.05+0.03*Math.sin(t+k));
+  burbujas.forEach(b=>{ b.y+=dt*(3+Math.random()); if(b.v.y+b.y>-0.5) b.y=0; b.m.position.set(b.v.x+b.off.x+Math.sin(t*3+b.y)*0.3,b.v.y+b.y,b.v.z+b.off.z); });
+  pecesD.forEach((f,k)=>{ f.f+=dt*f.v; dum.position.set(f.c.x+Math.cos(f.f)*f.r,f.c.y+Math.sin(f.f*2)*0.8+f.dy,f.c.z+Math.sin(f.f)*f.r); dum.rotation.y=-f.f; dum.updateMatrix(); peces.setMatrixAt(k,dum.matrix); }); peces.instanceMatrix.needsUpdate=true;
+  if(pausado&&ver.bloq) pausado=false; K.$("pausaM").style.display=estado==="jugando"&&pausado&&!K.tactil?"flex":"none";
+  if(estado==="jugando"&&yo&&!pausado){ dashT-=dt; dashCD-=dt; yo.inv-=dt;
+    const e=K.ejes(), dir=new V(0,0,-1).applyEuler(new THREE.Euler(ver.pitch,ver.yaw,0,"YXZ")), der=ver.derecha();
+    const acc=dir.multiplyScalar(e.y).add(der.multiplyScalar(e.x)); if(K.tecla[" "]||subeT) acc.y+=1; if(K.tecla.shift||bajaT) acc.y-=1; if(acc.lengthSq()>1) acc.normalize();
+    yo.v.addScaledVector(acc,(dashT>0?40:14)*dt); yo.v.multiplyScalar(Math.exp(-(dashT>0?1:2.2)*dt)); yo.p.addScaledVector(yo.v,dt);
+    if(acc.lengthSq()>0.01) yo.fase+=dt*(dashT>0?18:9);
+    const suelo=alto(yo.p.x,yo.p.z)+0.8; if(yo.p.y<suelo){ yo.p.y=suelo; yo.v.y=Math.max(0,yo.v.y); } if(yo.p.y>-0.3){ yo.p.y=-0.3; yo.v.y=Math.min(0,yo.v.y); }
+    yo.p.x=Math.max(-MAR,Math.min(MAR,yo.p.x)); yo.p.z=Math.max(-MAR,Math.min(MAR,yo.p.z));
+    // oxígeno
+    const enSup=yo.p.y>-1.2, enVent=ventilas.some(v=>Math.hypot(v.x-yo.p.x,v.z-yo.p.z)<2.2&&yo.p.y-v.y<30);
+    if(enSup||enVent){ if(yo.oxi<99&&Math.random()<dt*6) K.tono(600+yo.oxi*3,0.05,"sine",0.02); yo.oxi=Math.min(100,yo.oxi+(enSup?45:25)*dt); } else yo.oxi-=dt*(1.25+nivel*0.1);
+    if(yo.oxi<=0){ yo.oxi=100; herir("¡SIN OXÍGENO! Te rescataron 🛟"); yo.p.set(yo.p.x,-1,yo.p.z); yo.v.set(0,0,0); }
+    K.$("aire").style.boxShadow=yo.oxi<25?"inset 0 0 "+(60+Math.sin(t*8)*30)+"px rgba(255,0,0,.6)":"none";
+    // tesoros
+    cofres.forEach(c=>{ if(!c.abierto&&c.p.distanceTo(yo.p)<2.4){ c.abierto=true; puntos+=500; c.tapa.rotation.x=-1.6; K.fanfarria(); K.explota(escena,c.p.clone().add(new V(0,1,0)),0xffd12e,24,6); K.aviso("🧰 ¡COFRE! +500","#ffd12e",1.6); hud();
+      if(cofres.every(c=>c.abierto)){ const b=1000*nivel; puntos+=b; K.aviso("¡TODOS LOS COFRES! +"+b+" 🏆","#ffd12e",2.6); setTimeout(()=>{ if(estado==="jugando"){ nivel++; yo.oxi=100; preparar(); hud(); } },2800); } } });
+    perlas.forEach(p=>{ if(p.m.visible&&p.m.position.distanceTo(yo.p)<1.5){ p.m.visible=false; puntos+=25; K.tono(1500,0.08,"triangle",0.04,1.3); } p.m.rotation.y+=dt; });
+    // medusas y tiburones
+    medusas.forEach(m=>{ m.f+=dt; m.g.position.set(m.base.x+Math.sin(m.f*0.3)*3,m.base.y+Math.sin(m.f*0.8)*2,m.base.z+Math.cos(m.f*0.25)*3); m.g.scale.y=1+Math.sin(m.f*3)*0.15; m.g.userData.ts.forEach((tt,k)=>tt.rotation.x=Math.sin(m.f*2+k)*0.3);
+      const d=m.g.position.clone().add(new V(0,-0.6,0)).distanceTo(yo.p); if(d<1.7) herir("¡TE PICÓ UNA MEDUSA! ⚡",m.g.position); });
+    tiburones.forEach(s=>{ s.cd-=dt; const d=s.p.distanceTo(yo.p); if(d<14&&s.cd<=0&&s.caza<=0&&yo.p.y<-3){ s.caza=4; K.aviso("¡TIBURÓN! 🦈 ¡Usa el impulso!","#ff3b5c",1.2); }
+      let meta; if(s.caza>0){ s.caza-=dt; meta=yo.p.clone(); if(s.caza<=0) s.cd=5; } else { s.a+=dt*s.vel/s.r; meta=s.c.clone().add(new V(Math.cos(s.a)*s.r,Math.sin(s.a*0.5)*2,Math.sin(s.a)*s.r)); }
+      const dir=meta.sub(s.p); const L2=dir.length(); if(L2>0.1){ dir.normalize(); s.p.addScaledVector(dir,(s.caza>0?s.vel*1.25:s.vel)*dt); s.yaw=Math.atan2(-dir.x,-dir.z); s.pitch=Math.asin(Math.max(-0.6,Math.min(0.6,dir.y))); }
+      s.g.position.copy(s.p); s.g.rotation.set(s.pitch||0,s.yaw,0,"YXZ"); s.g.userData.cola.rotation.y=Math.sin(t*8)*0.4;
+      if(d<2.4&&s.caza>0){ herir("¡MORDIDA DE TIBURÓN! 🦈",s.p); s.caza=0; s.cd=6; } });
+    // sonar al cofre más cercano
+    const quedan=cofres.filter(c=>!c.abierto); const fl=K.$("flecha");
+    if(quedan.length){ const c=quedan.sort((a,b)=>a.p.distanceTo(yo.p)-b.p.distanceTo(yo.p))[0], rel=c.p.clone().sub(yo.p); const a=Math.atan2(rel.dot(ver.derecha()),rel.dot(ver.adelante())); fl.firstChild.style.transform="rotate("+a+"rad)"; K.pon("flechaT",Math.round(rel.length())+" m"+(rel.y<-4?" ⬇":rel.y>4?" ⬆":"")); fl.style.display="block";
+      sonarT-=dt; if(sonarT<=0){ sonarT=Math.max(0.3,Math.min(2.5,rel.length()/20)); K.tono(1200,0.05,"sine",0.015); } } else fl.style.display="none";
+    hud();
+  }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(yo&&estado!=="menu"){ buzo.position.copy(yo.p); const sp=yo.v.length(); const yaw=sp>0.5?Math.atan2(-yo.v.x,-yo.v.z):ver.yaw; buzo.rotation.set(sp>0.5?Math.asin(Math.max(-0.9,Math.min(0.9,yo.v.y/Math.max(sp,0.01))))*0.8:0,yaw,0,"YXZ");
+    const u=pb.userData, a=Math.sin(yo.fase)*0.5; u.piernaI.rotation.x=a; u.piernaD.rotation.x=-a; u.brazoI.rotation.x=u.brazoD.rotation.x=Math.PI; buzo.visible=!(yo.inv>0&&Math.floor(t*12)%2===0);
+    const atras=new V(0,0,-1).applyEuler(new THREE.Euler(ver.pitch,ver.yaw,0,"YXZ")).multiplyScalar(-7); cam.position.lerp(yo.p.clone().add(atras).add(new V(0,1.2,0)),Math.min(1,dt*6)); if(cam.position.y>-0.4) cam.position.y=-0.4; const sc=alto(cam.position.x,cam.position.z)+1.2; if(cam.position.y<sc) cam.position.y=sc; cam.lookAt(yo.p.clone().add(new V(0,0.8,0)));
+    escena.fog.color.setHex(yo.p.y>-6?0x1a7a9a:0x0a4a6a); escena.background.copy(escena.fog.color); }
+  else { cam.position.set(Math.sin(t*0.1)*30,-12,Math.cos(t*0.1)*30); cam.lookAt(0,-22,0); }
+  render.render(escena,cam);
+});
+let subeT=false, bajaT=false;
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===2) impulso(); }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="e"||k==="f") impulso(); });
+K.botonTactil("⬆",()=>{ subeT=true; },()=>{ subeT=false; },110,24); K.botonTactil("⬇",()=>{ bajaT=true; },()=>{ bajaT=false; },24,24); K.botonTactil("💨",impulso,null,24,110);
+K.pantallas({titulo:"BUCEO 3D",texto:"¡Expedición submarina! 🤿 Bucea por el arrecife y <b>encuentra los cofres del tesoro 🧰</b> (la flecha amarilla te dice dónde están; el bip suena más rápido cuando estás cerca). Junta perlas por el camino. ¡Cuida el <b style='color:#3bdcff'>oxígeno</b>! Recárgalo subiendo a la superficie o metiéndote en las columnas de burbujas. Esquiva las medusas rosadas y escapa de los tiburones con el impulso 💨.",
+  teclas:"haz clic en la pantalla para mirar con el mouse (ESC lo suelta) · WASD: nadar · ESPACIO: subir · SHIFT: bajar · E o clic derecho: impulso · en el celu: palanca, arrastra a la derecha para mirar y botones",boton:"¡A BUCEAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
