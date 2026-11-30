@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Robot Sumo 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff9a2a");
+const CLAVE="edtu_sumo3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a0a10,niebla:[40,110],fov:55,lejos:300,suelo:0x401010,amb:0.8,sol:0.7});
+K.hud(["rondaT","vidasT","puntosT"],["acento","",""]); K.$("puntosT").className="dorado"; K.barra("dashB","#ff9a2a","EMBESTIDA"); K.barra("anclaB","#3bdcff","ANCLA"); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- arena sobre la lava ----
+const lavaC=document.createElement("canvas"); lavaC.width=lavaC.height=128; const lx=lavaC.getContext("2d"); lx.fillStyle="#d8400a"; lx.fillRect(0,0,128,128);
+for(let k=0;k<60;k++){ lx.fillStyle=["#ff8a1a","#ffc23a","#a02a08"][k%3]; lx.beginPath(); lx.arc(Math.random()*128,Math.random()*128,3+Math.random()*10,0,7); lx.fill(); }
+const lavaT=new THREE.CanvasTexture(lavaC); lavaT.wrapS=lavaT.wrapT=THREE.RepeatWrapping; lavaT.repeat.set(14,14);
+const lava=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshBasicMaterial({map:lavaT})); lava.rotation.x=-Math.PI/2; lava.position.y=-14; escena.add(lava);
+const luzLava=new THREE.PointLight(0xff6a1a,1.4,60); luzLava.position.set(0,-8,0); escena.add(luzLava);
+const pisoC=document.createElement("canvas"); pisoC.width=pisoC.height=256; const px=pisoC.getContext("2d"); px.fillStyle="#5a6070"; px.fillRect(0,0,256,256);
+px.strokeStyle="#7a8292"; px.lineWidth=3; for(let r=20;r<128;r+=22){ px.beginPath(); px.arc(128,128,r,0,7); px.stroke(); } px.strokeStyle="#ff9a2a"; px.lineWidth=6; px.beginPath(); px.moveTo(100,128); px.lineTo(156,128); px.moveTo(128,100); px.lineTo(128,156); px.stroke();
+const piso=new THREE.Mesh(new THREE.CylinderGeometry(1,0.85,2,48),[new THREE.MeshLambertMaterial({color:0x3a3e48}),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(pisoC)}),L(0x2a2e38)]); piso.position.y=-1; escena.add(piso);
+const borde=new THREE.Mesh(new THREE.TorusGeometry(1,0.06,8,64),new THREE.MeshBasicMaterial({color:0xff9a2a})); borde.rotation.x=Math.PI/2; borde.position.y=0.02; escena.add(borde);
+for(let k=0;k<8;k++){ const a=k/8*Math.PI*2; const c=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.6,30,8),L(0x2a2228)); c.position.set(Math.cos(a)*42,-2,Math.sin(a)*42); escena.add(c); const f=new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),new THREE.MeshBasicMaterial({color:0xffb04a})); f.position.set(Math.cos(a)*42,13.5,Math.sin(a)*42); escena.add(f); }
+let R=15; function tamArena(r){ R=r; piso.scale.set(r,1,r); borde.scale.set(r,r,1); }
+tamArena(15);
+// ---- robots ----
+function robot(col,esc){ const g=new THREE.Group(), cuerpo=L(col);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.25,1.1,20),cuerpo); b.position.y=0.75; g.add(b);
+  const d=new THREE.Mesh(new THREE.SphereGeometry(0.9,16,10,0,Math.PI*2,0,Math.PI/2),L(0x2a2e38)); d.position.y=1.3; g.add(d);
+  const pala=new THREE.Mesh(new THREE.BoxGeometry(2.3,0.55,0.35),L(0xb8bcc8)); pala.position.set(0,0.4,-1.3); pala.rotation.x=-0.5; g.add(pala);
+  for(const s of [-1,1]){ const o=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.16,0.1),new THREE.MeshBasicMaterial({color:0xffffff})); o.position.set(s*0.32,1.55,-0.82); g.add(o);
+    const r=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.3,12),L(0x111111)); r.rotation.z=Math.PI/2; r.position.set(s*1.2,0.42,0.3); g.add(r); }
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.8,5),L(0x888888)); ant.position.set(0.4,2.2,0.2); g.add(ant); const bola=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,6),new THREE.MeshBasicMaterial({color:col})); bola.position.set(0.4,2.65,0.2); g.add(bola);
+  const escudo=new THREE.Mesh(new THREE.SphereGeometry(1.7,16,10),new THREE.MeshBasicMaterial({color:0x3bdcff,transparent:true,opacity:0.25,depthWrite:false})); escudo.position.y=0.9; escudo.visible=false; g.add(escudo);
+  g.scale.setScalar(esc); g.userData={escudo}; escena.add(g); return g; }
+const TIPOS={normal:{col:0xd8303a,m:1,acc:15,esc:1},rapido:{col:0xf0d020,m:0.75,acc:20,esc:0.85},pesado:{col:0x7a3ad8,m:1.8,acc:11,esc:1.3},jefe:{col:0x202020,m:2.4,acc:14,esc:1.55}};
+// ---- estado ----
+let estado="menu", robots=[], yo=null, ronda=1, vidas=3, puntos=0, t=0, pausa=0, tactilDash=false;
+function crear(tipo,p,esYo){ const d=esYo?{col:0x2a8aff,m:1,acc:17,esc:1}:TIPOS[tipo]; return {tipo,esYo,g:robot(d.col,d.esc),p:p.clone(),v:new V(),y:0,vy:0,m:d.m,acc:d.acc,r:1.25*d.esc,yaw:0,dashCD:0,dashT:0,anclaCD:0,anclaT:0,cae:false,fuera:false,golpeCD:0,ultimo:null}; }
+function hud(){ K.pon("rondaT","RONDA "+ronda); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); K.pon("puntosT","⭐ "+puntos); if(yo){ K.llenar("dashB",1-Math.max(0,yo.dashCD)/1.1); K.llenar("anclaB",1-Math.max(0,yo.anclaCD)/4); } }
+function rondaNueva(){ robots.forEach(r=>escena.remove(r.g)); robots=[]; tamArena(Math.max(9,15.5-ronda*0.6));
+  yo=crear("yo",new V(0,0,R*0.55),true); robots.push(yo);
+  const n=Math.min(4,1+Math.floor((ronda+1)/2)), lista=[];
+  for(let k=0;k<n;k++){ let tipo="normal"; if(ronda>=2&&k===1) tipo="rapido"; if(ronda>=3&&k===2) tipo="pesado"; if(ronda>=4&&k===3) tipo=Math.random()<0.5?"rapido":"pesado"; lista.push(tipo); }
+  if(ronda%5===0) lista[0]="jefe";
+  lista.forEach((tipo,k)=>{ const a=-Math.PI/2+(k-(n-1)/2)*0.9; robots.push(crear(tipo,new V(Math.cos(a)*R*0.55,0,Math.sin(a)*R*0.55-0.0),false)); });
+  robots.forEach(r=>{ r.yaw=Math.atan2(r.p.x,r.p.z); });
+  pausa=1.6; K.aviso(ronda%5===0?"RONDA "+ronda+" · ¡JEFE! 🤖":"RONDA "+ronda+" · ¡A EMPUJAR!","#ff9a2a",1.6); K.tono(440,0.2,"square",0.05); setTimeout(()=>K.tono(660,0.3,"square",0.05),300); hud(); }
+function empezar(){ ronda=1; vidas=3; puntos=0; estado="jugando"; rondaNueva(); }
+function dash(r,dir){ if(r.dashCD>0||r.cae||r.anclaT>0) return; r.dashCD=1.1; r.dashT=0.35; r.v.addScaledVector(dir,15); if(r.esYo||Math.random()<0.5) K.tono(r.esYo?220:180,0.18,"sawtooth",0.05,2.2); }
+function ancla(r){ if(r.anclaCD>0||r.cae) return; r.anclaCD=4; r.anclaT=1.4; if(r.esYo) K.tono(120,0.3,"square",0.05,0.6); }
+// decisión: la usan los rivales (y el bot de prueba)
+function decidir(r){ const vivos=robots.filter(o=>o!==r&&!o.cae); if(!vivos.length) return {dir:new V(),dashea:false};
+  const obj=vivos.sort((a,b)=>(a.p.distanceTo(r.p)-(a.esYo?4:0))-(b.p.distanceTo(r.p)-(b.esYo?4:0)))[0];
+  const hacia=obj.p.clone().sub(r.p); const d=hacia.length(); hacia.normalize();
+  const dir=hacia.clone(); const yoC=r.p.length(), elC=obj.p.length();
+  if(yoC>elC-0.5) dir.addScaledVector(r.p.clone().normalize(),-0.9); // ponerse por dentro
+  if(yoC>R-3) dir.addScaledVector(r.p.clone().normalize(),-1.6*(yoC-(R-3)));
+  if(dir.lengthSq()>0) dir.normalize();
+  const peligro=robots.some(o=>o!==r&&o.dashT>0&&o.p.distanceTo(r.p)<4.5);
+  return {dir,dashea:d<5.5&&yoC<elC+0.5&&hacia.dot(r.v.clone().normalize())>0.6,anclar:peligro,hacia};
+}
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FUERA DEL RING!","Llegaste a la ronda "+ronda+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),1100); }
+K.bucle(dt=>{ t+=dt; lavaT.offset.x=Math.sin(t*0.1)*0.3; lavaT.offset.y+=dt*0.01; luzLava.intensity=1.2+Math.sin(t*3)*0.2;
+  if(estado==="jugando"){
+    if(pausa>0) pausa-=dt;
+    robots.forEach(r=>{ r.dashCD-=dt; r.dashT-=dt; r.anclaCD-=dt; r.anclaT-=dt; r.golpeCD-=dt;
+      if(r.cae){ r.vy-=28*dt; r.y+=r.vy*dt; r.p.addScaledVector(r.v,dt); if(r.y<-13&&!r.fuera){ r.fuera=true; escena.remove(r.g); K.explota(escena,r.p.clone().setY(-13),0xffaa22,24,9); } return; }
+      if(pausa<=0){ let dir=new V(), quiereDash=false;
+        if(r.esYo){ const e=K.ejes(); dir.set(e.x,0,-e.y); if(dir.lengthSq()>1) dir.normalize(); }
+        else { const dc=decidir(r); dir=dc.dir; if(dc.dashea&&Math.random()<dt*(2+ronda*0.4)) quiereDash=true; if(dc.anclar&&Math.random()<dt*(1+ronda*0.3)) ancla(r); }
+        const pesa=r.anclaT>0; r.v.addScaledVector(dir,r.acc*(pesa?0.25:1)*dt);
+        if(quiereDash) dash(r,r.v.lengthSq()>1?r.v.clone().normalize():dir);
+        if(r.v.lengthSq()>0.3){ const ya=Math.atan2(-r.v.x,-r.v.z); let da=ya-r.yaw; while(da>Math.PI) da-=Math.PI*2; while(da<-Math.PI) da+=Math.PI*2; r.yaw+=da*Math.min(1,dt*10); } }
+      r.v.multiplyScalar(Math.exp(-(r.anclaT>0?4:1.6)*dt)); r.p.addScaledVector(r.v,dt);
+      if(r.p.length()>R){ r.cae=true; r.vy=2; K.tono(300,0.6,"sawtooth",0.05,0.3); } });
+    // choques entre robots
+    for(let i=0;i<robots.length;i++) for(let j=i+1;j<robots.length;j++){ const a=robots[i], b=robots[j]; if(a.cae||b.cae) continue;
+      const n=b.p.clone().sub(a.p), d=n.length(), md=a.r+b.r; if(d>=md||d<1e-4) continue; n.divideScalar(d);
+      const ma=a.m*(a.anclaT>0?4:1), mb=b.m*(b.anclaT>0?4:1); const sol=md-d; a.p.addScaledVector(n,-sol*mb/(ma+mb)); b.p.addScaledVector(n,sol*ma/(ma+mb));
+      const vr=a.v.clone().sub(b.v).dot(n); if(vr<=0) continue;
+      const j2=1.8*vr/(1/ma+1/mb); a.v.addScaledVector(n,-j2/ma); b.v.addScaledVector(n,j2/mb);
+      if(a.dashT>0) b.v.addScaledVector(n,7/mb); if(b.dashT>0) a.v.addScaledVector(n,-7/ma);
+      a.ultimo=b; b.ultimo=a;
+      if(vr>3&&a.golpeCD<=0){ a.golpeCD=0.2; K.explota(escena,a.p.clone().addScaledVector(n,a.r).setY(1),0xffd12e,8,6); K.tono(90+Math.random()*40,0.15,"square",0.07,0.5); } }
+    // ¿quién quedó?
+    robots.forEach(r=>{ if(r.cae&&!r.contado){ r.contado=true; if(r.esYo){ vidas--; K.aviso(vidas>0?"¡TE CAÍSTE! 💥":"¡SIN VIDAS!","#ff3b5c",1.6); hud(); if(vidas<=0) terminar(); else setTimeout(()=>{ if(estado==="jugando") rondaNueva(); },1600); }
+      else { const pts=({normal:100,rapido:120,pesado:150,jefe:400})[r.tipo]*(r.ultimo&&r.ultimo.esYo?1:0.5)|0; puntos+=pts; K.aviso("¡FUERA! +"+pts,"#ffd12e",1); } } });
+    if(estado==="jugando"&&!yo.cae&&robots.every(r=>r.esYo||r.cae)&&!yo.gano){ yo.gano=true; const b=200*ronda; puntos+=b; K.aviso("¡GANASTE LA RONDA! +"+b+" 🏆","#3bff8a",1.8); K.fanfarria(); setTimeout(()=>{ if(estado==="jugando"){ ronda++; rondaNueva(); } },1900); }
+    hud();
+  }
+  robots.forEach(r=>{ if(r.fuera) return; r.g.position.set(r.p.x,r.y,r.p.z); r.g.rotation.y=r.yaw; r.g.rotation.x=r.cae?r.y*0.05:0; r.g.userData.escudo.visible=r.anclaT>0; });
+  K.moverChispas(dt);
+  const foco=yo&&!yo.cae?yo.p.clone().multiplyScalar(0.35):new V(); cam.position.lerp(new V(foco.x,R*1.35+8,foco.z+R*1.25+9),Math.min(1,dt*3)); cam.lookAt(foco.x,0,foco.z-1);
+  render.render(escena,cam);
+});
+const dashYo=()=>{ if(estado!=="jugando"||!yo||pausa>0) return; const e=K.ejes(); const d=new V(e.x,0,-e.y); dash(yo,d.lengthSq()>0.05?d.normalize():new V(-Math.sin(yo.yaw),0,-Math.cos(yo.yaw))); };
+const anclaYo=()=>{ if(estado==="jugando"&&yo) ancla(yo); };
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k===" ") dashYo(); if(k==="shift"||k==="e") anclaYo(); });
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType!=="mouse") return; if(e.button===2) anclaYo(); else dashYo(); }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+K.botonTactil("💥",dashYo,null,24,24); K.botonTactil("⚓",anclaYo,null,110,24);
+K.pantallas({titulo:"ROBOT SUMO 3D",texto:"Tu robot azul 🤖 está en un ring que flota sobre la lava. <b>¡Empuja a los robots rivales fuera del borde!</b> Usa la <b style='color:#ff9a2a'>embestida 💥</b> para pegar fuerte, y cuando te embistan a ti, tira el <b style='color:#3bdcff'>ancla ⚓</b> para ponerte pesado y no moverte. Cada ronda el ring se achica y llegan robots más rápidos y más pesados. Cada 5 rondas: ¡jefe!",
+  teclas:"WASD o flechas: moverse · ESPACIO o clic: embestida · SHIFT, E o clic derecho: ancla · en el celu: palanca, 💥 y ⚓",boton:"¡AL RING!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
