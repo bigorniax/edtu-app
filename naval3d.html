@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Batalla Naval 3D</title>
+<style>#turno{position:absolute;left:0;right:0;top:46px;text-align:center;font-weight:900;font-size:22px;pointer-events:none;z-index:3;text-shadow:0 0 8px #000}
+#flotas{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.6;font-size:15px}
+#otra{position:absolute;right:16px;bottom:14px;z-index:4;cursor:pointer;padding:10px 16px;border-radius:12px;border:2px solid #3bdcff;background:rgba(0,0,0,.5);color:#fff;font-weight:900;display:none}</style></head>
+<body>
+<div id="turno"></div><div id="flotas"></div><button id="otra">🔀 Mover mis barcos</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bdcff");
+const CLAVE="edtu_naval3d_mejor", V=THREE.Vector3, N=10, C=2, SEP=14, LARGOS=[5,4,3,3,2];
+const {render,escena,cam}=K.escena({fondo:0x6aa8d8,niebla:[70,200],fov:55,lejos:400,suelo:0x2a4a6a,amb:0.85,sol:0.8});
+K.hud(["rondaT","puntosT","tirosT"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- mar ----
+const marG=new THREE.PlaneGeometry(400,400,80,80); marG.rotateX(-Math.PI/2); const mar=new THREE.Mesh(marG,new THREE.MeshPhongMaterial({color:0x1a5a9a,shininess:80,specular:0x88aacc,flatShading:true})); mar.position.y=-0.3; escena.add(mar);
+const marBase=marG.attributes.position.array.slice();
+// tableros (yo a la izquierda/abajo, rival a la derecha/arriba)
+const ORIGEN={yo:new V(-SEP,0,0),rival:new V(SEP,0,0)};
+const celda=(lado,x,y)=>ORIGEN[lado].clone().add(new V((x-(N-1)/2)*C,0,(y-(N-1)/2)*C));
+function tablero(lado,col){ const c=document.createElement("canvas"); c.width=c.height=512; const g=c.getContext("2d"); g.fillStyle="rgba(0,30,60,0.35)"; g.fillRect(0,0,512,512); g.strokeStyle=col; g.lineWidth=3;
+  for(let i=0;i<=N;i++){ const p=i*512/N; g.beginPath(); g.moveTo(p,0); g.lineTo(p,512); g.moveTo(0,p); g.lineTo(512,p); g.stroke(); }
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(N*C,N*C),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})); m.rotation.x=-Math.PI/2; m.position.copy(ORIGEN[lado]).setY(0.05); escena.add(m);
+  const lc=document.createElement("canvas"); lc.width=512; lc.height=64; const lg=lc.getContext("2d"); lg.fillStyle=col; lg.font="bold 40px sans-serif"; lg.textAlign="center"; lg.fillText(lado==="yo"?"MI FLOTA":"FLOTA RIVAL",256,46);
+  const t=new THREE.Mesh(new THREE.PlaneGeometry(14,1.8),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(lc),transparent:true})); t.rotation.x=-Math.PI/2; t.position.copy(ORIGEN[lado]).add(new V(0,0.1,-N*C/2-1.8)); escena.add(t);
+  for(let i=0;i<N;i++){ for(const [txt,pos] of [["ABCDEFGHIJ"[i],new V((i-(N-1)/2)*C,0.1,N*C/2+1)],[String(i+1),new V(-N*C/2-1,0.1,(i-(N-1)/2)*C)]]){ const cc=document.createElement("canvas"); cc.width=cc.height=64; const x=cc.getContext("2d"); x.fillStyle="#fff"; x.font="bold 40px sans-serif"; x.textAlign="center"; x.fillText(txt,32,46);
+    const s=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cc),transparent:true})); s.rotation.x=-Math.PI/2; s.position.copy(ORIGEN[lado]).add(pos); escena.add(s); } } return m; }
+const planoYo=tablero("yo","#3bff8a"), planoRival=tablero("rival","#ff5a5a");
+const cursor=new THREE.Mesh(new THREE.PlaneGeometry(C*0.95,C*0.95),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.5,depthWrite:false})); cursor.rotation.x=-Math.PI/2; cursor.visible=false; escena.add(cursor);
+// ---- barcos ----
+function barcoM(len){ const g=new THREE.Group(), gris=L(0x7a8494); const cas=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.6,len*C-0.6),gris); cas.position.y=0.3; g.add(cas);
+  const proa=new THREE.Mesh(new THREE.CylinderGeometry(0,0.64,1,4),gris); proa.rotation.set(Math.PI/2,Math.PI/4,0); proa.scale.set(1,1,0.6); proa.position.set(0,0.3,-(len*C-0.6)/2-0.45); g.add(proa);
+  const cub=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.08,len*C-0.8),L(0x5a6474)); cub.position.y=0.62; g.add(cub);
+  const torre=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.7,1),L(0xa8b0bc)); torre.position.set(0,0.95,0.3); g.add(torre);
+  for(let k=0;k<Math.max(1,len-2);k++){ const tu=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.25,0.25,10),L(0x5a6474)); tu.position.set(0,0.75,-1-k*1.4+len*0.2); g.add(tu); const ca=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.8,6),L(0x3a3a3a)); ca.rotation.x=Math.PI/2; ca.position.set(0,0.8,tu.position.z-0.45); g.add(ca); }
+  escena.add(g); return g; }
+function flota(){ const ocupado=Array.from({length:N},()=>new Array(N).fill(false)), barcos=[];
+  LARGOS.forEach(len=>{ for(let intento=0;intento<500;intento++){ const hor=Math.random()<0.5, x=Math.random()*(hor?N-len+1:N)|0, y=Math.random()*(hor?N:N-len+1)|0; const cs=[]; let ok=true;
+      for(let k=0;k<len;k++){ const cx=x+(hor?k:0), cy=y+(hor?0:k); for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++){ const a=cx+dx, b=cy+dy; if(a>=0&&b>=0&&a<N&&b<N&&ocupado[b][a]) ok=false; } cs.push([cx,cy]); }
+      if(!ok) continue; cs.forEach(([a,b])=>ocupado[b][a]=true); barcos.push({len,cs,hor,golpes:0,hundido:false}); break; } });
+  return barcos; }
+// ---- estado ----
+let estado="menu", mio=[], suyo=[], tirosYo=null, tirosEl=null, turno="yo", ronda=1, puntos=0, disparos=0, t=0, vuelo=null, marcas=[], mallas=[], camMeta="rival", ia=null;
+function colocarMallas(){ mallas.forEach(m=>escena.remove(m)); mallas=[];
+  mio.forEach(b=>{ const g=barcoM(b.len); const a=celda("yo",b.cs[0][0],b.cs[0][1]), z=celda("yo",b.cs[b.len-1][0],b.cs[b.len-1][1]); g.position.copy(a).lerp(z,0.5); g.rotation.y=b.hor?Math.PI/2:0; b.m=g; mallas.push(g); });
+  suyo.forEach(b=>{ const g=barcoM(b.len); const a=celda("rival",b.cs[0][0],b.cs[0][1]), z=celda("rival",b.cs[b.len-1][0],b.cs[b.len-1][1]); g.position.copy(a).lerp(z,0.5); g.rotation.y=b.hor?Math.PI/2:0; g.visible=false; b.m=g; mallas.push(g); }); }
+function hud(){ K.pon("rondaT","RONDA "+ronda); K.pon("puntosT","⭐ "+puntos); K.pon("tirosT","💣 "+disparos);
+  const ic=bs=>bs.map(b=>"<span style='opacity:"+(b.hundido?0.25:1)+"'>"+"▮".repeat(b.len)+"</span>").join(" ");
+  K.$("flotas").innerHTML="<span style='color:#3bff8a'>MI FLOTA:</span> "+ic(mio)+"<br><span style='color:#ff5a5a'>RIVAL:</span> "+ic(suyo); }
+function preparar(){ marcas.forEach(m=>escena.remove(m)); marcas=[]; mio=flota(); suyo=flota(); colocarMallas(); tirosYo=Array.from({length:N},()=>new Array(N).fill(0)); tirosEl=Array.from({length:N},()=>new Array(N).fill(0)); ia={pend:[],golpes:[]}; disparos=0; turno="yo"; camMeta="rival"; estado="jugando";
+  K.$("otra").style.display="block"; K.pon("turno","🎯 ¡TU TURNO! Elige dónde disparar"); K.$("turno").style.color="#ffd12e"; hud(); }
+function empezar(){ ronda=1; puntos=0; preparar(); K.aviso("RONDA 1 · ¡HUNDE LA FLOTA RIVAL!","#3bdcff",2.2); }
+function buscar(bs,x,y){ return bs.find(b=>b.cs.some(c=>c[0]===x&&c[1]===y)); }
+function marca(lado,x,y,acierto){ const p=celda(lado,x,y); let m; if(acierto){ m=new THREE.Group(); const f=new THREE.Mesh(new THREE.ConeGeometry(0.35,1.2,8),new THREE.MeshBasicMaterial({color:0xff6a1a,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending})); f.position.y=0.9; m.add(f); m.userData.fuego=f;
+    const x2=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.15,12),new THREE.MeshBasicMaterial({color:0xff2a2a})); x2.position.y=0.4; m.add(x2); }
+  else { m=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.35,0.12,12),new THREE.MeshBasicMaterial({color:0xffffff})); m.position.y=0.15; }
+  m.position.add(p); escena.add(m); marcas.push(m); }
+function disparar(lado,x,y){ const dest=celda(lado,x,y), orig=lado==="rival"?ORIGEN.yo.clone().add(new V(0,2,0)):ORIGEN.rival.clone().add(new V(0,2,0));
+  const bala=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),new THREE.MeshBasicMaterial({color:0x222222})); bala.position.copy(orig); escena.add(bala); vuelo={bala,orig,dest,t:0,lado,x,y}; K.tono(140,0.25,"sawtooth",0.06,0.5); }
+function resolver(v){ escena.remove(v.bala); const enemigo=v.lado==="rival", bs=enemigo?suyo:mio, tiros=enemigo?tirosYo:tirosEl, b=buscar(bs,v.x,v.y); tiros[v.y][v.x]=b?2:1; marca(v.lado,v.x,v.y,!!b);
+  if(b){ b.golpes++; K.explota(escena,v.dest.clone().add(new V(0,0.8,0)),0xff8a1a,22,8); K.tono(70,0.5,"sawtooth",0.08,0.4);
+    if(b.golpes>=b.len){ b.hundido=true; b.m.visible=true; b.m.userData.hunde=1; b.cs.forEach(([a,c])=>{ for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++){ const p=a+dx, q=c+dy; if(p>=0&&q>=0&&p<N&&q<N&&!tiros[q][p]){ tiros[q][p]=3; } } });
+      K.aviso(enemigo?"¡HUNDISTE UN BARCO! 🚢💥":"¡TE HUNDIERON UN BARCO! 😱",enemigo?"#ffd12e":"#ff3b5c",1.8); if(enemigo){ puntos+=100*b.len; K.fanfarria(); } else ia.golpes=ia.golpes.filter(g=>!b.cs.some(c=>c[0]===g[0]&&c[1]===g[1])); }
+    else { K.aviso(enemigo?"¡TOCADO! 🔥":"¡NOS DIERON! 🔥",enemigo?"#ff8a1a":"#ff3b5c",1); if(enemigo) puntos+=20; else ia.golpes.push([v.x,v.y]); } }
+  else { K.explota(escena,v.dest.clone().add(new V(0,0.3,0)),0xdff4ff,14,6); K.tono(400,0.2,"triangle",0.04,0.4); K.aviso(enemigo?"Agua… 💧":"¡Falló! 💧",enemigo?"#bfe8ff":"#3bff8a",0.8); }
+  hud();
+  if(suyo.every(b=>b.hundido)){ const b2=Math.max(100,1500-disparos*15)*ronda; puntos+=b2; estado="ganaste"; K.pon("turno","🏆 ¡GANASTE LA RONDA! +"+b2); K.fanfarria(); setTimeout(()=>{ ronda++; preparar(); K.aviso("RONDA "+ronda+" · el rival apunta mejor","#3bdcff",2); },3200); return; }
+  if(mio.every(b=>b.hundido)){ estado="fin"; suyo.forEach(b=>b.m.visible=true); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡HUNDIERON TU FLOTA!","Llegaste a la ronda "+ronda+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),1800); return; }
+  // con acierto se repite el turno
+  if(enemigo){ if(b){ turno="yo"; } else { turno="el"; camMeta="yo"; K.pon("turno","⏳ Dispara el rival…"); K.$("turno").style.color="#ff5a5a"; setTimeout(jugarIA,1200); } }
+  else { if(b) setTimeout(jugarIA,1000); else { turno="yo"; camMeta="rival"; setTimeout(()=>{ K.pon("turno","🎯 ¡TU TURNO! Elige dónde disparar"); K.$("turno").style.color="#ffd12e"; },400); } } }
+function elegirIA(tiros,golpes,listo){ // caza y remata: sirve para el rival y para el bot de prueba
+  const libre=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&!tiros[y][x];
+  if(golpes.length){ let cand=[]; if(golpes.length>=2){ const [a,b]=golpes; const hor=a[1]===b[1]; const xs=golpes.map(g=>hor?g[0]:g[1]); const mn=Math.min(...xs), mx=Math.max(...xs); const fija=hor?a[1]:a[0]; cand=hor?[[mn-1,fija],[mx+1,fija]]:[[fija,mn-1],[fija,mx+1]]; cand=cand.filter(c=>libre(...c)); }
+    if(!cand.length) golpes.forEach(([x,y])=>[[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{ if(libre(x+dx,y+dy)) cand.push([x+dx,y+dy]); }));
+    if(cand.length&&Math.random()<listo) return cand[Math.random()*cand.length|0]; }
+  const op=[]; for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(libre(x,y)&&(Math.random()>listo||(x+y)%2===0)) op.push([x,y]);
+  if(!op.length) for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(libre(x,y)) op.push([x,y]); return op[Math.random()*op.length|0]; }
+function jugarIA(){ if(estado!=="jugando") return; const listo=Math.min(0.97,0.6+ronda*0.12); const [x,y]=elegirIA(tirosEl,ia.golpes,listo); turno="el"; disparar("yo",x,y); }
+function tiro(x,y){ if(estado!=="jugando"||turno!=="yo"||vuelo||tirosYo[y][x]) return; disparos++; turno="esperando"; K.$("otra").style.display="none"; disparar("rival",x,y); }
+K.bucle(dt=>{ t+=dt; const a=mar.geometry.attributes.position; for(let i=0;i<a.count;i++){ const x=marBase[i*3], z=marBase[i*3+2]; a.setY(i,Math.sin(x*0.15+t*1.2)*0.25+Math.cos(z*0.12+t)*0.2); } a.needsUpdate=true;
+  if(vuelo){ vuelo.t+=dt/1.1; const k=Math.min(1,vuelo.t); vuelo.bala.position.copy(vuelo.orig).lerp(vuelo.dest,k); vuelo.bala.position.y+=Math.sin(k*Math.PI)*14; if(k>=1){ const v=vuelo; vuelo=null; resolver(v); } }
+  marcas.forEach(m=>{ if(m.userData.fuego) m.userData.fuego.scale.set(1,1+Math.sin(t*12+m.position.x)*0.25,1); });
+  [...mio,...suyo].forEach(b=>{ if(b.m){ b.m.position.y=b.m.userData.hunde?Math.max(-0.5,b.m.position.y-dt*0.3):Math.sin(t*1.5+b.m.position.x)*0.05; if(b.m.userData.hunde) b.m.rotation.z=Math.min(0.35,(b.m.rotation.z||0)+dt*0.2); } });
+  K.moverChispas(dt);
+  const vert=innerHeight>innerWidth, foco=estado==="menu"?new V(0,0,0):ORIGEN[camMeta==="yo"?"yo":"rival"];
+  const meta=new V(foco.x*0.75,vert?42:26,foco.z+(vert?20:24)); cam.position.lerp(meta,Math.min(1,dt*2)); cam.lookAt(foco.x*0.85,0,foco.z-1);
+  render.render(escena,cam);
+});
+const plano=new THREE.Plane(new V(0,1,0),-0.05);
+function celdaDe(e){ const p=K.alPlano(e,cam,plano); if(!p) return null; const o=ORIGEN.rival, x=Math.round((p.x-o.x)/C+(N-1)/2), y=Math.round((p.z-o.z)/C+(N-1)/2); return x>=0&&y>=0&&x<N&&y<N?[x,y]:null; }
+addEventListener("pointermove",e=>{ const c=estado==="jugando"&&turno==="yo"?celdaDe(e):null; cursor.visible=!!c&&!tirosYo[c[1]][c[0]]; if(c) cursor.position.copy(celda("rival",c[0],c[1])).setY(0.08); });
+render.domElement.addEventListener("pointerdown",e=>{ const c=celdaDe(e); if(c) tiro(c[0],c[1]); });
+K.$("otra").onclick=()=>{ if(disparos===0&&estado==="jugando"){ mio=flota(); colocarMallas(); hud(); } };
+K.pantallas({titulo:"BATALLA NAVAL 3D",texto:"¡Hunde la flota rival antes de que hunda la tuya! ⚓ Haz clic en una casilla del <b style='color:#ff5a5a'>tablero rival</b> para disparar. Si das en un barco (🔥 TOCADO) <b>vuelves a disparar</b>. Cuando le das a todas las partes de un barco, ¡se hunde! Después dispara el rival a tu flota. Gana el que hunda primero los 5 barcos. Menos disparos = más puntos.",
+  teclas:"mouse o dedo: elegir casilla y disparar · antes del primer tiro puedes mover tus barcos con 🔀",boton:"¡A LA BATALLA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
