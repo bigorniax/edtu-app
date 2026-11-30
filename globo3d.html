@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Globo 3D</title>
+<style>#mapa{position:absolute;top:44px;right:16px;width:150px;height:150px;border:2px solid rgba(255,255,255,.5);border-radius:10px;background:rgba(40,80,40,.55);z-index:3;pointer-events:none}
+#capas{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.35;font-size:14px}
+#capas .yo{color:#ffd12e}
+@media (max-width:600px){#mapa{width:110px;height:110px}}</style></head>
+<body>
+<canvas id="mapa" width="150" height="150"></canvas><div id="capas"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff7a2a");
+const CLAVE="edtu_globo3d_mejor", V=THREE.Vector3, MUNDO=150, CAPA=20, NCAPAS=5;
+const {render,escena,cam}=K.escena({fondo:0x9ad0f8,niebla:[90,320],fov:60,lejos:600,suelo:0x5a9a42,amb:0.95,sol:0.85});
+K.hud(["nivelT","puntosT","sacosT"],["acento","dorado",""]); K.barra("gasB","#ff7a2a","GAS 🔥"); K.barra("calorB","#ff3b5c","CALOR");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- paisaje ----
+const alto=(x,z)=>Math.max(0,6*Math.sin(x*0.02)*Math.cos(z*0.025)+4*Math.sin(x*0.05+z*0.03)+2)+ (Math.hypot(x+80,z-60)<35?14*(1-Math.hypot(x+80,z-60)/35):0);
+const geo=new THREE.PlaneGeometry(MUNDO*3,MUNDO*3,120,120); geo.rotateX(-Math.PI/2); const pa=geo.attributes.position, cols=[];
+for(let i=0;i<pa.count;i++){ const x=pa.getX(i), z=pa.getZ(i), h=alto(x,z); pa.setY(i,h); const campo=(Math.floor(x/25)+Math.floor(z/25))%3; const c=h>10?[0.45,0.5,0.35]:campo===0?[0.55,0.72,0.3]:campo===1?[0.78,0.7,0.35]:[0.35,0.6,0.3]; cols.push(...c); }
+geo.setAttribute("color",new THREE.Float32BufferAttribute(cols,3)); geo.computeVertexNormals(); escena.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true})));
+const lago=new THREE.Mesh(new THREE.CircleGeometry(22,32),new THREE.MeshLambertMaterial({color:0x3a8ad8})); lago.rotation.x=-Math.PI/2; lago.position.set(70,1.2,-40); escena.add(lago);
+const nA=350, tr=new THREE.InstancedMesh(new THREE.ConeGeometry(2,6,7),L(0x2f7a32),nA), mt=new THREE.Matrix4();
+for(let k=0;k<nA;k++){ const x=(Math.random()-0.5)*MUNDO*2.6, z=(Math.random()-0.5)*MUNDO*2.6; if(Math.hypot(x-70,z+40)<24){ k--; continue; } const e=0.7+Math.random()*0.7; mt.makeScale(e,e,e).setPosition(x,alto(x,z)+3*e,z); tr.setMatrixAt(k,mt); } escena.add(tr);
+const nubes=[]; for(let k=0;k<26;k++){ const g=new THREE.Group(); for(let j=0;j<4;j++){ const s=new THREE.Mesh(new THREE.SphereGeometry(4+Math.random()*4,10,8),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.85})); s.position.set(j*5-8,Math.random()*2,Math.random()*4); g.add(s); } g.position.set((Math.random()-0.5)*400,95+Math.random()*30,(Math.random()-0.5)*400); escena.add(g); nubes.push(g); }
+// ---- globo ----
+const globo=new THREE.Group(); const gc=document.createElement("canvas"); gc.width=256; gc.height=128; const gx=gc.getContext("2d"); const CG=["#ff3b5c","#ffd12e","#3bdcff","#3bff8a","#ff7a2a","#a05aff"]; for(let k=0;k<12;k++){ gx.fillStyle=CG[k%6]; gx.fillRect(k*256/12,0,256/12+1,128); }
+const tela=new THREE.Mesh(new THREE.SphereGeometry(4,24,18),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(gc)})); tela.scale.set(1,1.2,1); tela.position.y=8; globo.add(tela);
+const cuello=new THREE.Mesh(new THREE.CylinderGeometry(1.2,2.6,2.4,16,1,true),new THREE.MeshLambertMaterial({map:tela.material.map,side:THREE.DoubleSide})); cuello.position.y=3.6; globo.add(cuello);
+const canasta=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.1,1.6),L(0x9a6a3a)); canasta.position.y=0.55; globo.add(canasta);
+for(const sx of [-0.7,0.7]) for(const sz of [-0.7,0.7]){ const c=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(sx,1.1,sz),new V(sx*1.6,2.5,sz*1.6)]),new THREE.LineBasicMaterial({color:0x5a3a22})); globo.add(c); }
+const fuego=new THREE.Mesh(new THREE.ConeGeometry(0.35,1.4,10),new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending})); fuego.position.y=2.4; globo.add(fuego);
+const piloto=K.persona({ropa:0x2a6ad8}); piloto.scale.setScalar(0.55); piloto.position.set(0,0.6,0); globo.add(piloto);
+escena.add(globo);
+const sombra=new THREE.Mesh(new THREE.CircleGeometry(3.5,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.25,depthWrite:false})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
+// partículas de viento
+const nV=260, vientoG=new THREE.BufferGeometry(), vp=new Float32Array(nV*6); vientoG.setAttribute("position",new THREE.BufferAttribute(vp,3)); const vientoL=new THREE.LineSegments(vientoG,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.3})); escena.add(vientoL);
+const parts=[]; for(let k=0;k<nV;k++) parts.push(new V());
+// ---- estado ----
+let estado="menu", yo=null, capas=[], metas=[], sacos=[], nivel=1, puntos=0, nSacos=8, t=0, subeT=false, bajaT=false;
+function viento(y){ const f=Math.max(0,Math.min(NCAPAS-1,(y-4)/CAPA)); const i=Math.floor(f), k=f-i, a=capas[i], b=capas[Math.min(NCAPAS-1,i+1)]; const w=k<0.75?0:(k-0.75)/0.25; const r=new V(Math.cos(a.ang)*a.vel*(1-w)+Math.cos(b.ang)*b.vel*w,0,Math.sin(a.ang)*a.vel*(1-w)+Math.sin(b.ang)*b.vel*w); if(yo){ const bx=Math.max(0,Math.abs(yo.p.x)-(MUNDO-30))/30, bz=Math.max(0,Math.abs(yo.p.z)-(MUNDO-30))/30; r.x-=Math.sign(yo.p.x)*bx*8; r.z-=Math.sign(yo.p.z)*bz*8; } return r; }
+function nivelNuevo(){ metas.forEach(m=>escena.remove(m.g)); metas=[]; capas=[]; const base=Math.random()*Math.PI*2;
+  for(let i=0;i<NCAPAS;i++) capas.push({ang:base+i*(Math.PI*2/NCAPAS)*(0.8+Math.random()*0.4)+(Math.random()-0.5)*0.6,vel:4.5+Math.random()*3+i*0.7+nivel*0.3});
+  for(let k=0;k<4+Math.min(3,nivel);k++){ let x,z; do{ x=(Math.random()-0.5)*MUNDO*1.6; z=(Math.random()-0.5)*MUNDO*1.6; }while(Math.hypot(x-70,z+40)<26||metas.some(m=>Math.hypot(m.x-x,m.z-z)<30));
+    const g=new THREE.Group(); const y=alto(x,z); for(const r of [[12,0xffffff],[8,0xff3b5c],[4,0xffffff]]){ const a=new THREE.Mesh(new THREE.RingGeometry(r[0]-1.4,r[0],32),new THREE.MeshBasicMaterial({color:r[1],side:THREE.DoubleSide})); a.rotation.x=-Math.PI/2; a.position.y=0.15; g.add(a); }
+    for(const rot of [Math.PI/4,-Math.PI/4]){ const b=new THREE.Mesh(new THREE.PlaneGeometry(2,10),new THREE.MeshBasicMaterial({color:0xff3b5c,side:THREE.DoubleSide})); b.rotation.set(-Math.PI/2,0,rot); b.position.y=0.18; g.add(b); }
+    const asta=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,8,6),L(0xffffff)); asta.position.set(13,4,0); g.add(asta); const ban=new THREE.Mesh(new THREE.PlaneGeometry(3,1.8),new THREE.MeshBasicMaterial({color:0xffd12e,side:THREE.DoubleSide})); ban.position.set(14.5,7,0); g.add(ban); g.userData.ban=ban;
+    g.position.set(x,y,z); escena.add(g); metas.push({x,z,y,g,ok:false}); }
+  nSacos=metas.length+4; yo.gas=Math.max(yo.gas,100); K.aviso("NIVEL "+nivel+" · tira sacos 🎯 en las "+metas.length+" cruces","#ff7a2a",2.4); hud(); }
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("puntosT","⭐ "+puntos); K.pon("sacosT","🎒 "+nSacos); if(yo){ K.llenar("gasB",yo.gas/100); K.llenar("calorB",yo.calor/100); } }
+function empezar(){ sacos.forEach(s=>escena.remove(s.m)); sacos=[]; yo={p:new V(0,alto(0,0),0),v:new V(),vy:0,calor:40,gas:100}; nivel=1; puntos=0; estado="jugando"; nivelNuevo(); }
+function soltar(){ if(estado!=="jugando"||nSacos<=0||yo.p.y-alto(yo.p.x,yo.p.z)<3) return; nSacos--; const m=new THREE.Mesh(new THREE.SphereGeometry(0.5,8,6),L(0xc8a060)); m.position.copy(yo.p); escena.add(m); sacos.push({m,v:yo.v.clone().setY(yo.vy)}); K.tono(300,0.12,"triangle",0.04,0.6); hud(); }
+function cae(s){ const p=s.m.position; let mejor=null, md=1e9; metas.forEach(m=>{ const d=Math.hypot(m.x-p.x,m.z-p.z); if(d<md){ md=d; mejor=m; } }); K.explota(escena,p.clone(),0xc8a060,10,4);
+  if(mejor&&md<12){ const pts=md<4?300:md<8?150:60; const extra=mejor.ok?0.3:1; const tot=Math.round(pts*extra*nivel); puntos+=tot; if(!mejor.ok){ mejor.ok=true; mejor.g.userData.ban.material.color.setHex(0x3bff8a); } K.aviso((md<4?"🎯 ¡AL CENTRO!":md<8?"¡BUEN TIRO!":"Cerca…")+" +"+tot+" ("+md.toFixed(1)+" m)","#ffd12e",1.6); K.tono(md<4?1200:800,0.15,"triangle",0.05,1.3); }
+  else K.aviso("Lejos de las cruces ("+Math.round(md)+" m)","#ffffff",1);
+  if(metas.every(m=>m.ok)){ const b=400*nivel+nSacos*100; puntos+=b; K.fanfarria(); K.aviso("¡TODAS LAS CRUCES! +"+b+" 🎈","#3bff8a",2.6); setTimeout(()=>{ if(estado==="jugando"){ nivel++; nivelNuevo(); } },2600); }
+  else if(nSacos<=0&&!sacos.length){ terminar("¡SE ACABARON LOS SACOS!"); } hud(); }
+function terminar(txt){ if(estado!=="jugando") return; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":txt,"Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); }
+const mapa=K.$("mapa").getContext("2d");
+K.bucle(dt=>{ t+=dt; nubes.forEach((n,k)=>{ n.position.x+=dt*(2+k%3); if(n.position.x>220) n.position.x=-220; });
+  if(estado==="jugando"&&yo){ const e=K.ejes(), sube=(K.tecla[" "]||e.y>0.3||subeT)&&yo.gas>0, baja=e.y<-0.3||K.tecla.shift||bajaT;
+    if(sube){ yo.calor=Math.min(100,yo.calor+28*dt); yo.gas=Math.max(0,yo.gas-(1.5+nivel*0.1)*dt); if(Math.random()<dt*20) K.tono(90+Math.random()*30,0.05,"sawtooth",0.02); } else if(baja) yo.calor=Math.max(0,yo.calor-32*dt); else yo.calor+=(45-yo.calor)*0.35*dt;
+    fuego.visible=sube; fuego.scale.y=0.8+Math.random()*0.5;
+    yo.vy+=((yo.calor-45)*0.07)*dt; yo.vy*=Math.exp(-0.6*dt); yo.p.y+=yo.vy*dt; const suelo=alto(yo.p.x,yo.p.z); const enSuelo=yo.p.y<=suelo+0.01;
+    if(yo.p.y<suelo){ if(yo.vy<-5){ K.tono(80,0.3,"sawtooth",0.05,0.5); K.aviso("¡AY! Bajaste muy fuerte","#ff3b5c",1); } yo.p.y=suelo; yo.vy=Math.max(0,yo.vy); }
+    if(yo.p.y>NCAPAS*CAPA+6){ yo.p.y=NCAPAS*CAPA+6; yo.vy=Math.min(0,yo.vy); }
+    const w=enSuelo?new V():viento(yo.p.y-suelo*0.0); yo.v.x+=(w.x-yo.v.x)*Math.min(1,dt*0.8); yo.v.z+=(w.z-yo.v.z)*Math.min(1,dt*0.8); if(enSuelo) yo.v.multiplyScalar(Math.exp(-3*dt)); yo.p.addScaledVector(yo.v,dt);
+    if(Math.abs(yo.p.x)>MUNDO||Math.abs(yo.p.z)>MUNDO){ yo.p.x=Math.max(-MUNDO,Math.min(MUNDO,yo.p.x)); yo.p.z=Math.max(-MUNDO,Math.min(MUNDO,yo.p.z)); }
+    if(yo.gas<=0&&enSuelo&&!sacos.length) terminar("¡SE ACABÓ EL GAS!");
+    sacos.forEach(s=>{ s.v.y-=14*dt; s.v.x*=Math.exp(-0.3*dt); s.v.z*=Math.exp(-0.3*dt); s.m.position.addScaledVector(s.v,dt); if(s.m.position.y<=alto(s.m.position.x,s.m.position.z)){ s.fin=true; escena.remove(s.m); cae(s); } }); sacos=sacos.filter(s=>!s.fin);
+    // panel de capas de viento
+    const flechas=["➡️","↘️","⬇️","↙️","⬅️","↖️","⬆️","↗️"]; let h="<b>VIENTOS</b><br>"; for(let i=NCAPAS-1;i>=0;i--){ const c=capas[i], a=((c.ang%(Math.PI*2))+Math.PI*2)%(Math.PI*2), f=flechas[Math.round(a/(Math.PI/4))%8]; const mia=Math.floor((yo.p.y-4)/CAPA)===i||(i===0&&yo.p.y<4); h+="<span class='"+(mia?"yo":"")+"'>"+(i*CAPA+4)+"–"+((i+1)*CAPA+4)+" m "+f+" "+c.vel.toFixed(0)+(mia?" ◀ tú":"")+"</span><br>"; } h+="Altura: "+Math.round(yo.p.y-suelo)+" m"; K.$("capas").innerHTML=h;
+    hud(); }
+  // partículas que muestran el viento cerca del globo
+  if(yo){ for(let k=0;k<nV;k++){ const p=parts[k]; if(p.lengthSq()===0||p.distanceTo(yo.p)>45){ p.set(yo.p.x+(Math.random()-0.5)*80,Math.max(3,yo.p.y+(Math.random()-0.5)*50),yo.p.z+(Math.random()-0.5)*80); } const w=viento(p.y); p.addScaledVector(w,dt*1.5); vp.set([p.x,p.y,p.z,p.x-w.x*0.5,p.y,p.z-w.z*0.5],k*6); } vientoG.attributes.position.needsUpdate=true;
+    globo.position.copy(yo.p); globo.rotation.z=Math.sin(t*0.8)*0.03; const s=alto(yo.p.x,yo.p.z); sombra.position.set(yo.p.x,s+0.2,yo.p.z); sombra.scale.setScalar(Math.max(0.3,1-(yo.p.y-s)/120));
+    cam.position.lerp(new V(yo.p.x,yo.p.y+12,yo.p.z+30),Math.min(1,dt*2)); cam.lookAt(yo.p.x,yo.p.y+3,yo.p.z-6);
+    metas.forEach(m=>{ if(!m.ok) m.g.userData.ban.rotation.y=Math.sin(t*3)*0.4; });
+    const W=150, sc=W/(MUNDO*2), X=x=>(x+MUNDO)*sc; mapa.clearRect(0,0,W,W); metas.forEach(m=>{ mapa.fillStyle=m.ok?"#3bff8a":"#ff3b5c"; mapa.beginPath(); mapa.arc(X(m.x),X(m.z),5,0,7); mapa.fill(); }); mapa.fillStyle="#3a8ad8"; mapa.beginPath(); mapa.arc(X(70),X(-40),22*sc,0,7); mapa.fill();
+    mapa.fillStyle="#ffd12e"; mapa.beginPath(); mapa.arc(X(yo.p.x),X(yo.p.z),4,0,7); mapa.fill(); const w=viento(yo.p.y); mapa.strokeStyle="#fff"; mapa.lineWidth=2; mapa.beginPath(); mapa.moveTo(X(yo.p.x),X(yo.p.z)); mapa.lineTo(X(yo.p.x)+w.x*3,X(yo.p.z)+w.z*3); mapa.stroke(); }
+  else { cam.position.set(Math.sin(t*0.1)*60,40,Math.cos(t*0.1)*60); cam.lookAt(0,20,0); globo.position.set(0,20+Math.sin(t)*2,0); }
+  K.moverChispas(dt); render.render(escena,cam);
+});
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="e"||k==="enter") soltar(); });
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") soltar(); });
+K.botonTactil("🔥",()=>{ subeT=true; },()=>{ subeT=false; },110,24); K.botonTactil("💨",()=>{ bajaT=true; },()=>{ bajaT=false; },24,24); K.botonTactil("🎒",soltar,null,24,110);
+K.pantallas({titulo:"GLOBO 3D",texto:"Vuela en globo 🎈 y <b>tira sacos de arena sobre las cruces rojas</b> del campo. ¡Pero el globo no tiene timón! Solo puedes <b>subir</b> (fuego 🔥) o <b>bajar</b> (soltar aire 💨). El viento sopla para distintos lados según la altura: mira el panel de <b>VIENTOS</b> y busca la capa que te lleve a la próxima cruz. Mientras más cerca del centro caiga el saco, más puntos.",
+  teclas:"ESPACIO o W: fuego (subir) · SHIFT o S: soltar aire (bajar) · E, ENTER o clic: tirar saco · en el celu: 🔥 💨 y 🎒",boton:"¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
