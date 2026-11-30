@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Damas 3D</title>
+<style>#turno{position:absolute;left:0;right:0;top:46px;text-align:center;font-weight:900;font-size:20px;pointer-events:none;z-index:3;text-shadow:0 0 8px #000}</style></head>
+<body>
+<div id="turno"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_damas3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1208,fov:45,lejos:200,suelo:0x2a1a0a,amb:0.85,sol:0.8});
+K.hud(["nivelT","marcadorT","vacio"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- reglas (damas: captura obligatoria, saltos encadenados, la dama se mueve una casilla en cualquier diagonal) ----
+const esMia=(p,l)=>p&&p.toLowerCase()===l, esDama=p=>p&&p===p.toUpperCase(), rival=l=>l==="b"?"n":"b", adelante=l=>l==="b"?-1:1;
+function inicial(){ const t=[]; for(let r=0;r<8;r++){ t.push([]); for(let c=0;c<8;c++) t[r].push((r+c)%2===1?(r<3?"n":r>4?"b":null):null); } return t; }
+function saltos(t,r,c,lado,dama,ya,camino,caps,out){ let algo=false; const dirs=dama?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[adelante(lado),1],[adelante(lado),-1]];
+  for(const [dr,dc] of dirs){ const mr=r+dr, mc=c+dc, lr=r+2*dr, lc=c+2*dc; if(lr<0||lr>7||lc<0||lc>7) continue; const m=t[mr][mc];
+    if(m&&esMia(m,rival(lado))&&!ya.has(mr*8+mc)&&!t[lr][lc]){ algo=true; const ny=new Set(ya); ny.add(mr*8+mc); const cam2=camino.concat([[lr,lc]]), caps2=caps.concat([[mr,mc]]);
+      const corona=!dama&&(lr===(lado==="b"?0:7)); if(corona) out.push({camino:cam2,caps:caps2}); else { t[lr][lc]="x"; const orig=t[r][c]; t[r][c]=null; if(!saltos(t,lr,lc,lado,dama,ny,cam2,caps2,out)) out.push({camino:cam2,caps:caps2}); t[r][c]=orig; t[lr][lc]=null; } } }
+  return algo; }
+function movimientos(t,lado){ const caps=[], simples=[];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){ const p=t[r][c]; if(!esMia(p,lado)) continue; const dama=esDama(p);
+    const out=[]; saltos(t,r,c,lado,dama,new Set(),[[r,c]],[],out); caps.push(...out);
+    if(!caps.length){ const dirs=dama?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[adelante(lado),1],[adelante(lado),-1]]; for(const [dr,dc] of dirs){ const nr=r+dr, nc=c+dc; if(nr>=0&&nr<8&&nc>=0&&nc<8&&!t[nr][nc]) simples.push({camino:[[r,c],[nr,nc]],caps:[]}); } } }
+  return caps.length?caps:simples; }
+function aplicar(t,m){ const n=t.map(f=>f.slice()); const [r0,c0]=m.camino[0], [r1,c1]=m.camino[m.camino.length-1]; let p=n[r0][c0]; n[r0][c0]=null; m.caps.forEach(([r,c])=>n[r][c]=null); if(p==="b"&&r1===0) p="B"; if(p==="n"&&r1===7) p="N"; n[r1][c1]=p; return n; }
+function evaluar(t){ let s=0; for(let r=0;r<8;r++) for(let c=0;c<8;c++){ const p=t[r][c]; if(!p) continue; const v=esDama(p)?1.75:1+(p==="n"?r:7-r)*0.04+(c>1&&c<6?0.03:0); s+=p.toLowerCase()==="n"?v:-v; } return s; }
+function minimax(t,prof,a,b,maxi){ const lado=maxi?"n":"b", ms=movimientos(t,lado); if(!ms.length) return maxi?-100+(6-prof):100-(6-prof); if(prof===0) return evaluar(t);
+  if(maxi){ let v=-1e9; for(const m of ms){ v=Math.max(v,minimax(aplicar(t,m),prof-1,a,b,false)); a=Math.max(a,v); if(a>=b) break; } return v; }
+  let v=1e9; for(const m of ms){ v=Math.min(v,minimax(aplicar(t,m),prof-1,a,b,true)); b=Math.min(b,v); if(a>=b) break; } return v; }
+function jugadaIA(t,prof){ const ms=movimientos(t,"n"); let mejor=[], mv=-1e9; ms.forEach(m=>{ const v=minimax(aplicar(t,m),prof-1,-1e9,1e9,false)+Math.random()*0.05; if(v>mv){ mv=v; mejor=[m]; } }); return mejor[0]; }
+// ---- tablero 3D ----
+const pos=(r,c)=>new V(c-3.5,0,r-3.5);
+const marco=new THREE.Mesh(new THREE.BoxGeometry(9.2,0.5,9.2),L(0x5a3418)); marco.position.y=-0.3; escena.add(marco);
+const casillas=[]; for(let r=0;r<8;r++) for(let c=0;c<8;c++){ const m=new THREE.Mesh(new THREE.BoxGeometry(1,0.12,1),L((r+c)%2?0x4a2a14:0xe8d0a8)); m.position.copy(pos(r,c)).setY(-0.05); escena.add(m); casillas.push(m); }
+const mesa=new THREE.Mesh(new THREE.CylinderGeometry(9,9,0.6,40),L(0x2a6a3a)); mesa.position.y=-0.85; escena.add(mesa);
+const fichaG=new THREE.CylinderGeometry(0.38,0.4,0.2,28), coronaG=new THREE.TorusGeometry(0.22,0.06,8,20), matB=new THREE.MeshPhongMaterial({color:0xf2ead8,shininess:60}), matN=new THREE.MeshPhongMaterial({color:0xb0202a,shininess:60}), oroM=K.neon(0xffd12e,0.6);
+let fichas=[], marcas=[];
+function dibujar(t){ fichas.forEach(f=>escena.remove(f)); fichas=[]; for(let r=0;r<8;r++) for(let c=0;c<8;c++){ const p=t[r][c]; if(!p) continue; const g=new THREE.Group(); const f=new THREE.Mesh(fichaG,p.toLowerCase()==="b"?matB:matN); f.position.y=0.1; g.add(f);
+    const borde=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.03,6,24),p.toLowerCase()==="b"?L(0xc8b898):L(0x7a1018)); borde.rotation.x=Math.PI/2; borde.position.y=0.21; g.add(borde);
+    if(esDama(p)){ const k=new THREE.Mesh(coronaG,oroM); k.rotation.x=Math.PI/2; k.position.y=0.3; g.add(k); for(let i=0;i<5;i++){ const a=i/5*Math.PI*2; const pu=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.18,5),oroM); pu.position.set(Math.cos(a)*0.22,0.42,Math.sin(a)*0.22); g.add(pu); } }
+    g.position.copy(pos(r,c)); g.userData={r,c}; escena.add(g); fichas.push(g); } }
+function marcar(lista,col){ marcas.forEach(m=>escena.remove(m)); marcas=[]; lista.forEach(([r,c])=>{ const m=new THREE.Mesh(new THREE.RingGeometry(0.3,0.44,24),new THREE.MeshBasicMaterial({color:col||0x3bff8a,side:THREE.DoubleSide})); m.rotation.x=-Math.PI/2; m.position.copy(pos(r,c)).setY(0.03); escena.add(m); marcas.push(m); }); }
+// ---- partida ----
+let estado="menu", tab=null, turno="b", sel=null, opciones=[], nivel=1, ganadas=0, perdidas=0, anim=null, t=0;
+const PROF=()=>Math.min(6,1+nivel);
+function hud(){ K.pon("nivelT","NIVEL "+nivel); K.pon("marcadorT","🏆 "+ganadas+" · 💔 "+perdidas); }
+function texto(s,c){ K.pon("turno",s); K.$("turno").style.color=c||"#fff"; }
+function nueva(){ tab=inicial(); turno="b"; sel=null; dibujar(tab); marcar([]); texto("Tu turno: mueve una ficha blanca ⚪","#ffd12e"); hud(); }
+function empezar(){ nivel=Math.max(1,K.leer(CLAVE)); ganadas=0; perdidas=0; estado="jugando"; nueva(); K.aviso("NIVEL "+nivel+" · ¡captura todas las fichas rojas!","#ffd12e",2.2); }
+function animar(m,lado,listo){ const g=fichas.find(f=>f.userData.r===m.camino[0][0]&&f.userData.c===m.camino[0][1]); anim={g,m,k:0,lado,listo}; }
+function fin(){ const mb=movimientos(tab,"b"), mn=movimientos(tab,"n");
+  if(!mn.length){ ganadas++; K.fanfarria(); texto("¡GANASTE! 🏆","#3bff8a"); nivel++; if(nivel>K.leer(CLAVE)) K.guardar(CLAVE,nivel); hud(); K.aviso("¡GANASTE! La computadora pensará más jugadas","#3bff8a",2.6); setTimeout(()=>{ if(estado==="jugando") nueva(); },3000); return true; }
+  if(!mb.length){ perdidas++; K.tono(150,0.6,"sawtooth",0.05,0.5); hud(); if(perdidas>=3){ estado="fin"; K.finJuego("¡FIN DEL TORNEO!","Ganaste "+ganadas+" partidas · llegaste al nivel "+nivel+" · récord: nivel "+K.leer(CLAVE)); return true; } texto("Perdiste esta partida 😢 ("+perdidas+"/3)","#ff3b5c"); setTimeout(()=>{ if(estado==="jugando") nueva(); },3000); return true; }
+  return false; }
+function turnoIA(){ texto("La computadora está pensando… 🤔","#ff8a8a"); setTimeout(()=>{ if(estado!=="jugando") return; const m=jugadaIA(tab,PROF()); if(!m){ fin(); return; } animar(m,"n",()=>{ tab=aplicar(tab,m); dibujar(tab); if(!fin()){ turno="b"; const ms=movimientos(tab,"b"); texto(ms[0]&&ms[0].caps.length?"¡Tienes que comer! 🍽️ (es obligatorio)":"Tu turno ⚪","#ffd12e"); } }); },350); }
+function clic(r,c){ if(estado!=="jugando"||turno!=="b"||anim) return; const ms=movimientos(tab,"b");
+  const op=opciones.find(m=>{ const f=m.camino[m.camino.length-1]; return f[0]===r&&f[1]===c; });
+  if(sel&&op){ marcar([]); sel=null; opciones=[]; turno="anim"; animar(op,"b",()=>{ tab=aplicar(tab,op); dibujar(tab); if(!fin()){ turno="n"; turnoIA(); } }); return; }
+  const mias=ms.filter(m=>m.camino[0][0]===r&&m.camino[0][1]===c);
+  if(mias.length){ sel=[r,c]; opciones=mias; marcar(mias.map(m=>m.camino[m.camino.length-1])); marcas.push(...[]); K.tono(600,0.05,"triangle",0.03); }
+  else if(esMia(tab[r][c],"b")){ K.tono(150,0.08,"square",0.03); texto(ms[0]&&ms[0].caps.length?"¡Tienes que comer con otra ficha! 🍽️":"Esa ficha no se puede mover","#ff8a8a"); } }
+K.bucle(dt=>{ t+=dt;
+  if(anim){ anim.k+=dt/0.32; const m=anim.m, i=Math.min(m.camino.length-2,Math.floor(anim.k)), f=Math.min(1,anim.k-i); const a=pos(...m.camino[i]), b=pos(...m.camino[i+1]); if(anim.g){ anim.g.position.copy(a).lerp(b,f); anim.g.position.y=Math.sin(f*Math.PI)*(m.caps.length?0.7:0.25); }
+    if(anim.k>=m.camino.length-1){ const done=anim.listo; if(m.caps.length){ K.tono(300,0.12,"square",0.05,0.6); m.caps.forEach(([r,c])=>K.explota(escena,pos(r,c).setY(0.3),tab[r][c]&&tab[r][c].toLowerCase()==="n"?0xb0202a:0xf2ead8,10,4)); } else K.tono(400,0.05,"triangle",0.03); anim=null; done(); } }
+  marcas.forEach(m=>m.scale.setScalar(1+Math.sin(t*6)*0.08));
+  K.moverChispas(dt); const vert=innerHeight>innerWidth; cam.position.set(0,vert?14:9.5,vert?9:8.5); cam.lookAt(0,0,0.4);
+  render.render(escena,cam);
+});
+const plano=new THREE.Plane(new V(0,1,0),0);
+render.domElement.addEventListener("pointerdown",e=>{ const p=K.alPlano(e,cam,plano); if(!p) return; const c=Math.round(p.x+3.5), r=Math.round(p.z+3.5); if(r>=0&&r<8&&c>=0&&c<8) clic(r,c); });
+tab=inicial(); dibujar(tab);
+K.pantallas({titulo:"DAMAS 3D",texto:"¡Juega damas contra la computadora! ⚪🔴 Tú tienes las <b>blancas</b>. Haz clic en una ficha y después en un <b style='color:#3bff8a'>círculo verde</b> para moverla en diagonal. Para <b>comer</b>, salta sobre una ficha roja (si puedes comer, ¡es obligatorio!) y puedes comer varias seguidas. Si llegas al otro lado, tu ficha se corona 👑 y se mueve para atrás también. Cada vez que ganas, la computadora piensa más.",
+  teclas:"mouse o dedo: elegir ficha y casilla · pierdes el torneo si pierdes 3 partidas",boton:"¡A JUGAR!",alEmpezar:empezar,stats:()=>"Nivel máximo: "+K.leer(CLAVE)});
+</script>
+</body></html>
