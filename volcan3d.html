@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Volcán 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,80,0,.55));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff6a1a");
+const CLAVE="edtu_volcan3d_mejor", V=THREE.Vector3, HR=1.9, ANILLOS=7, RJ=0.35, CRATER=new V(0,38,-80);
+const {render,escena,cam}=K.escena({fondo:0x2a1410,niebla:[35,130],fov:60,lejos:300,suelo:0x401808,amb:0.75,sol:0.6});
+K.hud(["tiempoT","puntosT","vidasT"],["","dorado",""]); K.$("hud").style.textShadow="0 0 8px #000,0 0 3px #000"; K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- lava ----
+const lc=document.createElement("canvas"); lc.width=lc.height=128; const lx=lc.getContext("2d"); lx.fillStyle="#e04a0a"; lx.fillRect(0,0,128,128);
+for(let k=0;k<70;k++){ lx.fillStyle=["#ff9a1a","#ffd040","#a0280a"][k%3]; lx.beginPath(); lx.arc(Math.random()*128,Math.random()*128,2+Math.random()*9,0,7); lx.fill(); }
+const lt=new THREE.CanvasTexture(lc); lt.wrapS=lt.wrapT=THREE.RepeatWrapping; lt.repeat.set(30,30);
+const lava=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshBasicMaterial({map:lt})); lava.rotation.x=-Math.PI/2; escena.add(lava);
+const luzLava=new THREE.PointLight(0xff5a1a,1.3,40); escena.add(luzLava);
+// volcán
+const vol=new THREE.Mesh(new THREE.CylinderGeometry(10,48,40,24,1,true),L(0x3a2218)); vol.position.set(CRATER.x,18,CRATER.z); escena.add(vol);
+const boca=new THREE.Mesh(new THREE.CircleGeometry(10,24),new THREE.MeshBasicMaterial({color:0xff7a1a})); boca.rotation.x=-Math.PI/2; boca.position.set(CRATER.x,37.9,CRATER.z); escena.add(boca);
+const luzV=new THREE.PointLight(0xff6a1a,2,90); luzV.position.set(CRATER.x,45,CRATER.z); escena.add(luzV);
+for(let k=0;k<10;k++){ const a=Math.random()*Math.PI*2, r=70+Math.random()*60; const m=new THREE.Mesh(new THREE.ConeGeometry(14+Math.random()*16,20+Math.random()*30,7),L(0x2a1a14)); m.position.set(Math.cos(a)*r,8,Math.sin(a)*r+20); escena.add(m); }
+// ---- columnas de basalto ----
+const colG=new THREE.CylinderGeometry(HR*0.97,HR*0.97,1,6); colG.translate(0,-0.5,0);
+const columnas=[];
+const altura=(x,z)=>{ const d=Math.hypot(x,z); const h=3.2+2.6*Math.sin(x*0.22+1)*Math.cos(z*0.19)+1.8*Math.cos(x*0.11-z*0.14)-d*0.12; return Math.max(1.2,Math.round(h/0.7)*0.7); };
+for(let q=-ANILLOS;q<=ANILLOS;q++) for(let r=-ANILLOS;r<=ANILLOS;r++){ if(Math.abs(q+r)>ANILLOS) continue; const x=HR*Math.sqrt(3)*(q+r/2), z=HR*1.5*r, h=altura(x,z);
+  const mat=new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(0.05,0.12,0.18+Math.random()*0.08)}); const m=new THREE.Mesh(colG,mat); m.rotation.y=Math.PI/6; m.position.set(x,h,z); m.scale.y=h+20; escena.add(m);
+  columnas.push({m,mat,x,z,h,base:h,hunde:0,estado:"ok",tiempo:0}); }
+const tapaG=new THREE.CircleGeometry(HR*0.97,6), tapaM=L(0x5a4a44);
+columnas.forEach(c=>{ const t=new THREE.Mesh(tapaG,tapaM); t.rotation.x=-Math.PI/2; t.rotation.z=Math.PI/6; t.position.y=0.01; c.tapa=t; t.position.set(c.x,c.h+0.01,c.z); escena.add(t); });
+// ---- jugador ----
+const yoM=K.persona({ropa:0x3a9aff,pantalon:0x2a3a5a}); const casco=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.18,0.5),L(0xffd12e)); casco.position.y=1.92; yoM.add(casco); escena.add(yoM);
+const sombraYo=new THREE.Mesh(new THREE.CircleGeometry(0.4,14),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.4})); sombraYo.rotation.x=-Math.PI/2; escena.add(sombraYo);
+// ---- bombas y gemas ----
+const bombaG=new THREE.SphereGeometry(0.7,10,8), bombaM=new THREE.MeshBasicMaterial({color:0xff4a0a}), aroG=new THREE.RingGeometry(1.6,2.2,24);
+const gemaG=new THREE.OctahedronGeometry(0.5), gemaM=K.neon(0x3bdcff,0.9);
+let estado="menu", yo=null, bombas=[], gemas=[], humo=[], nivelLava=0, tiempo=0, puntos=0, gemasN=0, vidas=3, t=0, bombaT=3, hundeT=6, gemaT=1, saltoT=false;
+function columnaEn(x,z){ let m=null, md=1e9; columnas.forEach(c=>{ const d=Math.hypot(c.x-x,c.z-z); if(d<md){ md=d; m=c; } }); return md<HR*0.97?m:null; }
+function segura(){ let m=null; columnas.forEach(c=>{ if(c.estado==="ok"&&c.h>nivelLava+0.5&&(!m||c.h>m.h)) m=c; }); return m||columnas[0]; }
+function hud(){ K.pon("tiempoT","⏱ "+Math.floor(tiempo)+" s"); K.pon("puntosT","⭐ "+puntos); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); }
+function empezar(){ bombas.forEach(b=>{ escena.remove(b.m); escena.remove(b.aro); }); gemas.forEach(g=>escena.remove(g.m)); bombas=[]; gemas=[];
+  columnas.forEach(c=>{ c.h=c.base; c.estado="ok"; c.hunde=0; c.mat.emissive.setHex(0); });
+  const c=segura(); yo={p:new V(c.x,c.h,c.z),vy:0,suelo:true,yaw:0,fase:0,inv:1.5}; nivelLava=0; tiempo=0; puntos=0; gemasN=0; vidas=3; bombaT=3; hundeT=6; gemaT=1; estado="jugando"; K.aviso("¡SOBREVIVE AL VOLCÁN! 🌋","#ff6a1a",2); hud(); }
+function perderVida(txt){ if(yo.inv>0) return; vidas--; K.$("dolor").style.opacity=1; K.tono(100,0.4,"sawtooth",0.08,0.4); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE ALCANZÓ EL VOLCÁN!","Aguantaste "+Math.floor(tiempo)+" s · "+gemasN+" gemas · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); return; }
+  K.aviso(txt,"#ff3b3b",1.4); yo.inv=2; }
+function lanzarBomba(){ let obj; if(Math.random()<0.65) obj=columnaEn(yo.p.x+(Math.random()-0.5)*5,yo.p.z+(Math.random()-0.5)*5); if(!obj) obj=columnas[Math.random()*columnas.length|0];
+  const m=new THREE.Mesh(bombaG,bombaM); m.position.copy(CRATER); escena.add(m); const aro=new THREE.Mesh(aroG,new THREE.MeshBasicMaterial({color:0xff2a0a,transparent:true,opacity:0.6,side:THREE.DoubleSide})); aro.rotation.x=-Math.PI/2; escena.add(aro);
+  const dur=Math.max(1.6,2.6-tiempo*0.006); bombas.push({m,aro,col:obj,t:0,dur}); K.tono(70,0.4,"sawtooth",0.04,1.5); }
+K.bucle(dt=>{ t+=dt; lt.offset.x+=dt*0.01; lt.offset.y=Math.sin(t*0.2)*0.05; lava.position.y=nivelLava; luzLava.position.set(yo?yo.p.x:0,nivelLava+3,yo?yo.p.z:0); boca.material.color.setHSL(0.06,1,0.5+Math.sin(t*5)*0.08);
+  if(Math.random()<dt*6){ const h=new THREE.Mesh(new THREE.SphereGeometry(3+Math.random()*3,8,6),new THREE.MeshLambertMaterial({color:0x3a3030,transparent:true,opacity:0.6,depthWrite:false})); h.position.copy(CRATER).add(new V((Math.random()-0.5)*8,2,(Math.random()-0.5)*8)); escena.add(h); humo.push({m:h,v:2+Math.random()*3,vida:6}); }
+  humo.forEach(h=>{ h.vida-=dt; h.m.position.y+=h.v*dt; h.m.scale.multiplyScalar(1+dt*0.15); h.m.material.opacity=Math.max(0,h.vida/10); if(h.vida<=0) escena.remove(h.m); }); humo=humo.filter(h=>h.vida>0);
+  if(estado==="jugando"&&yo){
+    tiempo+=dt; puntos=Math.floor(tiempo)*10+gemasN*50; yo.inv-=dt;
+    nivelLava=Math.min(7.5,tiempo*0.045);
+    // columnas que se hunden
+    hundeT-=dt; if(hundeT<=0){ hundeT=Math.max(1.2,4.5-tiempo*0.02); const ok=columnas.filter(c=>c.estado==="ok"&&c.h>nivelLava); const c=ok[Math.random()*ok.length|0]; if(c){ c.estado="tiembla"; c.tiempo=2.2; } }
+    columnas.forEach(c=>{ if(c.estado==="tiembla"){ c.tiempo-=dt; c.mat.emissive.setHex(Math.floor(t*10)%2?0x801a00:0x300800); c.m.position.x=c.x+Math.sin(t*50)*0.06; if(c.tiempo<=0){ c.estado="baja"; } }
+      else if(c.estado==="baja"){ c.h-=dt*2.2; c.mat.emissive.setHex(0x601400); c.m.position.x=c.x; if(c.h<nivelLava-1.5){ c.estado="abajo"; c.tiempo=12; } }
+      else if(c.estado==="abajo"){ c.tiempo-=dt; if(c.tiempo<=0&&nivelLava<6){ c.estado="sube"; } }
+      else if(c.estado==="sube"){ c.h=Math.min(c.base,c.h+dt*1.5); c.mat.emissive.setHex(0); if(c.h>=c.base) c.estado="ok"; }
+      c.m.position.y=c.h; c.tapa.position.y=c.h+0.01; });
+    // jugador
+    const e=K.ejes(), mv=new V(e.x,0,-e.y); if(mv.lengthSq()>1) mv.normalize();
+    yo.p.addScaledVector(mv,6*dt); if(mv.lengthSq()>0.01){ yo.yaw=Math.atan2(-mv.x,-mv.z); yo.fase+=dt*11; } else yo.fase=0;
+    if((K.tecla[" "]||saltoT)&&yo.suelo){ yo.vy=10.5; yo.suelo=false; K.tono(400,0.08,"triangle",0.04,1.6); }
+    yo.vy-=24*dt; yo.p.y+=yo.vy*dt;
+    let suelo=-99; columnas.forEach(c=>{ const dx=yo.p.x-c.x, dz=yo.p.z-c.z, d=Math.hypot(dx,dz); if(d>HR*0.95+RJ) return;
+      if(yo.p.y>=c.h-0.35){ if(d<HR*0.95) suelo=Math.max(suelo,c.h); }
+      else if(d<HR*0.88+RJ){ const k=(HR*0.88+RJ)/Math.max(0.01,d); yo.p.x=c.x+dx*k; yo.p.z=c.z+dz*k; } });
+    if(yo.p.y<=suelo&&yo.vy<=0){ yo.p.y=suelo; yo.vy=0; yo.suelo=true; } else if(yo.p.y>suelo+0.05) yo.suelo=false;
+    yo.p.x=Math.max(-30,Math.min(30,yo.p.x)); yo.p.z=Math.max(-28,Math.min(28,yo.p.z));
+    if(yo.p.y<nivelLava+0.2){ perderVida("¡TE QUEMASTE EN LA LAVA! 🔥"); if(estado==="jugando"){ const c=segura(); yo.p.set(c.x,c.h+0.5,c.z); yo.vy=0; } }
+    // bombas
+    bombaT-=dt; if(bombaT<=0){ bombaT=Math.max(0.55,2.4-tiempo*0.012); lanzarBomba(); if(tiempo>60&&Math.random()<0.4) lanzarBomba(); }
+    bombas.forEach(b=>{ b.t+=dt; const k=Math.min(1,b.t/b.dur), dest=new V(b.col.x,b.col.h,b.col.z); b.m.position.copy(CRATER).lerp(dest,k); b.m.position.y+=Math.sin(k*Math.PI)*25; b.aro.position.set(dest.x,dest.y+0.05,dest.z); b.aro.scale.setScalar(1.2-k*0.6); b.aro.material.opacity=0.3+k*0.6;
+      if(Math.random()<dt*20) K.explota(escena,b.m.position.clone(),0xff8a1a,1,1);
+      if(k>=1){ b.fin=true; escena.remove(b.m); escena.remove(b.aro); K.explota(escena,dest.clone().add(new V(0,0.5,0)),0xff6a1a,22,9); K.explota(escena,dest.clone().add(new V(0,0.5,0)),0x333333,10,6); K.tono(60,0.4,"sawtooth",0.07,0.4);
+        const d=Math.hypot(yo.p.x-dest.x,yo.p.z-dest.z); if(d<2.4&&Math.abs(yo.p.y-dest.y)<2.5){ perderVida("¡TE PEGÓ UNA BOMBA! 💥"); const em=new V(yo.p.x-dest.x,0,yo.p.z-dest.z).normalize(); yo.p.addScaledVector(em,1.5); yo.vy=7; yo.suelo=false; } } });
+    bombas=bombas.filter(b=>!b.fin);
+    // gemas
+    gemaT-=dt; if(gemaT<=0&&gemas.length<4){ gemaT=3.5; const ok=columnas.filter(c=>c.estado==="ok"&&c.h>nivelLava+1&&Math.hypot(c.x-yo.p.x,c.z-yo.p.z)>4); const c=ok[Math.random()*ok.length|0]; if(c){ const m=new THREE.Mesh(gemaG,gemaM); escena.add(m); gemas.push({m,col:c}); } }
+    gemas.forEach(g=>{ g.m.position.set(g.col.x,g.col.h+1.1+Math.sin(t*3)*0.2,g.col.z); g.m.rotation.y+=dt*3; if(g.col.estado!=="ok"&&g.col.estado!=="tiembla"){ g.fin=true; escena.remove(g.m); return; }
+      if(g.m.position.distanceTo(yo.p.clone().add(new V(0,0.9,0)))<1.3){ g.fin=true; escena.remove(g.m); gemasN++; K.tono(1300,0.12,"triangle",0.06,1.4); K.aviso("💎 +50","#3bdcff",0.7); } }); gemas=gemas.filter(g=>!g.fin);
+    hud();
+  }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(yo){ yoM.position.copy(yo.p); yoM.rotation.y=yo.yaw; K.caminar(yoM,yo.fase,yo.suelo?0.6:0.2); yoM.visible=!(yo.inv>0&&Math.floor(t*12)%2===0);
+    const c=columnaEn(yo.p.x,yo.p.z); sombraYo.visible=!!c&&!yo.suelo; if(c) sombraYo.position.set(yo.p.x,c.h+0.03,yo.p.z);
+    cam.position.lerp(new V(yo.p.x,Math.max(yo.p.y,nivelLava)+13,yo.p.z+13),Math.min(1,dt*4)); cam.lookAt(yo.p.x,yo.p.y,yo.p.z-2); }
+  else { cam.position.set(Math.sin(t*0.12)*30,22,Math.cos(t*0.12)*30); cam.lookAt(0,3,-10); }
+  render.render(escena,cam);
+});
+K.botonTactil("⬆",()=>{ saltoT=true; },()=>{ saltoT=false; },24,24);
+K.pantallas({titulo:"VOLCÁN 3D",texto:"¡El volcán despertó! 🌋 Salta entre las columnas de piedra y <b>no toques la lava</b>, que va subiendo. Cuando una columna se pone <b style='color:#ff6a1a'>roja y tiembla</b>, ¡sal de ahí que se hunde! Mira el piso: el <b>círculo rojo</b> avisa dónde va a caer una bomba de lava. Junta gemas 💎 y aguanta lo más que puedas.",
+  teclas:"WASD o flechas: moverse · ESPACIO: saltar · en el celu: palanca y ⬆",boton:"¡A SOBREVIVIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
