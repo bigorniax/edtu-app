@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tirolesa 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bff8a");
+const CLAVE="edtu_tirolesa3d_mejor", V=THREE.Vector3, CUELGA=1.7;
+const {render,escena,cam}=K.escena({fondo:0x8ad0a0,niebla:[25,110],fov:66,lejos:300,suelo:0x2a5a2a,amb:0.9,sol:0.7});
+K.hud(["tramoT","puntosT","vidasT"],["acento","dorado",""]); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- recorrido: cable que baja entre los árboles ----
+let curva=null, LARGO=0, cosas=[], grupo=null, cable=null;
+function construir(n){ if(grupo) escena.remove(grupo); grupo=new THREE.Group(); escena.add(grupo); cosas=[];
+  const pts=[]; let p=new V(0,40,0), dir=0; for(let k=0;k<14+n*2;k++){ pts.push(p.clone()); dir+=(Math.random()-0.5)*0.7; p=p.clone().add(new V(Math.sin(dir)*22,-1.6-Math.random()*0.8,-Math.cos(dir)*22)); }
+  curva=new THREE.CatmullRomCurve3(pts); LARGO=curva.getLength();
+  cable=new THREE.Mesh(new THREE.TubeGeometry(curva,300,0.05,5,false),L(0x333333)); grupo.add(cable);
+  const piso=new THREE.Mesh(new THREE.PlaneGeometry(1600,1600),L(0x2a5a2a)); piso.position.y=pts[pts.length-1].y-28; piso.rotation.x=-Math.PI/2; grupo.add(piso);
+  // árboles de la selva a los lados y plataformas
+  for(let k=0;k<260;k++){ const s=Math.random()*LARGO, c=en(s), t=tg(s), nr=new V(-t.z,0,t.x), lado=(Math.random()<0.5?-1:1)*(5+Math.random()*22); const pos=c.clone().addScaledVector(nr,lado); const h=40+Math.random()*20, base=piso.position.y;
+    const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.8,1.3,h,8),L(0x5a3a22)); tr.position.set(pos.x,base+h/2,pos.z); grupo.add(tr);
+    const co=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*4,9,7),L([0x2f8a3a,0x3a9a2a,0x24702e][k%3])); co.position.set(pos.x,base+h+2,pos.z); co.scale.y=0.6; grupo.add(co);
+    if(k%3===0){ const li=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,12,4),L(0x3a7a2a)); li.position.set(pos.x+1.5,base+h-6,pos.z); grupo.add(li); } }
+  for(let s=0;s<LARGO;s+=LARGO/(3+n)){ const c=en(s); const pl=new THREE.Mesh(new THREE.CylinderGeometry(3,3,0.5,12),L(0x8a6a3a)); pl.position.set(c.x,c.y-CUELGA-2.4,c.z); grupo.add(pl); const tr=new THREE.Mesh(new THREE.CylinderGeometry(1.4,2,60,10),L(0x5a3a22)); tr.position.set(c.x,c.y-CUELGA-32,c.z); grupo.add(tr); }
+  // ramas, tucanes y frutas
+  for(let s=30;s<LARGO-15;s+=10+Math.random()*9){ const r=Math.random(), c=en(s), t=tg(s), nr=new V(-t.z,0,t.x);
+    if(r<0.3){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.45,10,8),L(0x6a4022)); m.position.copy(c).add(new V(0,-CUELGA+0.4,0)); m.quaternion.setFromUnitVectors(new V(0,1,0),nr); grupo.add(m); for(let k=0;k<4;k++){ const h=new THREE.Mesh(new THREE.SphereGeometry(0.6,6,5),L(0x3a9a2a)); h.position.copy(m.position).addScaledVector(nr,(k-1.5)*2.4).add(new V(0,0.4,0)); grupo.add(h); } cosas.push({tipo:"rama",s,m}); }
+    else if(r<0.55){ const g=tucan(); g.position.copy(c); grupo.add(g); cosas.push({tipo:"ave",s,g,f:Math.random()*6,c,nr}); }
+    else { const n2=1+(Math.random()*3|0), x0=(Math.random()-0.5)*2.4; for(let k=0;k<n2;k++){ const ss=s+k*2.2, cc=en(ss), tt=tg(ss), nn=new V(-tt.z,0,tt.x); const fr=fruta(k); const x=x0+(Math.random()-0.5)*0.4; fr.position.copy(cc).addScaledVector(nn,x).add(new V(0,-CUELGA+0.2,0)); grupo.add(fr); cosas.push({tipo:"fruta",s:ss,x,m:fr}); } } } }
+const en=s=>curva.getPointAt(Math.max(0,Math.min(1,s/LARGO))), tg=s=>curva.getTangentAt(Math.max(0,Math.min(1,s/LARGO)));
+function fruta(k){ const tipos=[[0xffd12e,"platano"],[0xff5a2a,"mango"],[0xd8203a,"cereza"]]; const [c]=tipos[k%3]; const g=new THREE.Group(); const m=new THREE.Mesh(new THREE.SphereGeometry(0.32,12,10),K.neon(c,0.4)); g.add(m); const h=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.25,5),L(0x3a9a2a)); h.position.y=0.35; g.add(h); return g; }
+function tucan(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.35,10,8),L(0x111111)); c.scale.z=1.4; g.add(c); const pe=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),L(0xffffff)); pe.position.set(0,0.05,-0.3); g.add(pe);
+  const pico=new THREE.Mesh(new THREE.ConeGeometry(0.14,0.6,8),L(0xff8a1a)); pico.rotation.x=-Math.PI/2; pico.position.set(0,0.15,-0.75); g.add(pico); const alas=[]; for(const s of [-1,1]){ const a=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.04,0.35),L(0x111111)); a.geometry.translate(s*0.35,0,0); a.position.x=s*0.2; g.add(a); alas.push(a); } g.userData.alas=alas; return g; }
+// ---- aventurero colgando ----
+const raiz=new THREE.Group(), pivote=new THREE.Group(); raiz.add(pivote); const polea=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,0.15,12),L(0xd8202a)); polea.rotation.x=Math.PI/2; raiz.add(polea);
+const cuerda=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,CUELGA-0.4,5),L(0xffd12e)); cuerda.position.y=-(CUELGA-0.4)/2; pivote.add(cuerda);
+const pj=K.persona({ropa:0x2a8aff,pantalon:0x3a3a4a}); pj.position.y=-CUELGA-1.4; pivote.add(pj); const u=pj.userData; u.brazoI.rotation.set(Math.PI,0,0.15); u.brazoD.rotation.set(Math.PI,0,-0.15);
+const casco=new THREE.Mesh(new THREE.SphereGeometry(0.27,12,8,0,Math.PI*2,0,Math.PI/2),L(0xff7a1a)); casco.position.y=1.85; pj.add(casco); escena.add(raiz);
+// ---- estado ----
+let estado="menu", s=0, v=10, phi=0, phiV=0, agacha=false, tramo=1, puntos=0, vidas=3, frutas=0, t=0, inv=0, agachaT=false;
+function hud(){ K.pon("tramoT","TIROLESA "+tramo+" · "+Math.round(s/LARGO*100)+"%"); K.pon("puntosT","⭐ "+puntos+" · 🥭 "+frutas); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); }
+function empezar(){ tramo=1; puntos=0; vidas=3; frutas=0; construir(1); s=0; v=10; phi=0; phiV=0; inv=0; estado="jugando"; K.aviso("¡A LA SELVA! 🌴 Balancéate y agáchate","#3bff8a",2.2); hud(); }
+function golpe(txt){ if(inv>0) return; vidas--; inv=1.6; v=6; K.$("dolor").style.opacity=1; K.tono(120,0.35,"sawtooth",0.07,0.5); K.aviso(txt,"#ff3b5c",1.4); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡QUEDASTE COLGANDO!","Llegaste a la tirolesa "+tramo+" · "+frutas+" frutas · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); } }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){ inv-=dt; const e=K.ejes(); agacha=e.y<-0.3||K.tecla.shift||agachaT; const rapido=e.y>0.3;
+    const pend=tg(s).y; v+=(-pend*14-(v-11)*0.15+(rapido?4:0))*dt; v=Math.max(5,Math.min(rapido?20:16,v)); s+=v*dt;
+    phiV+=(-phi*7+e.x*9)*dt; phiV*=Math.exp(-1.6*dt); phi+=phiV*dt; phi=Math.max(-0.9,Math.min(0.9,phi));
+    const lat=Math.sin(phi)*CUELGA, alto=agacha?0.9:1.9;
+    cosas.forEach(c=>{ if(c.hecho) return; const d=c.s-s;
+      if(c.tipo==="rama"&&Math.abs(d)<0.7){ c.hecho=true; if(!agacha) golpe("¡UNA RAMA! Agáchate (S) 🌿"); else { puntos+=20; K.tono(700,0.06,"triangle",0.03); } }
+      if(c.tipo==="ave"){ c.f+=dt*2.2; const x=Math.sin(c.f)*2.6; c.g.position.copy(c.c).addScaledVector(c.nr,x).add(new V(0,-CUELGA+0.8,0)); c.g.rotation.y=Math.atan2(c.nr.x,c.nr.z)*(Math.cos(c.f)>0?1:-1); c.g.userData.alas.forEach((a,k)=>a.rotation.z=(k?1:-1)*Math.sin(t*20)*0.6);
+        if(Math.abs(d)<0.8){ c.hecho=true; if(Math.abs(x-lat)<0.9) golpe("¡TE CHOCASTE CON UN TUCÁN! 🐦"); else puntos+=15; } }
+      if(c.tipo==="fruta"&&Math.abs(d)<0.8&&!c.hecho){ if(Math.abs(c.x-lat)<0.75){ c.hecho=true; c.m.visible=false; frutas++; puntos+=30; K.tono(1000+frutas%5*100,0.08,"triangle",0.05,1.3); K.explota(escena,c.m.position.clone(),0xffd12e,8,3); } else if(d<-0.6) c.hecho=true; } });
+    if(s>=LARGO-2){ const b=300*tramo; puntos+=b; K.fanfarria(); K.aviso("🏁 ¡LLEGASTE! +"+b+" · siguiente tirolesa más larga","#ffd12e",2.4); tramo++; construir(tramo); s=0; v=10; phi=0; phiV=0; }
+    if(Math.random()<dt*v*0.4) K.tono(2200+v*40,0.03,"sine",0.006);
+    hud(); }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  if(curva){ const c=en(s), t2=tg(s); raiz.position.copy(c); raiz.rotation.y=Math.atan2(-t2.x,-t2.z); pivote.rotation.z=phi; pivote.rotation.x=Math.min(0.3,v*0.012); pj.scale.y=agacha?0.6:1; pj.position.y=agacha?-CUELGA-0.9:-CUELGA-1.4;
+    pj.userData.piernaI.rotation.x=agacha?-1.4:Math.sin(t*3)*0.2; pj.userData.piernaD.rotation.x=agacha?-1.4:-Math.sin(t*3)*0.2; pj.visible=!(inv>0&&Math.floor(t*12)%2===0);
+    const atras=c.clone().addScaledVector(t2,-7).add(new V(0,1.2,0)); cam.position.lerp(atras,Math.min(1,dt*5)); cam.lookAt(c.clone().addScaledVector(t2,8).add(new V(0,-CUELGA-0.5,0))); }
+  if(estado==="menu"&&curva){ s=(s+dt*8)%LARGO; }
+  render.render(escena,cam);
+});
+K.botonTactil("⬇",()=>{ agachaT=true; },()=>{ agachaT=false; },24,24);
+construir(1);
+K.pantallas({titulo:"TIROLESA 3D",texto:"¡Bájate por la tirolesa más larga de la selva! 🌴 Vas colgado del cable: <b>balancéate</b> a los lados para agarrar las <b>frutas 🥭</b> y esquivar a los <b>tucanes</b> 🐦. Cuando venga una <b>rama</b>, ¡<b>agáchate</b>! Si vas para adelante (W) bajas más rápido. Cada tirolesa es más larga.",
+  teclas:"A/D o flechas: balancearte · S o SHIFT: agacharte · W: más rápido · en el celu: palanca y ⬇",boton:"¡A LA TIROLESA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
