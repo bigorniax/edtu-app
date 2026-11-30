@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tren 3D</title>
+<style>#panel{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.45;font-size:16px}
+#vel{font-size:34px}
+#parada{position:absolute;right:16px;bottom:14px;width:46px;height:200px;border-radius:10px;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.4);z-index:3;pointer-events:none;overflow:hidden}
+#parada i{position:absolute;left:0;right:0;height:16%;top:42%;background:rgba(59,255,138,.45)}
+#parada b{position:absolute;left:4px;right:4px;height:4px;background:#ffd12e;border-radius:2px}</style></head>
+<body>
+<div id="panel"></div><div id="parada"><i></i><b id="tren"></b></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_tren3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9ad0f0,niebla:[90,300],fov:62,lejos:600,suelo:0x5a9a42,amb:0.95,sol:0.85});
+K.hud(["estacionT","puntosT","vidasT"],["acento","dorado",""]); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- vía en circuito ----
+const PTS=[[0,0],[120,-20],[200,40],[230,150],[160,230],[40,210],[-40,260],[-150,220],[-210,120],[-170,20],[-90,-40]].map(([x,z])=>new V(x,0,z));
+const curva=new THREE.CatmullRomCurve3(PTS,true,"centripetal"); const LARGO=curva.getLength();
+const en=s=>curva.getPointAt(((s%LARGO)+LARGO)%LARGO/LARGO), tang=s=>curva.getTangentAt(((s%LARGO)+LARGO)%LARGO/LARGO);
+function curvatura(s){ const a=tang(s-6), b=tang(s+6); return Math.acos(Math.max(-1,Math.min(1,a.dot(b))))/12; }
+const limite=s=>{ let k=0; for(let d=-4;d<=4;d+=4) k=Math.max(k,curvatura(s+d)); return Math.max(7,Math.min(26,Math.sqrt(2.6/Math.max(1e-4,k)))); };
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(900,900),L(0x6aaa4a)); pasto.rotation.x=-Math.PI/2; pasto.position.set(0,-0.05,110); escena.add(pasto);
+const NS=Math.floor(LARGO/1.2), dur=new THREE.InstancedMesh(new THREE.BoxGeometry(2.6,0.15,0.35),L(0x6a4a2a),NS), mt=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new V(0,1,0);
+for(let i=0;i<NS;i++){ const s=i*1.2, p=en(s), tg=tang(s); q.setFromUnitVectors(new V(0,0,1),tg); mt.compose(p.clone().setY(0.08),q,new V(1,1,1)); dur.setMatrixAt(i,mt); } escena.add(dur);
+for(const lado of [-0.75,0.75]){ const pts=[]; for(let i=0;i<=600;i++){ const s=i/600*LARGO, p=en(s), tg=tang(s); const n=new V(-tg.z,0,tg.x); pts.push(p.clone().addScaledVector(n,lado).setY(0.22)); } const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),600,0.07,5,true); escena.add(new THREE.Mesh(g,new THREE.MeshPhongMaterial({color:0xb8bcc4,shininess:90}))); }
+const balasto=[]; for(let i=0;i<=600;i++){ const s=i/600*LARGO; balasto.push(en(s)); }
+// paisaje
+const nA=380, arb=new THREE.InstancedMesh(new THREE.ConeGeometry(2.4,7,7),L(0x2f7a32),nA); let ia=0; while(ia<nA){ const x=-320+Math.random()*640, z=-200+Math.random()*640; let lejos=true; for(let i=0;i<balasto.length;i+=6) if(Math.hypot(balasto[i].x-x,balasto[i].z-z)<9){ lejos=false; break; } if(!lejos) continue; const e=0.7+Math.random()*0.8; mt.makeScale(e,e,e).setPosition(x,3.5*e,z); arb.setMatrixAt(ia++,mt); } escena.add(arb);
+for(let k=0;k<12;k++){ const a=Math.random()*Math.PI*2, r=380+Math.random()*80; const m=new THREE.Mesh(new THREE.ConeGeometry(60+Math.random()*50,60+Math.random()*60,6),L(0x7a8a9a)); m.position.set(Math.cos(a)*r,25,110+Math.sin(a)*r); escena.add(m); }
+// estaciones
+const NOMBRES=["Pueblo Sol","Lago Azul","Monte Nevado","Valle Verde","Puerto Rojo","Bosque Alto"], ESTAC=[];
+NOMBRES.forEach((n,i)=>{ const s=LARGO*(i+0.5)/NOMBRES.length; const p=en(s), tg=tang(s), nr=new V(-tg.z,0,tg.x); const g=new THREE.Group(); g.position.copy(p).addScaledVector(nr,3.6); g.rotation.y=Math.atan2(tg.x,tg.z);
+  const and=new THREE.Mesh(new THREE.BoxGeometry(3,0.9,26),L(0xb8b0a0)); and.position.y=0.45; g.add(and); const te=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.2,14),L(0xc8302a)); te.position.y=3.6; g.add(te);
+  for(const z of [-6,6]){ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,2.8,6),L(0x444444)); c.position.set(0.8,2.2,z); g.add(c); }
+  const cc=document.createElement("canvas"); cc.width=256; cc.height=48; const x=cc.getContext("2d"); x.fillStyle="#1a3a8a"; x.fillRect(0,0,256,48); x.fillStyle="#fff"; x.font="bold 30px sans-serif"; x.textAlign="center"; x.fillText(n,128,35);
+  const cartel=new THREE.Mesh(new THREE.PlaneGeometry(5,0.95),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cc),side:THREE.DoubleSide})); cartel.position.set(0,4.3,0); cartel.rotation.y=Math.PI/2; g.add(cartel);
+  const marca=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.05,1.4),new THREE.MeshBasicMaterial({color:0xffd12e})); g.add(marca); marca.position.set(-2.9,0.15,0);
+  const gente=[]; for(let k=0;k<4;k++){ const pp=K.persona({ropa:[0xff5a7a,0x3a8aff,0x3bff8a,0xffd12e][k],pantalon:0x2a2a3a}); pp.scale.setScalar(0.8); pp.position.set(0.3,0.9,-5+k*3); pp.rotation.y=-Math.PI/2; g.add(pp); gente.push(pp); }
+  escena.add(g); ESTAC.push({n,s,g,gente}); });
+// señales
+const SENALES=ESTAC.map((e,i)=>{ const s=e.s-LARGO/NOMBRES.length*0.5; const p=en(s), tg=tang(s), nr=new V(-tg.z,0,tg.x); const g=new THREE.Group(); const po=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,4,6),L(0x333333)); po.position.y=2; g.add(po);
+  const caja=new THREE.Mesh(new THREE.BoxGeometry(0.6,1.2,0.4),L(0x111111)); caja.position.y=4.2; g.add(caja); const luz=new THREE.MeshBasicMaterial({color:0x3bff8a}); const bombo=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),luz); bombo.position.set(0,4.4,-0.22); g.add(bombo);
+  g.position.copy(p).addScaledVector(nr,-2.2); g.rotation.y=Math.atan2(tg.x,tg.z)+Math.PI; escena.add(g); return {s,luz,rojo:false,t:0}; });
+// tren
+function vagon(loco){ const g=new THREE.Group(), col=loco?0xd8202a:0x2a6ad8; const b=new THREE.Mesh(new THREE.BoxGeometry(2.3,2.2,loco?6:7),L(col)); b.position.y=1.7; g.add(b); const te=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.2,loco?6.1:7.1),L(0x333333)); te.position.y=2.9; g.add(te);
+  for(let k=-2;k<=2;k++){ const v=new THREE.Mesh(new THREE.BoxGeometry(2.32,0.6,0.8),L(0xbfe4ff)); v.position.set(0,2.1,k*1.3); g.add(v); }
+  for(const z of [-2,2]) for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.3,12),L(0x222222)); r.rotation.z=Math.PI/2; r.position.set(s*0.95,0.45,z); g.add(r); }
+  if(loco){ const fr=new THREE.Mesh(new THREE.BoxGeometry(2.1,1.2,0.6),L(0xffd12e)); fr.position.set(0,1.2,-3.2); g.add(fr); const fa=new THREE.Mesh(new THREE.CircleGeometry(0.25,12),new THREE.MeshBasicMaterial({color:0xffffe0})); fa.position.set(0,2.2,-3.01); fa.rotation.y=Math.PI; g.add(fa); }
+  escena.add(g); return g; }
+const tren=[vagon(true),vagon(false),vagon(false)], OFF=[0,-7,-14.5];
+// ---- estado ----
+let estado="menu", s=5, v=0, prox=0, puntos=0, vidas=3, t=0, reloj=0, plazo=0, parado=0, embarcando=0, sacudida=0, aviso=0, frenoT=false, acelT=false;
+function hud(){ const e=ESTAC[prox]; K.pon("estacionT","Próxima: "+e.n); K.pon("puntosT","⭐ "+puntos); K.pon("vidasT","🚂".repeat(Math.max(0,vidas))); }
+function distA(es){ let d=es.s-s; d=((d%LARGO)+LARGO)%LARGO; if(d>LARGO-30) d-=LARGO; return d; }
+function empezar(){ s=5; v=0; prox=0; puntos=0; vidas=3; reloj=0; plazo=Math.round(distA(ESTAC[0])/11+12); embarcando=0; estado="jugando"; SENALES.forEach(g=>{ g.rojo=false; g.luz.color.setHex(0x3bff8a); }); K.aviso("¡A MANEJAR! 🚂 Frena justo en la marca de cada estación","#ffd12e",2.6); hud(); }
+function descarrilar(){ vidas--; K.tono(70,1,"sawtooth",0.1,0.3); K.aviso("¡TE DESCARRILASTE! 💥 Muy rápido en la curva","#ff3b5c",2); K.explota(escena,en(s).setY(2),0xffa030,30,10); v=0; hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DEL VIAJE!",puntos+" puntos · récord "+K.leer(CLAVE)),1200); return; }
+  const ant=ESTAC[(prox+ESTAC.length-1)%ESTAC.length]; s=ant.s+2; }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){ reloj+=dt; const e=K.ejes(), acel=e.y>0.3||K.tecla[" "]||acelT, freno=e.y<-0.3||K.tecla.shift||frenoT;
+    if(embarcando>0){ embarcando-=dt; v=0; const est=ESTAC[(prox+ESTAC.length-1)%ESTAC.length]; est.gente.forEach((p,k)=>{ p.position.x=0.3-Math.min(2.6,(2.8-embarcando)*2); p.visible=embarcando>0.3; }); if(embarcando<=0){ est.gente.forEach(p=>{ p.visible=true; p.position.x=0.3; }); K.aviso("¡Siguiente: "+ESTAC[prox].n+"! ⏱ "+plazo+" s","#ffd12e",2); } }
+    else { if(acel) v+=2.4*dt; if(freno) v-=4.5*dt; if(!acel&&!freno) v-=0.25*dt; v=Math.max(0,Math.min(30,v)); }
+    s+=v*dt;
+    // curvas
+    const lim=limite(s+8), lim0=limite(s); if(v>lim0*1.45) descarrilar(); else if(v>lim0*1.15){ sacudida=0.3; if(Math.random()<dt*3) K.tono(400,0.08,"square",0.03,0.5); }
+    // señales: se ponen rojas al azar al acercarse
+    SENALES.forEach(g=>{ const d=((g.s-s)%LARGO+LARGO)%LARGO; if(d<160&&d>140&&!g.decidido){ g.decidido=true; g.rojo=Math.random()<0.55; g.t=6+Math.random()*5; g.luz.color.setHex(g.rojo?0xff2a2a:0x3bff8a); } if(d>300) g.decidido=false;
+      if(g.rojo){ if(v<0.3&&d<40) g.t-=dt; if(g.t<=0){ g.rojo=false; g.luz.color.setHex(0x3bff8a); K.tono(800,0.1,"triangle",0.04); } if(d<0.5&&d>-1&&v>0.5&&!g.multa){ g.multa=true; puntos=Math.max(0,puntos-150); K.aviso("¡TE PASASTE LA LUZ ROJA! −150","#ff3b5c",1.8); } } else g.multa=false; });
+    // estación
+    const est=ESTAC[prox], d=distA(est);
+    if(embarcando<=0&&v<0.15&&Math.abs(d)<6&&reloj>1){ const err=Math.abs(d), pts=Math.round(Math.max(0,300-err*60)), atraso=reloj-plazo, bon=atraso<=0?100:Math.max(-100,-Math.round(atraso*5)); puntos+=pts+bon;
+      K.aviso((err<0.8?"🎯 ¡PERFECTO!":err<2.5?"¡Bien parado!":"Un poco lejos…")+" +"+pts+(bon>=0?" · a tiempo +100":" · atrasado "+bon),"#3bff8a",2.2); K.fanfarria(); prox=(prox+1)%ESTAC.length; reloj=0; plazo=Math.round(distA(ESTAC[prox])/11+14); embarcando=2.8; hud(); }
+    else if(d<-6&&d>-40&&embarcando<=0){ K.aviso("¡Te pasaste de "+est.n+"! −100","#ff3b5c",1.6); puntos=Math.max(0,puntos-100); prox=(prox+1)%ESTAC.length; reloj=0; plazo=Math.round(distA(ESTAC[prox])/11+14); hud(); }
+    // panel
+    const cv=v>lim0*1.15?"#ff3b5c":v>lim0*0.95?"#ffd12e":"#3bff8a";
+    K.$("panel").innerHTML="<span id='vel' style='color:"+cv+"'>"+Math.round(v*3.6)+"</span> km/h<br>Límite: "+Math.round(lim*3.6)+" km/h<br>"+est.n+": "+Math.max(0,Math.round(d))+" m · ⏱ "+Math.max(0,Math.ceil(plazo-reloj))+" s";
+    K.$("tren").style.top=Math.max(0,Math.min(96,50-d*4))+"%"; K.$("parada").style.display=Math.abs(d)<14?"block":"none";
+    if(acel&&Math.random()<dt*6) K.tono(60+v*3,0.06,"sawtooth",0.012); hud(); }
+  // dibujar tren
+  tren.forEach((g,k)=>{ const ss=s+OFF[k], p=en(ss), tg=tang(ss); g.position.copy(p); g.rotation.set(0,Math.atan2(-tg.x,-tg.z),sacudida>0?Math.sin(t*40)*0.03:0); }); sacudida-=dt;
+  const p=en(s), tg=tang(s); if(estado!=="menu"){ cam.position.lerp(p.clone().addScaledVector(tg,-16).add(new V(0,7,0)),Math.min(1,dt*3)); cam.lookAt(p.clone().addScaledVector(tg,10).add(new V(0,1.5,0))); }
+  else { s+=dt*8; cam.position.copy(p.clone().addScaledVector(tg,-20).add(new V(10,10,0))); cam.lookAt(p); }
+  render.render(escena,cam);
+});
+K.botonTactil("⏩",()=>{ acelT=true; },()=>{ acelT=false; },110,24); K.botonTactil("🛑",()=>{ frenoT=true; },()=>{ frenoT=false; },24,24);
+K.pantallas({titulo:"TREN 3D",texto:"¡Eres maquinista! 🚂 Lleva el tren por las 6 estaciones del circuito. <b>Frena justo en la marca amarilla</b> de cada andén (la barra de la derecha te ayuda: deja la rayita en la zona verde) para que suba la gente. Respeta el <b>límite de velocidad</b> en las curvas o te descarrilas, y <b>detente en las luces rojas</b> hasta que se pongan verdes. ¡Llegar a tiempo da puntos extra!",
+  teclas:"W, flecha arriba o ESPACIO: acelerar · S, flecha abajo o SHIFT: frenar · en el celu: ⏩ y 🛑",boton:"¡TODOS A BORDO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
