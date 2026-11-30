@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Granja 3D</title>
+<style>#semillas{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;z-index:4}
+#semillas div{cursor:pointer;width:70px;padding:6px 0;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.5);text-align:center;color:#fff;font-weight:900;font-size:22px}
+#semillas div small{display:block;font-size:10px;color:#ffd12e}
+#semillas div.on{border-color:#3bff8a;box-shadow:0 0 12px #3bff8a}
+#ayuda{position:absolute;left:0;right:0;top:46px;text-align:center;font-weight:900;font-size:17px;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3}
+#inv{position:absolute;left:16px;top:44px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5}</style></head>
+<body>
+<div id="ayuda"></div><div id="inv"></div><div id="semillas"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bff8a");
+const CLAVE="edtu_granja3d_mejor", V=THREE.Vector3, DIA=150, P=2.4, GX=5, GZ=4;
+const {render,escena,cam,sol}=K.escena({fondo:0x9ad0f0,niebla:[60,160],fov:55,lejos:300,suelo:0x4a8a3a,amb:0.9,sol:0.8});
+K.hud(["diaT","monedasT","metaT"],["acento","dorado",""]); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+const CULTIVOS=[{n:"Zanahoria",ico:"🥕",precio:5,venta:14,etapa:7,col:0xff8a2a},{n:"Tomate",ico:"🍅",precio:10,venta:28,etapa:10,col:0xe8302a},{n:"Maíz",ico:"🌽",precio:16,venta:45,etapa:13,col:0xffd12e},{n:"Zapallo",ico:"🎃",precio:28,venta:90,etapa:17,col:0xff7a1a}];
+// ---- campo ----
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(300,300),L(0x5a9a42)); pasto.rotation.x=-Math.PI/2; escena.add(pasto);
+const camino=new THREE.Mesh(new THREE.PlaneGeometry(3,40),L(0xc8a878)); camino.rotation.x=-Math.PI/2; camino.position.set(-9,0.01,0); escena.add(camino);
+const parcelas=[]; const x0=-(GX-1)*P/2, z0=-(GZ-1)*P/2;
+for(let i=0;i<GX;i++) for(let j=0;j<GZ;j++){ const m=new THREE.Mesh(new THREE.BoxGeometry(P*0.9,0.25,P*0.9),L(0x7a4a22)); m.position.set(x0+i*P,0.12,z0+j*P); escena.add(m);
+  for(let k=-1;k<=1;k++){ const s=new THREE.Mesh(new THREE.BoxGeometry(P*0.8,0.06,0.14),L(0x5a3416)); s.position.set(m.position.x,0.26,m.position.z+k*0.6); escena.add(s); }
+  parcelas.push({i,j,m,x:m.position.x,z:m.position.z,c:null,etapa:0,t:0,agua:false,planta:null,cuervo:null}); }
+for(let k=0;k<20;k++){ const a=Math.random()*Math.PI*2, r=30+Math.random()*40; const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.5,3,6),L(0x6a4022)); tr.position.set(Math.cos(a)*r,1.5,Math.sin(a)*r); escena.add(tr); const co=new THREE.Mesh(new THREE.SphereGeometry(2.4,10,8),L(0x3a8a3a)); co.position.set(tr.position.x,4.4,tr.position.z); escena.add(co); }
+for(let k=-8;k<=8;k++) for(const z of [-9,9]){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.15,1,0.15),L(0xd8c8a8)); p.position.set(k*1.2,0.5,z); escena.add(p); const tb=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.12,0.08),L(0xd8c8a8)); tb.position.set(k*1.2+0.6,0.75,z); escena.add(tb); }
+// granero, pozo y puesto
+const granero=new THREE.Group(); const gb=new THREE.Mesh(new THREE.BoxGeometry(7,5,6),L(0xb02a22)); gb.position.y=2.5; granero.add(gb); const gt=new THREE.Mesh(new THREE.ConeGeometry(5.4,3,4),L(0x5a3a2a)); gt.rotation.y=Math.PI/4; gt.position.y=6.5; granero.add(gt); const gp=new THREE.Mesh(new THREE.BoxGeometry(2.4,3.4,0.1),L(0xf2f2f2)); gp.position.set(0,1.7,3.05); granero.add(gp); granero.position.set(4,0,-15); escena.add(granero);
+const POZO=new V(-12,0,-5); const pozo=new THREE.Group(); const pb=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,1,14,1,true),new THREE.MeshLambertMaterial({color:0x8a8a8a,side:THREE.DoubleSide})); pb.position.y=0.5; pozo.add(pb); const ag=new THREE.Mesh(new THREE.CircleGeometry(1,14),L(0x2a6aaa)); ag.rotation.x=-Math.PI/2; ag.position.y=0.6; pozo.add(ag);
+for(const s of [-1,1]){ const po=new THREE.Mesh(new THREE.BoxGeometry(0.15,2.2,0.15),L(0x6a4022)); po.position.set(s*1,1.6,0); pozo.add(po); } const te=new THREE.Mesh(new THREE.ConeGeometry(1.6,0.8,4),L(0x8a3a2a)); te.rotation.y=Math.PI/4; te.position.y=3; pozo.add(te); pozo.position.copy(POZO); escena.add(pozo);
+const PUESTO=new V(-12,0,5); const puesto=new THREE.Group(); const mesa=new THREE.Mesh(new THREE.BoxGeometry(3,1,1.4),L(0xa87040)); mesa.position.y=0.5; puesto.add(mesa); const toldo=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.1,2),L(0xff5a5a)); toldo.position.y=2.6; toldo.rotation.x=0.15; puesto.add(toldo);
+for(const s of [-1,1]){ const po=new THREE.Mesh(new THREE.BoxGeometry(0.12,2.6,0.12),L(0x6a4022)); po.position.set(s*1.5,1.3,-0.6); puesto.add(po); } const cart=document.createElement("canvas"); cart.width=128; cart.height=40; const cg=cart.getContext("2d"); cg.fillStyle="#fff"; cg.fillRect(0,0,128,40); cg.fillStyle="#b02a22"; cg.font="bold 28px sans-serif"; cg.textAlign="center"; cg.fillText("VENTA",64,30);
+const ct=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.75),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cart)})); ct.position.set(0,2.1,0.75); puesto.add(ct); puesto.position.copy(PUESTO); puesto.rotation.y=Math.PI/2; escena.add(puesto);
+const aros=[POZO,PUESTO].map((p,k)=>{ const a=new THREE.Mesh(new THREE.RingGeometry(1.9,2.2,28),new THREE.MeshBasicMaterial({color:k?0xffd12e:0x3ab0ff,transparent:true,opacity:0.6})); a.rotation.x=-Math.PI/2; a.position.copy(p).setY(0.03).add(new V(2.6,0,0)); escena.add(a); return a; });
+// ---- granjera ----
+const yoM=K.persona({ropa:0x3a7ad8,pantalon:0x2a4a8a}); const somb=new THREE.Group(); const al=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,16),L(0xe8c870)); somb.add(al); const cp=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.28,0.25,12),L(0xe8c870)); cp.position.y=0.13; somb.add(cp); somb.position.y=1.9; yoM.add(somb);
+const regadera=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.18,0.3,10),L(0x3ab0ff)); regadera.position.set(0,-0.75,-0.1); yoM.userData.brazoD.add(regadera); escena.add(yoM);
+// ---- plantas y cuervos ----
+function planta(c,etapa){ const g=new THREE.Group(); const verde=L(0x3aa03a);
+  if(etapa===0){ for(let k=0;k<3;k++){ const s=new THREE.Mesh(new THREE.SphereGeometry(0.08,6,4),L(0x6a4a2a)); s.position.set((k-1)*0.5,0.3,0); g.add(s); } return g; }
+  const h=etapa===1?0.35:etapa===2?0.8:1.1; for(let k=-1;k<=1;k++) for(let q=-1;q<=1;q+=2){ const t=new THREE.Mesh(new THREE.ConeGeometry(0.12+etapa*0.04,h,5),verde); t.position.set(k*0.6,0.25+h/2,q*0.4); g.add(t);
+    if(etapa===3){ const f=c.ico==="🌽"?new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,0.45,8),L(c.col)):c.ico==="🥕"?new THREE.Mesh(new THREE.ConeGeometry(0.14,0.4,8),L(c.col)):new THREE.Mesh(new THREE.SphereGeometry(c.ico==="🎃"?0.32:0.16,10,8),L(c.col)); f.position.set(k*0.6,c.ico==="🥕"?0.35:0.5+(c.ico==="🌽"?0.4:0),q*0.4+(c.ico==="🥕"?0:0.12)); if(c.ico==="🥕") f.rotation.x=Math.PI; g.add(f); } }
+  return g; }
+function cuervoM(){ const g=new THREE.Group(), n=L(0x1a1a22); const c=new THREE.Mesh(new THREE.SphereGeometry(0.25,8,6),n); c.scale.set(1,0.9,1.4); g.add(c); const h=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),n); h.position.set(0,0.18,-0.3); g.add(h); const pi=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.18,5),L(0xffb020)); pi.rotation.x=-Math.PI/2; pi.position.set(0,0.15,-0.48); g.add(pi);
+  const alas=[]; for(const s of [-1,1]){ const a=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.04,0.3),n); a.geometry.translate(s*0.25,0,0); a.position.x=s*0.15; g.add(a); alas.push(a); } g.userData.alas=alas; escena.add(g); return g; }
+// ---- estado ----
+let estado="menu", yo=null, dia=1, monedas=30, meta=0, ganado=0, tiempo=DIA, sel=0, agua=0, cosecha={}, t=0, cuervos=[], cuervoT=8, accionT=false;
+const metaDe=d=>Math.round(60+d*d*25+d*40);
+function hud(){ K.pon("diaT","DÍA "+dia+" · ⏱ "+Math.ceil(tiempo)); K.pon("monedasT","🪙 "+monedas); K.pon("metaT","META: vende 🪙"+meta+" ("+ganado+")");
+  K.$("inv").innerHTML="💧 Regadera: "+agua+"/10<br>🧺 "+(CULTIVOS.map(c=>(cosecha[c.n]?c.ico+"x"+cosecha[c.n]:"")).filter(Boolean).join(" ")||"canasta vacía");
+  K.$("semillas").innerHTML=CULTIVOS.map((c,i)=>"<div class='"+(i===sel?"on":"")+"' data-i='"+i+"'>"+c.ico+"<small>"+(i+1)+" · 🪙"+c.precio+"</small></div>").join("");
+  [...K.$("semillas").children].forEach(d=>d.onclick=()=>{ sel=+d.dataset.i; hud(); }); }
+function parcelaBajo(){ if(!yo) return null; let m=null, md=P*0.62; parcelas.forEach(p=>{ const d=Math.hypot(p.x-yo.p.x,p.z-yo.p.z); if(d<md){ md=d; m=p; } }); return m; }
+function ayuda(){ const p=parcelaBajo(); let s="";
+  if(yo&&yo.p.distanceTo(POZO)<4.2) s="💧 Llenando la regadera…"; else if(yo&&yo.p.distanceTo(PUESTO)<4.2) s="🧺 Vendiendo la cosecha…";
+  else if(p){ if(!p.c) s="ESPACIO: plantar "+CULTIVOS[sel].ico+" (🪙"+CULTIVOS[sel].precio+")"; else if(p.etapa>=3) s="ESPACIO: ¡cosechar "+p.c.ico+"!"; else if(!p.agua) s=agua>0?"ESPACIO: regar 💧":"La regadera está vacía: ve al pozo 💧"; else s=p.c.ico+" creciendo… ("+(p.etapa+1)+"/3)"; }
+  K.pon("ayuda",s); }
+function actuar(){ if(estado!=="jugando") return; const p=parcelaBajo(); if(!p) return; const c=CULTIVOS[sel];
+  if(p.cuervo){ espantar(p); return; }
+  if(!p.c){ if(monedas<c.precio){ K.aviso("No te alcanza 🪙","#ff3b5c",0.8); return; } monedas-=c.precio; p.c=c; p.etapa=0; p.t=0; p.agua=false; ponPlanta(p); K.tono(400,0.08,"triangle",0.04,1.3); }
+  else if(p.etapa>=3){ cosecha[p.c.n]=(cosecha[p.c.n]||0)+1; K.tono(900,0.1,"triangle",0.05,1.4); K.explota(escena,new V(p.x,0.8,p.z),p.c.col,10,4); p.c=null; p.etapa=0; p.agua=false; ponPlanta(p); }
+  else if(!p.agua){ if(agua<=0){ K.aviso("¡Regadera vacía! Ve al pozo 💧","#3ab0ff",1); return; } agua--; p.agua=true; p.m.material.color.setHex(0x4a2a12); K.tono(600,0.15,"sine",0.04,0.6); K.explota(escena,new V(p.x,0.6,p.z),0x7ad0ff,8,3); }
+  yo.brazo=0.3; hud(); }
+function ponPlanta(p){ if(p.planta) escena.remove(p.planta); p.planta=null; if(p.c){ p.planta=planta(p.c,p.etapa); p.planta.position.set(p.x,0,p.z); escena.add(p.planta); } if(!p.agua) p.m.material.color.setHex(0x7a4a22); }
+function espantar(p){ const cu=p.cuervo; if(!cu) return; cu.huye=true; p.cuervo=null; K.tono(1200,0.1,"square",0.03,1.5); }
+function nuevoDia(){ tiempo=DIA; meta=metaDe(dia); ganado=0; K.aviso("DÍA "+dia+" · ¡vende 🪙"+meta+" antes del atardecer!","#3bff8a",2.4); hud(); }
+function empezar(){ cuervos.forEach(c=>escena.remove(c.g)); cuervos=[]; parcelas.forEach(p=>{ p.c=null; p.etapa=0; p.agua=false; p.cuervo=null; ponPlanta(p); });
+  yo={p:new V(0,0,7),yaw:Math.PI,fase:0,brazo:0}; dia=1; monedas=30; agua=5; cosecha={}; sel=0; estado="jugando"; nuevoDia(); }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"&&yo){ tiempo-=dt; yo.brazo-=dt;
+    const e=K.ejes(), mv=new V(e.x,0,-e.y); if(mv.lengthSq()>1) mv.normalize(); yo.p.addScaledVector(mv,6*dt); yo.p.x=Math.max(-16,Math.min(10,yo.p.x)); yo.p.z=Math.max(-8.5,Math.min(8.5,yo.p.z)); if(mv.lengthSq()>0.01){ yo.yaw=Math.atan2(-mv.x,-mv.z); yo.fase+=dt*10; } else yo.fase=0;
+    if(yo.p.distanceTo(POZO)<4.2&&agua<10){ yo.llena=(yo.llena||0)+dt; if(yo.llena>0.25){ yo.llena=0; agua++; K.tono(500+agua*40,0.06,"sine",0.03); } }
+    if(yo.p.distanceTo(PUESTO)<4.2){ let total=0; CULTIVOS.forEach(c=>{ const n=cosecha[c.n]||0; if(n){ total+=n*c.venta; cosecha[c.n]=0; } }); if(total){ monedas+=total; ganado+=total; K.aviso("🧺 ¡VENDISTE! +🪙"+total,"#ffd12e",1.4); K.fanfarria(); } }
+    // crecer
+    parcelas.forEach(p=>{ if(!p.c||p.etapa>=3) return; if(p.agua&&!p.cuervo){ p.t+=dt; if(p.t>=p.c.etapa){ p.t=0; p.etapa++; p.agua=p.etapa>=3; ponPlanta(p); if(p.etapa>=3) K.tono(1100,0.08,"triangle",0.03); } } });
+    // cuervos
+    cuervoT-=dt; if(cuervoT<=0){ cuervoT=Math.max(3,10-dia); const ob=parcelas.filter(p=>p.c&&p.etapa>=1&&!p.cuervo); if(ob.length){ const p=ob[Math.random()*ob.length|0]; const g=cuervoM(); const a=Math.random()*Math.PI*2; const c={g,p,pos:new V(p.x+Math.cos(a)*30,12,p.z+Math.sin(a)*30),come:0,huye:false}; p.cuervo=c; cuervos.push(c); K.tono(300,0.2,"sawtooth",0.03,0.7); } }
+    cuervos.forEach(c=>{ const al=c.g.userData.alas; al.forEach((a,k)=>a.rotation.z=(k?1:-1)*Math.sin(t*20)*0.8);
+      if(c.huye){ c.pos.y+=dt*8; c.pos.x+=dt*10; if(c.pos.y>25) c.fin=true; }
+      else { const dest=new V(c.p.x,0.35,c.p.z); const d=dest.clone().sub(c.pos); if(d.length()>0.3){ c.pos.addScaledVector(d.normalize(),Math.min(d.length(),9*dt)); } else { c.come+=dt; al.forEach(a=>a.rotation.z=0); c.g.rotation.x=Math.sin(t*12)*0.3;
+          if(c.come>5){ c.p.c=null; c.p.etapa=0; c.p.agua=false; ponPlanta(c.p); c.p.cuervo=null; c.huye=true; K.aviso("¡Un cuervo se comió tu "+"cultivo! 🐦","#ff3b5c",1.4); } }
+        if(Math.hypot(yo.p.x-c.pos.x,yo.p.z-c.pos.z)<2.2&&c.pos.y<3){ espantar(c.p); c.huye=true; } }
+      c.g.position.copy(c.pos); c.g.rotation.y=Math.atan2(yo.p.x-c.pos.x,yo.p.z-c.pos.z)+Math.PI; if(c.fin) escena.remove(c.g); });
+    cuervos=cuervos.filter(c=>!c.fin);
+    if(tiempo<=0){ if(ganado>=meta){ const b=50*dia; monedas+=b; K.fanfarria(); K.aviso("¡META CUMPLIDA! 🌙 +🪙"+b+" de premio","#ffd12e",2.4); dia++; if(dia>K.leer(CLAVE)) K.guardar(CLAVE,dia); nuevoDia(); }
+      else { estado="fin"; const nuevo=dia>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,dia); K.finJuego("¡SE ACABÓ EL DÍA!","Vendiste 🪙"+ganado+" de 🪙"+meta+" · llegaste al día "+dia+" · récord: día "+K.leer(CLAVE)); } }
+    if(K.tecla[" "]||accionT){ if(!yo.apretado){ actuar(); yo.apretado=true; } } else yo.apretado=false;
+    ayuda(); hud(); }
+  // luz del día
+  const f=estado==="jugando"?1-tiempo/DIA:0.2; const cielo=new THREE.Color(0x9ad0f0).lerp(new THREE.Color(0xff9a5a),Math.max(0,f-0.65)*2.8); escena.background.copy(cielo); escena.fog.color.copy(cielo); sol.intensity=0.8-Math.max(0,f-0.7)*1.5; sol.position.set(Math.cos(f*Math.PI)*15,12-f*6,6);
+  aros.forEach((a,k)=>a.material.opacity=0.4+0.25*Math.sin(t*4+k));
+  K.moverChispas(dt);
+  if(yo){ yoM.position.copy(yo.p); yoM.rotation.y=yo.yaw; K.caminar(yoM,yo.fase,0.6); if(yo.brazo>0) yoM.userData.brazoD.rotation.x=1.4; cam.position.lerp(new V(yo.p.x*0.6-2,15,yo.p.z*0.5+15),Math.min(1,dt*3)); cam.lookAt(yo.p.x*0.6-2,0,yo.p.z*0.5); }
+  else { cam.position.set(Math.sin(t*0.1)*25,15,Math.cos(t*0.1)*25); cam.lookAt(0,0,0); }
+  render.render(escena,cam);
+});
+addEventListener("keydown",e=>{ const k=e.key; if(k>="1"&&k<="4"){ sel=+k-1; hud(); } if(k.toLowerCase()==="e"&&estado==="jugando") actuar(); if(k.toLowerCase()==="q"){ sel=(sel+1)%4; hud(); } });
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse"&&estado==="jugando") actuar(); });
+K.botonTactil("✋",()=>{ accionT=true; },()=>{ accionT=false; },110,24);
+hud();
+K.pantallas({titulo:"GRANJA 3D",texto:"¡Tu propia granja! 🌱 Camina hasta una parcela y aprieta <b>ESPACIO</b> para <b>plantar</b> la semilla elegida, después <b>riégala 💧</b> (la regadera se llena en el pozo azul) y cuando esté lista, <b>cosecha</b>. Lleva la cosecha al <b style='color:#ffd12e'>puesto de VENTA</b>. Cada día tienes una meta de ventas. ¡Espanta a los cuervos 🐦 que se comen tus plantas pasando cerca de ellos!",
+  teclas:"WASD o flechas: caminar · ESPACIO, E o clic: plantar / regar / cosechar · 1 2 3 4 o Q: elegir semilla · en el celu: palanca, ✋ y los botones de semillas",boton:"¡A SEMBRAR!",alEmpezar:empezar,stats:()=>"Récord: día "+K.leer(CLAVE)});
+</script>
+</body></html>
