@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Cohete 3D</title>
+<style>#panel{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5;font-size:16px}
+#panel b{display:inline-block;min-width:44px}
+.marca{position:absolute;pointer-events:none;z-index:3;transform:translate(-50%,-100%);font-weight:900;font-size:16px;text-shadow:0 0 6px #000;text-align:center}</style></head>
+<body>
+<div id="panel"></div><div id="marcas"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb84a");
+const CLAVE="edtu_cohete3d_mejor", V=THREE.Vector3, MUNDO=110;
+const {render,escena,cam}=K.escena({fondo:0x05060f,niebla:[120,320],fov:60,lejos:600,suelo:0x2a2a30,amb:0.65,sol:0.95});
+K.hud(["planetaT","puntosT","vidasT"],["acento","dorado",""]); K.barra("gasB","#ffb84a","COMBUSTIBLE"); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- planeta ----
+let pads=[], terreno=null, crateres=[];
+function altura(x,z){ let h=4*Math.sin(x*0.04)*Math.cos(z*0.035)+2.5*Math.sin(x*0.09+z*0.07)+ (Math.hypot(x+60,z-40)<30?12*(1-Math.hypot(x+60,z-40)/30):0)+(Math.hypot(x-70,z+50)<26?16*(1-Math.hypot(x-70,z+50)/26):0);
+  crateres.forEach(c=>{ const d=Math.hypot(x-c.x,z-c.z); if(d<c.r*1.3){ const k=d/c.r; h+=k<1?-c.p*(1-k*k):c.p*0.4*Math.sin((k-1)/0.3*Math.PI); } });
+  pads.forEach(p=>{ const d=Math.hypot(x-p.x,z-p.z); if(d<p.r+4){ const k=Math.max(0,(d-p.r)/4); h=p.y*(1-k)+h*k; } }); return h; }
+const COLORES=[[0x8a8a90,0x05060f],[0xc86a3a,0x2a0c06],[0x6a8ac8,0x050a20],[0xc8b06a,0x1a1206]];
+function crearPlaneta(n){ if(terreno) escena.remove(terreno); crateres=[]; pads=[]; for(let k=0;k<14;k++) crateres.push({x:(Math.random()-0.5)*200,z:(Math.random()-0.5)*200,r:6+Math.random()*12,p:2+Math.random()*4});
+  const mults=[1,2,3,5]; const sitios=[[0,-15],[-60,40],[70,-50],[(Math.random()-0.5)*120,(Math.random()-0.5)*120]];
+  sitios.forEach((s,i)=>{ const p={x:s[0]+(Math.random()-0.5)*10,z:s[1]+(Math.random()-0.5)*10,r:i===3?2.6:3.4-i*0.25,mult:mults[i],usado:false}; p.y=0; pads.push(p); });
+  pads.forEach(p=>{ const tmp=pads; pads=[]; p.y=altura(p.x,p.z)+(p.mult===3?-1:0.5); pads=tmp; });
+  const [cs,cf]=COLORES[(n-1)%4]; escena.background.setHex(cf); escena.fog.color.setHex(cf);
+  const g=new THREE.PlaneGeometry(MUNDO*2.6,MUNDO*2.6,130,130); g.rotateX(-Math.PI/2); const pa=g.attributes.position, cols=[], base=new THREE.Color(cs);
+  for(let i=0;i<pa.count;i++){ const h=altura(pa.getX(i),pa.getZ(i)); pa.setY(i,h); const c=base.clone().multiplyScalar(0.75+h*0.015+Math.random()*0.08); cols.push(c.r,c.g,c.b); }
+  g.setAttribute("color",new THREE.Float32BufferAttribute(cols,3)); g.computeVertexNormals(); terreno=new THREE.Group(); terreno.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true})));
+  pads.forEach(p=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(p.r,p.r,0.4,24),L(0x8a8a9a)); m.position.set(p.x,p.y-0.2,p.z); terreno.add(m);
+    const aro=new THREE.Mesh(new THREE.RingGeometry(p.r-0.4,p.r,32),new THREE.MeshBasicMaterial({color:0x3bff8a,side:THREE.DoubleSide})); aro.rotation.x=-Math.PI/2; aro.position.set(p.x,p.y+0.02,p.z); terreno.add(aro); p.aro=aro;
+    const hc=document.createElement("canvas"); hc.width=hc.height=64; const hx=hc.getContext("2d"); hx.fillStyle="#ffd12e"; hx.font="bold 40px sans-serif"; hx.textAlign="center"; hx.fillText("x"+p.mult,32,46);
+    const t=new THREE.Mesh(new THREE.PlaneGeometry(p.r*1.2,p.r*1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(hc),transparent:true})); t.rotation.x=-Math.PI/2; t.position.set(p.x,p.y+0.03,p.z); terreno.add(t);
+    for(const s of [-1,1]){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.25,8,6),new THREE.MeshBasicMaterial({color:0xff3b3b})); l.position.set(p.x+s*p.r,p.y+0.3,p.z); terreno.add(l); } });
+  escena.add(terreno); }
+const est=new THREE.BufferGeometry(), ep=[]; for(let k=0;k<700;k++){ const a=Math.random()*Math.PI*2, b=Math.random()*1.4+0.05, r=400; ep.push(Math.cos(a)*Math.cos(b)*r,Math.sin(b)*r,Math.sin(a)*Math.cos(b)*r); } est.setAttribute("position",new THREE.Float32BufferAttribute(ep,3)); escena.add(new THREE.Points(est,new THREE.PointsMaterial({color:0xffffff,size:1.5,fog:false})));
+const tierra=new THREE.Mesh(new THREE.SphereGeometry(30,24,16),new THREE.MeshLambertMaterial({color:0x3a7ad8,emissive:0x0a1a3a})); tierra.position.set(-200,170,-380); escena.add(tierra);
+// ---- cohete ----
+const cohete=new THREE.Group(), blanco=new THREE.MeshPhongMaterial({color:0xf2f4f8,shininess:60}), rojo=L(0xd8303a);
+const cu=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.85,3.2,16),blanco); cu.position.y=1.6+0.9; cohete.add(cu);
+const pu=new THREE.Mesh(new THREE.ConeGeometry(0.75,1.5,16),rojo); pu.position.y=4.85; cohete.add(pu);
+const ven=new THREE.Mesh(new THREE.CircleGeometry(0.3,14),new THREE.MeshBasicMaterial({color:0x3bdcff})); ven.position.set(0,3.4,-0.78); ven.rotation.y=Math.PI; cohete.add(ven);
+for(let k=0;k<4;k++){ const a=k/4*Math.PI*2+Math.PI/4; const al=new THREE.Mesh(new THREE.BoxGeometry(0.08,1.2,0.9),rojo); al.position.set(Math.cos(a)*0.85,1.4,Math.sin(a)*0.85); al.rotation.y=-a+Math.PI/2; cohete.add(al);
+  const pata=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,1.4,6),L(0x8a8a9a)); pata.position.set(Math.cos(a)*1.25,0.55,Math.sin(a)*1.25); pata.rotation.set(Math.sin(a)*0.5,0,-Math.cos(a)*0.5); cohete.add(pata);
+  const pie=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.08,10),L(0x8a8a9a)); pie.position.set(Math.cos(a)*1.55,0.04,Math.sin(a)*1.55); cohete.add(pie); }
+const tobera=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.6,0.5,12),L(0x4a4a52)); tobera.position.y=0.75; cohete.add(tobera);
+const llamaG=new THREE.ConeGeometry(0.5,2.6,12); llamaG.translate(0,-1.3,0); llamaG.rotateX(Math.PI); llamaG.translate(0,0,0);
+const llama=new THREE.Mesh(new THREE.ConeGeometry(0.5,2.6,12),new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false})); llama.rotation.x=Math.PI; llama.position.y=-0.6; cohete.add(llama);
+const luzM=new THREE.PointLight(0xffa030,0,14); luzM.position.y=-1; cohete.add(luzM);
+escena.add(cohete);
+const sombra=new THREE.Mesh(new THREE.CircleGeometry(1.3,20),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.45,depthWrite:false})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
+const linea=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(),new V()]),new THREE.LineDashedMaterial({color:0xffffff,dashSize:0.6,gapSize:0.6,transparent:true,opacity:0.4})); escena.add(linea);
+// ---- estado ----
+let estado="menu", yo=null, planeta=1, puntos=0, vidas=3, t=0, empujeT=false, viento=new V(), vientoT=0;
+const G=()=>2.2+planeta*0.6;
+function hud(){ K.pon("planetaT","PLANETA "+planeta); K.pon("puntosT","⭐ "+puntos); K.pon("vidasT","🚀".repeat(Math.max(0,vidas))); if(yo) K.llenar("gasB",yo.gas/100); }
+function despegar(desde){ yo={p:desde?desde.clone():new V(0,altura(0,20)+38,20),v:new V(),tx:0,tz:0,gas:yo?Math.max(yo.gas,60):100,posado:false,pad:null,quieto:0}; }
+function empezar(){ planeta=1; puntos=0; vidas=3; yo=null; crearPlaneta(1); despegar(); estado="jugando"; K.aviso("PLANETA 1 · ¡ATERRIZA SUAVE EN LAS PLATAFORMAS!","#ffb84a",2.6); hud(); }
+function chocar(txt){ estado="choque"; K.explota(escena,yo.p.clone().add(new V(0,1.5,0)),0xffa030,50,14); K.explota(escena,yo.p.clone().add(new V(0,1.5,0)),0x555555,24,8); K.tono(60,0.9,"sawtooth",0.1,0.3); cohete.visible=false; vidas--; hud(); K.aviso(txt,"#ff3b5c",1.8);
+  setTimeout(()=>{ if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SIN COHETES!","Llegaste al planeta "+planeta+" · "+puntos+" puntos · récord "+K.leer(CLAVE)); return; }
+    yo.gas=Math.max(yo.gas,60); const g=yo.gas; despegar(); yo.gas=g; cohete.visible=true; estado="jugando"; },1800); }
+function aterrizar(pad,vy,vh,incl){ yo.posado=true; yo.v.set(0,0,0); yo.quieto=0;
+  if(pad&&!pad.usado){ pad.usado=true; pad.aro.material.color.setHex(0x555555); const suave=vy<1.2?2:vy<2?1.5:1; const pts=Math.round((100*pad.mult+yo.gas*2)*suave); puntos+=pts; yo.gas=Math.min(100,yo.gas+40);
+    K.fanfarria(); K.aviso((suave===2?"¡ATERRIZAJE PERFECTO! ":"¡ATERRIZASTE! ")+"+"+pts+" ⛽+40","#3bff8a",2);
+    if(pads.every(p=>p.usado)){ const b=500*planeta; puntos+=b; setTimeout(()=>{ if(estado!=="jugando") return; K.aviso("¡PLANETA COMPLETO! +"+b+" 🌍 Siguiente…","#ffd12e",2.6); setTimeout(()=>{ if(estado!=="jugando") return; planeta++; crearPlaneta(planeta); despegar(); yo.gas=100; K.aviso("PLANETA "+planeta+" · gravedad "+G().toFixed(1),"#ffb84a",2.2); },2600); },900); } }
+  else if(!pad) K.aviso("Aterrizaste en el suelo (sin puntos). ¡Busca una plataforma!","#3bdcff",1.6); hud(); }
+K.bucle(dt=>{ t+=dt; tierra.rotation.y+=dt*0.02;
+  if(estado==="jugando"&&yo){ const e=K.ejes(), quiere=(K.tecla[" "]||K.tecla.shift||empujeT)&&yo.gas>0;
+    // inclinación con estabilizador
+    yo.tx+=(-e.y*1.6-(e.y===0?yo.tx*1.8:0))*dt; yo.tz+=(-e.x*1.6-(e.x===0?yo.tz*1.8:0))*dt; yo.tx=Math.max(-0.75,Math.min(0.75,yo.tx)); yo.tz=Math.max(-0.75,Math.min(0.75,yo.tz));
+    const arriba=new V(0,1,0).applyEuler(new THREE.Euler(yo.tx,0,yo.tz));
+    if(planeta>=3){ vientoT-=dt; if(vientoT<=0){ vientoT=3+Math.random()*4; viento.set((Math.random()-0.5)*(planeta-2)*1.6,0,(Math.random()-0.5)*(planeta-2)*1.6); } }
+    if(yo.posado){ if(quiere&&yo.quieto>0.4){ yo.posado=false; yo.p.y+=0.1; } else { yo.quieto+=dt; yo.tx*=0.9; yo.tz*=0.9; } }
+    if(!yo.posado){ yo.v.y-=G()*dt; yo.v.addScaledVector(viento,dt); if(quiere){ yo.v.addScaledVector(arriba,9.5*dt); yo.gas=Math.max(0,yo.gas-9*dt); } yo.p.addScaledVector(yo.v,dt);
+      yo.p.x=Math.max(-MUNDO,Math.min(MUNDO,yo.p.x)); yo.p.z=Math.max(-MUNDO,Math.min(MUNDO,yo.p.z)); if(yo.p.y>130){ yo.p.y=130; yo.v.y=Math.min(0,yo.v.y); }
+      const suelo=altura(yo.p.x,yo.p.z);
+      if(yo.p.y<=suelo){ yo.p.y=suelo; const vy=-yo.v.y, vh=Math.hypot(yo.v.x,yo.v.z), incl=Math.max(Math.abs(yo.tx),Math.abs(yo.tz));
+        const pad=pads.find(p=>Math.hypot(p.x-yo.p.x,p.z-yo.p.z)<p.r-0.6);
+        if(vy>3.2) chocar("¡MUY RÁPIDO! 💥 ("+vy.toFixed(1)+" m/s)"); else if(vh>2.5) chocar("¡IBAS DE LADO! 💥"); else if(incl>0.35) chocar("¡MUY INCLINADO! 💥");
+        else if(!pad&&Math.abs(altura(yo.p.x+1.5,yo.p.z)-altura(yo.p.x-1.5,yo.p.z))>1.4) chocar("¡TERRENO MUY CHUECO! 💥"); else aterrizar(pad,vy,vh,incl); } }
+    if(quiere&&!yo.posado){ llama.scale.set(1,0.8+Math.random()*0.5,1); llama.visible=true; luzM.intensity=1.6; if(Math.random()<dt*25) K.tono(70+Math.random()*30,0.05,"sawtooth",0.02); if(Math.random()<dt*30) K.explota(escena,yo.p.clone().add(arriba.clone().multiplyScalar(-0.4)),0xffaa44,1,2); } else { llama.visible=false; luzM.intensity=0; }
+    if(yo.gas<=0&&!yo.posado&&Math.random()<dt) K.aviso("¡SIN COMBUSTIBLE!","#ff3b5c",0.8);
+    if(yo.gas<=0&&yo.posado&&!pads.every(p=>p.usado)){ chocar("¡TE QUEDASTE SIN COMBUSTIBLE!"); yo.gas=60; }
+    const alt=yo.p.y-altura(yo.p.x,yo.p.z), vy=-yo.v.y; const cv=vy>3.2?"#ff3b5c":vy>2?"#ffd12e":"#3bff8a";
+    K.$("panel").innerHTML="Altura <b>"+alt.toFixed(0)+" m</b><br>Bajada <b style='color:"+cv+"'>"+vy.toFixed(1)+"</b> m/s<br>Lado <b style='color:"+(Math.hypot(yo.v.x,yo.v.z)>2.5?"#ff3b5c":"#3bff8a")+"'>"+Math.hypot(yo.v.x,yo.v.z).toFixed(1)+"</b> m/s"+(viento.lengthSq()>0.01?"<br>💨 viento":"");
+    hud(); }
+  K.moverChispas(dt);
+  if(yo){ cohete.position.copy(yo.p); cohete.rotation.set(yo.tx,0,yo.tz); const s=altura(yo.p.x,yo.p.z); sombra.position.set(yo.p.x,s+0.08,yo.p.z); sombra.scale.setScalar(Math.max(0.4,1-(yo.p.y-s)/60));
+    linea.geometry.setFromPoints([yo.p.clone(),new V(yo.p.x,s,yo.p.z)]); linea.computeLineDistances();
+    const obj=new V(yo.p.x,yo.p.y+7,yo.p.z+17); cam.position.lerp(obj,Math.min(1,dt*3)); cam.lookAt(yo.p.x,yo.p.y-2,yo.p.z-4); }
+  let h=""; if(estado==="jugando") pads.forEach(p=>{ if(p.usado) return; const v=new V(p.x,p.y+3,p.z).project(cam); if(v.z<1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1) h+="<div class='marca' style='left:"+(v.x+1)/2*innerWidth+"px;top:"+(1-v.y)/2*innerHeight+"px;color:"+(["","#3bff8a","#3bdcff","#ffd12e","","#ff5ad8"][p.mult])+"'>🛬 x"+p.mult+"<br><small>"+Math.round(Math.hypot(p.x-yo.p.x,p.z-yo.p.z))+" m</small></div>"; });
+  K.$("marcas").innerHTML=h;
+  if(!yo){ cam.position.set(Math.sin(t*0.1)*60,40,Math.cos(t*0.1)*60); cam.lookAt(0,0,0); cohete.position.set(0,20+Math.sin(t)*2,0); }
+  render.render(escena,cam);
+});
+K.botonTactil("🔥",()=>{ empujeT=true; },()=>{ empujeT=false; },24,24);
+crearPlaneta(1);
+K.pantallas({titulo:"COHETE 3D",texto:"¡Misión espacial! 🚀 Aterriza tu cohete en las <b>plataformas 🛬</b> de cada planeta. Usa el <b>motor</b> para frenar la caída y <b>inclina</b> el cohete para moverte de lado. Para aterrizar bien tienes que bajar <b style='color:#3bff8a'>despacio</b> (menos de 3 m/s), sin ir de lado y derechito. Las plataformas más difíciles dan más puntos (x2, x3, x5). ¡Cuida el combustible!",
+  teclas:"ESPACIO o SHIFT: motor · WASD o flechas: inclinar el cohete · en el celu: palanca para inclinar y 🔥 para el motor",boton:"¡DESPEGAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
