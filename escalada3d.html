@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Escalada 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
+#altura{position:absolute;right:16px;top:44px;font-weight:900;font-size:26px;color:#fff;text-shadow:0 0 8px #000;pointer-events:none;z-index:3;text-align:right}</style></head>
+<body>
+<div id="dolor"></div><div id="altura"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff9a3a");
+const CLAVE="edtu_escalada3d_mejor", V=THREE.Vector3, ALCANCE=2.5;
+const {render,escena,cam}=K.escena({fondo:0x8ac0f0,niebla:[40,160],fov:58,lejos:400,suelo:0x6a8a5a,amb:0.95,sol:0.8});
+K.hud(["nivelT","puntosT","vidasT"],["acento","dorado",""]); K.barra("fuerzaB","#3bff8a","FUERZA 💪");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+const rc=document.createElement("canvas"); rc.width=rc.height=256; const rx=rc.getContext("2d"); rx.fillStyle="#8a7a6a"; rx.fillRect(0,0,256,256);
+for(let k=0;k<900;k++){ const v=100+Math.random()*60|0; rx.fillStyle="rgb("+v+","+(v-10)+","+(v-22)+")"; rx.fillRect(Math.random()*256,Math.random()*256,2+Math.random()*10,2+Math.random()*6); }
+rx.strokeStyle="rgba(50,40,30,.5)"; rx.lineWidth=2; for(let k=0;k<14;k++){ rx.beginPath(); let x=Math.random()*256, y=Math.random()*256; rx.moveTo(x,y); for(let j=0;j<5;j++){ x+=(Math.random()-0.5)*50; y+=Math.random()*40; rx.lineTo(x,y); } rx.stroke(); }
+const rocaT=new THREE.CanvasTexture(rc); rocaT.wrapS=rocaT.wrapT=THREE.RepeatWrapping;
+// ---- pared y presas ----
+let ALTO=60, grupo=null, presas=[], piedras=[], repisas=[], cima=null;
+function construir(){ if(grupo) escena.remove(grupo); grupo=new THREE.Group(); escena.add(grupo); presas=[]; repisas=[]; ALTO=50+nivel*15;
+  rocaT.repeat.set(3,ALTO/8); const pared=new THREE.Mesh(new THREE.PlaneGeometry(18,ALTO+10,1,1),new THREE.MeshLambertMaterial({map:rocaT})); pared.position.set(0,(ALTO+10)/2-2,0); grupo.add(pared);
+  for(const s of [-1,1]){ const lado=new THREE.Mesh(new THREE.BoxGeometry(8,ALTO+10,8),new THREE.MeshLambertMaterial({map:rocaT})); lado.position.set(s*13,(ALTO+10)/2-2,1); grupo.add(lado); }
+  const top=new THREE.Mesh(new THREE.BoxGeometry(34,1,12),L(0x5a8a3a)); top.position.set(0,ALTO+0.5,-4); grupo.add(top); const bandera=new THREE.Group(); const asta=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,3,6),L(0xdddddd)); asta.position.y=1.5; bandera.add(asta); const tela=new THREE.Mesh(new THREE.PlaneGeometry(1.4,0.9),new THREE.MeshBasicMaterial({color:0xff3b5c,side:THREE.DoubleSide})); tela.position.set(0.7,2.5,0); bandera.add(tela); bandera.position.set(0,ALTO+1,-1); grupo.add(bandera); cima=ALTO;
+  // camino garantizado + presas extra
+  let p=new V(0,1.6,0); const camino=[p.clone()]; while(p.y<ALTO-1){ const ang=(Math.random()-0.5)*1.6, d=1.3+Math.random()*0.8+Math.min(0.3,nivel*0.05); p=p.clone().add(new V(Math.sin(ang)*d,Math.cos(ang)*d,0)); p.x=Math.max(-7.5,Math.min(7.5,p.x)); camino.push(p.clone()); }
+  const extra=[]; for(let k=0;k<ALTO*1.4;k++) extra.push(new V((Math.random()-0.5)*15,1+Math.random()*(ALTO-1),0));
+  const todas=camino.concat(extra.filter(e=>camino.every(c=>c.distanceTo(e)>0.8)));
+  todas.forEach((q,i)=>{ const enCamino=i<camino.length; let tipo="normal"; const r=Math.random(); if(r<0.12) tipo="grande"; else if(r<0.3) tipo="chica"; else if(!enCamino&&r<0.3+0.06*nivel) tipo="rompe"; if(i<2) tipo="grande";
+    const col={normal:0x3a8aff,grande:0x3bff8a,chica:0xff5ad8,rompe:0xa0703a}[tipo], tam={normal:0.32,grande:0.45,chica:0.2,rompe:0.32}[tipo];
+    const m=new THREE.Mesh(new THREE.DodecahedronGeometry(tam,0),L(col)); m.position.set(q.x,q.y,0.15); m.scale.z=0.7; m.rotation.set(Math.random(),Math.random(),Math.random()); grupo.add(m); presas.push({p:new V(q.x,q.y,0.3),tipo,m,roto:false,t:0}); });
+  for(let y=25;y<ALTO-5;y+=25){ const r=new THREE.Mesh(new THREE.BoxGeometry(5,0.4,1.2),L(0x7a6a5a)); r.position.set(camino.find(c=>c.y>=y).x,y,0.6); grupo.add(r); repisas.push(r.position.clone()); } }
+// ---- escalador ----
+const pastoP=new THREE.Mesh(new THREE.PlaneGeometry(300,300),L(0x5a9a42)); pastoP.rotation.x=-Math.PI/2; pastoP.position.y=-0.3; escena.add(pastoP); const colch=new THREE.Mesh(new THREE.BoxGeometry(6,0.6,3),L(0x3a6ad8)); colch.position.set(0,0,2); escena.add(colch);
+const esc=K.persona({ropa:0xff7a2a,pantalon:0x2a3a5a}); esc.rotation.y=0; const mochila=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.55,0.25),L(0x2a6a3a)); mochila.position.set(0,1.05,0.3); esc.add(mochila);
+const casco=new THREE.Mesh(new THREE.SphereGeometry(0.28,12,8,0,Math.PI*2,0,Math.PI/2),L(0xffd12e)); casco.position.y=1.82; esc.add(casco); escena.add(esc);
+const cuerda=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(),new V()]),new THREE.LineBasicMaterial({color:0xff3b5c})); escena.add(cuerda);
+const aroSel=new THREE.Mesh(new THREE.RingGeometry(0.45,0.6,20),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8})); aroSel.visible=false; escena.add(aroSel);
+// ---- estado ----
+let estado="menu", nivel=1, puntos=0, vidas=3, t=0, manos=[null,null], ultima=0, fuerza=100, cuerpo=new V(), cayendo=null, guardado=null, rocaT2=6, maxY=0;
+function hud(){ K.pon("nivelT","PARED "+nivel); K.pon("puntosT","⭐ "+puntos); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); K.llenar("fuerzaB",fuerza/100); if(manos[0]) K.$("altura").innerHTML=Math.max(0,Math.round(cuerpo.y))+" m<br><small>de "+ALTO+" m</small>"; }
+function inicio(desde){ const base=desde||new V(0,1.6,0); const cerca=presas.filter(p=>!p.roto&&p.tipo!=="rompe").sort((a,b)=>a.p.distanceTo(base)-b.p.distanceTo(base)); manos=[cerca[0],cerca.find(p=>p!==cerca[0]&&p.p.distanceTo(cerca[0].p)<ALCANCE)||cerca[1]]; ultima=manos[1].p.y>manos[0].p.y?1:0; fuerza=100; cayendo=null; }
+function empezar(){ nivel=1; puntos=0; vidas=3; construir(); guardado=null; inicio(); estado="jugando"; maxY=0; K.aviso("PARED 1 · ¡LLEGA A LA BANDERA! 🚩","#ff9a3a",2.2); hud(); }
+function alcanzables(){ const fija=manos[ultima]; return presas.filter(p=>!p.roto&&p!==manos[0]&&p!==manos[1]&&p.p.distanceTo(fija.p)<ALCANCE&&p.p.y>fija.p.y-1.2); }
+function agarrar(p){ if(estado!=="jugando"||cayendo||!p||!alcanzables().includes(p)) return false; const mano=1-ultima; manos[mano]=p; ultima=mano; p.t=0; K.tono(p.tipo==="grande"?500:350,0.06,"triangle",0.04,1.2);
+  if(p.tipo==="rompe") K.tono(150,0.2,"sawtooth",0.03,0.6); return true; }
+function caer(txt){ if(cayendo) return; cayendo={v:new V(0,0,0),t:0}; vidas--; K.$("dolor").style.opacity=1; K.tono(200,0.8,"sawtooth",0.07,0.3); K.aviso(txt,"#ff3b5c",1.6); hud();
+  setTimeout(()=>{ if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE CAÍSTE!","Llegaste a la pared "+nivel+" · altura "+Math.round(maxY)+" m · "+puntos+" puntos · récord "+K.leer(CLAVE)); return; }
+    inicio(guardado); K.aviso("¡Otra vez! 💪","#3bff8a",1); },1500); }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"&&manos[0]){
+    if(!cayendo){ const ts=manos.map(m=>m.tipo); let gasto=7+nivel*0.6; if(ts.includes("chica")) gasto+=7; if(ts.includes("grande")) gasto=-22; fuerza=Math.max(0,Math.min(100,fuerza-gasto*dt)); if(fuerza<=0) caer("¡SE TE ACABÓ LA FUERZA! 😫");
+      manos.forEach(m=>{ if(m.tipo==="rompe"&&!m.roto){ m.t+=dt; m.m.position.x=m.p.x+Math.sin(t*50)*0.04; if(m.t>1.4){ m.roto=true; m.m.visible=false; K.explota(escena,m.p.clone(),0xa0703a,10,4); if(manos[0]===m&&manos[1]===m||manos.every(x=>x.roto)) caer("¡SE ROMPIÓ LA PIEDRA! 🪨"); else { const otra=manos.find(x=>x!==m); if(otra) { manos=[otra,otra]; ultima=0; } } } } });
+      cuerpo.copy(manos[0].p).add(manos[1].p).multiplyScalar(0.5).add(new V(0,-1.15,0.35)); maxY=Math.max(maxY,cuerpo.y); puntos=Math.max(puntos,(nivel-1)*1000+Math.round(maxY)*10);
+      repisas.forEach(r=>{ if(cuerpo.y>r.y-0.5&&(!guardado||guardado.y<r.y)){ guardado=r.clone(); K.aviso("✔ REPISA · aquí vuelves si te caes","#3bff8a",1.4); } });
+      if(cuerpo.y>cima-1.6){ const b=800*nivel+vidas*200; puntos+=b; K.fanfarria(); K.aviso("🚩 ¡LLEGASTE A LA CIMA! +"+b,"#ffd12e",2.6); estado="cima"; setTimeout(()=>{ nivel++; construir(); guardado=null; inicio(); maxY=0; estado="jugando"; K.aviso("PARED "+nivel+" · más alta y más difícil","#ff9a3a",2); hud(); },2800); }
+      // piedras que caen
+      rocaT2-=dt; if(rocaT2<=0){ rocaT2=Math.max(1.8,6-nivel*0.6); const x=cuerpo.x+(Math.random()-0.5)*5; const m=new THREE.Mesh(new THREE.DodecahedronGeometry(0.35+Math.random()*0.2,0),L(0x6a5a4a)); m.position.set(x,cuerpo.y+16,0.6); escena.add(m); piedras.push({m,v:0,aviso:1.6});
+        const av=new THREE.Mesh(new THREE.RingGeometry(0.3,0.42,16),new THREE.MeshBasicMaterial({color:0xff3b3b,transparent:true,opacity:0.8})); av.position.set(x,cuerpo.y+3,0.35); escena.add(av); piedras[piedras.length-1].av=av; K.tono(900,0.08,"square",0.02); } }
+    else { cayendo.t+=dt; cayendo.v.y-=20*dt; cuerpo.addScaledVector(cayendo.v,dt); }
+    piedras.forEach(p=>{ p.aviso-=dt; if(p.av){ p.av.material.opacity=0.4+0.4*Math.sin(t*20); p.av.position.y=Math.max(p.av.position.y,cuerpo.y+2.5); } if(p.aviso>0) return; if(p.av){ escena.remove(p.av); p.av=null; } p.v+=20*dt; p.m.position.y-=p.v*dt; p.m.rotation.x+=dt*5;
+      if(!cayendo&&Math.abs(p.m.position.x-cuerpo.x)<0.55&&Math.abs(p.m.position.y-(cuerpo.y+1))<1){ p.fin=true; escena.remove(p.m); K.explota(escena,p.m.position.clone(),0x6a5a4a,12,5); fuerza=Math.max(0,fuerza-35); K.$("dolor").style.opacity=1; K.tono(140,0.3,"sawtooth",0.06,0.5); K.aviso("¡TE PEGÓ UNA PIEDRA! −35 💪","#ff3b5c",1.2); if(fuerza<=0) caer("¡SE TE ACABÓ LA FUERZA! 😫"); }
+      if(p.m.position.y<cuerpo.y-25){ p.fin=true; escena.remove(p.m); } }); piedras=piedras.filter(p=>!p.fin);
+    hud(); }
+  // dibujar escalador
+  if(manos[0]){ esc.position.copy(cuerpo); const u=esc.userData;
+    [[u.brazoI,manos[0]],[u.brazoD,manos[1]]].forEach(([b,m],k)=>{ if(cayendo){ b.rotation.set(0,0,(k?-1:1)*2.5); return; } const sh=cuerpo.clone().add(new V(k?0.4:-0.4,1.38,0)), d=m.p.clone().sub(sh); b.rotation.set(0,0,Math.atan2(d.x,-d.y)); b.scale.y=Math.min(1.6,Math.max(0.8,d.length()/0.65)); });
+    u.piernaI.rotation.set(0.3+Math.sin(t*2)*0.1,0,0.2); u.piernaD.rotation.set(0.3-Math.sin(t*2)*0.1,0,-0.2); esc.rotation.z=cayendo?Math.sin(t*10)*0.5:0;
+    const anc=guardado||new V(0,0,0.4); cuerda.geometry.setFromPoints([cuerpo.clone().add(new V(0,0.9,0.1)),new V(anc.x,anc.y,0.5)]);
+    cam.position.lerp(new V(cuerpo.x*0.5,cuerpo.y+2.5,11),Math.min(1,dt*4)); cam.lookAt(cuerpo.x*0.6,cuerpo.y+1.6,0); }
+  else { cam.position.set(Math.sin(t*0.2)*4,6+Math.sin(t*0.1)*3,12); cam.lookAt(0,6,0); }
+  // presas alcanzables resaltadas
+  if(estado==="jugando"&&manos[0]&&!cayendo){ const al=alcanzables(); presas.forEach(p=>{ p.m.material.emissive&&p.m.material.emissive.setHex(al.includes(p)?0x3a3a3a:(manos.includes(p)?0x6a5a00:0)); }); }
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  render.render(escena,cam);
+});
+// elegir presa: clic/dedo en ella, o teclas hacia una dirección
+function presaDe(e){ const r=K.rayo(e,cam); let m=null, md=0.7; presas.forEach(p=>{ if(p.roto) return; const d=r.ray.distanceToPoint(p.p); if(d<md){ md=d; m=p; } }); return m; }
+render.domElement.addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; const p=presaDe(e); if(p&&!agarrar(p)&&!cayendo) K.tono(120,0.05,"square",0.02); });
+addEventListener("pointermove",e=>{ if(estado!=="jugando"){ aroSel.visible=false; return; } const p=presaDe(e); const ok=p&&alcanzables().includes(p); aroSel.visible=!!ok; if(ok) aroSel.position.copy(p.p).setZ(0.45); });
+function hacia(dx,dy){ if(estado!=="jugando"||cayendo) return; const fija=manos[ultima].p, dir=new V(dx,dy,0).normalize(); let mejor=null, ms=-1e9; alcanzables().forEach(p=>{ const d=p.p.clone().sub(fija); const s=d.clone().normalize().dot(dir)*2+d.y*0.4-(p.tipo==="rompe"?0.5:0); if(d.clone().normalize().dot(dir)>0.2&&s>ms){ ms=s; mejor=p; } }); if(mejor) agarrar(mejor); }
+addEventListener("keydown",e=>{ if(e.repeat) return; const k=e.key.toLowerCase(); if(k==="w"||k==="arrowup") hacia(0,1); if(k==="a"||k==="arrowleft") hacia(-1,0.6); if(k==="d"||k==="arrowright") hacia(1,0.6); if(k==="s"||k==="arrowdown") hacia(0,-1); if(k==="q") hacia(-1,1); if(k==="e") hacia(1,1); });
+K.botonTactil("⬆",()=>hacia(0,1),null,110,110); K.botonTactil("↖",()=>hacia(-1,1),null,110,196); K.botonTactil("↗",()=>hacia(1,1),null,110,24); K.botonTactil("⬇",()=>hacia(0,-1),null,24,110);
+nivel=1; construir();
+K.pantallas({titulo:"ESCALADA 3D",texto:"¡Escala la pared hasta la bandera 🚩! Haz clic en una <b>presa</b> (piedra de color) que esté al alcance para agarrarla con la otra mano. Colgarte cansa: mira tu <b style='color:#3bff8a'>FUERZA 💪</b>. Las presas <b style='color:#3bff8a'>verdes grandes</b> te dejan descansar, las <b style='color:#ff5ad8'>rosadas chicas</b> cansan más y las <b style='color:#c8904a'>café</b> se rompen. ¡Ojo con las piedras que caen (círculo rojo)!",
+  teclas:"clic en una presa iluminada · o teclas: W arriba, Q/E diagonal, A/D a los lados, S abajo · en el celu: toca las presas o usa las flechas",boton:"¡A ESCALAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
