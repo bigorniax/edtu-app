@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Cajas 3D</title>
+<style>#barraN{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;z-index:4}
+#barraN button{cursor:pointer;padding:9px 14px;border-radius:12px;border:2px solid #ffb84a;background:rgba(0,0,0,.55);color:#fff;font-weight:900;font-size:15px}
+#info{position:absolute;left:16px;top:44px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5}</style></head>
+<body>
+<div id="info"></div>
+<div id="barraN"><button id="bAnt">◀</button><button id="bDeshacer">↩ Deshacer</button><button id="bReiniciar">⟳ Reiniciar</button><button id="bSig">▶</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb84a");
+const CLAVE="edtu_cajas3d_mejor", CLAVE_N="edtu_cajas3d_nivel", CLAVE_E="edtu_cajas3d_estrellas", V=THREE.Vector3;
+const NIVELES=[{"mapa":["######","#  . #","#    #","##   #","# .  #","######"],"cajas":[[2,3],[2,4]],"jug":[1,4],"pasos":5},{"mapa":["######","#    #","#    #","#   .#","#   .#","######"],"cajas":[[2,2],[2,3]],"jug":[2,4],"pasos":6},{"mapa":["#######","#..   #","#     #","#     #","#     #","#######"],"cajas":[[4,3],[4,2]],"jug":[1,3],"pasos":8},{"mapa":["#######","#.    #","# #   #","#     #","#     #","#   ..#","#######"],"cajas":[[4,2],[3,4],[4,1]],"jug":[5,3],"pasos":9},{"mapa":["#######","##   .#","#  . ##","##   .#","#   # #","#     #","#######"],"cajas":[[2,2],[3,4],[2,3]],"jug":[1,2],"pasos":11},{"mapa":["########","#..##. #","#  #   #","#      #","#      #","##     #","########"],"cajas":[[5,3],[4,4],[5,2]],"jug":[3,4],"pasos":12},{"mapa":["########","#..    #","#      #","#      #","#      #","# .    #","########"],"cajas":[[4,3],[5,3],[5,2]],"jug":[6,2],"pasos":14},{"mapa":["########","##  # .#","#    . #","#    . #","#   .# #","#      #","# #    #","########"],"cajas":[[6,5],[5,5],[2,3],[3,5]],"jug":[2,4],"pasos":14}];
+const {render,escena,cam}=K.escena({fondo:0x1a2a3a,fov:45,lejos:200,suelo:0x2a3a4a,amb:0.85,sol:0.8});
+K.hud(["nivelT","estrellasT","vacio"],["acento","dorado",""]); K.palanca();
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+const mc=document.createElement("canvas"); mc.width=mc.height=64; const g=mc.getContext("2d"); g.fillStyle="#a8743a"; g.fillRect(0,0,64,64); g.strokeStyle="#6a4420"; g.lineWidth=6; g.strokeRect(3,3,58,58); g.beginPath(); g.moveTo(6,6); g.lineTo(58,58); g.moveTo(58,6); g.lineTo(6,58); g.stroke();
+const cajaT=new THREE.CanvasTexture(mc);
+const pc=document.createElement("canvas"); pc.width=pc.height=64; const p2=pc.getContext("2d"); p2.fillStyle="#a8a090"; p2.fillRect(0,0,64,64); p2.strokeStyle="#88806f"; p2.lineWidth=2; p2.strokeRect(1,1,62,62);
+const pisoT=new THREE.CanvasTexture(pc);
+const muroG=new THREE.BoxGeometry(1,1,1), muroM=[L(0x6a7a9a),L(0x6a7a9a),L(0x8a9aba),L(0x6a7a9a),L(0x6a7a9a),L(0x6a7a9a)], pisoG=new THREE.BoxGeometry(1,0.2,1), pisoM=new THREE.MeshLambertMaterial({map:pisoT});
+const cajaG=new THREE.BoxGeometry(0.86,0.86,0.86), metaG=new THREE.CylinderGeometry(0.36,0.36,0.04,24);
+// trabajador
+const yoM=K.persona({ropa:0xff8a2a,pantalon:0x2a4a8a}); const casco=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.18,0.5),L(0xffd12e)); casco.position.y=1.92; yoM.add(casco); yoM.scale.setScalar(0.5); escena.add(yoM);
+let grupo=null, mapa=[], cajas=[], metas=[], jug=[0,0], nivel=0, historial=[], movs=0, emp=0, estado="menu", anim=0, t=0, ganado=false, yaw=0;
+const guardado=()=>{ try{ return JSON.parse(localStorage.getItem(CLAVE_E)||"[]"); }catch(e){ return []; } };
+function totalEstrellas(){ return guardado().reduce((a,b)=>a+(b||0),0); }
+function cargar(n){ nivel=Math.max(0,Math.min(NIVELES.length-1,n)); if(grupo) escena.remove(grupo); grupo=new THREE.Group(); escena.add(grupo); const d=NIVELES[nivel];
+  mapa=d.mapa.map(f=>f.split("")); metas=[]; cajas=d.cajas.map(c=>({x:c[0],y:c[1],m:null})); jug=d.jug.slice(); historial=[]; movs=0; emp=0; ganado=false;
+  const H=mapa.length, W=mapa[0].length;
+  mapa.forEach((f,y)=>f.forEach((c,x)=>{ if(c==="#"){ const m=new THREE.Mesh(muroG,muroM); m.position.set(x,0.5,y); grupo.add(m); } else { const p=new THREE.Mesh(pisoG,pisoM); p.position.set(x,-0.1,y); grupo.add(p); }
+    if(c==="."){ metas.push([x,y]); const m=new THREE.Mesh(metaG,K.neon(0x3bff8a,0.8)); m.position.set(x,0.02,y); grupo.add(m); } }));
+  cajas.forEach(c=>{ c.mat=new THREE.MeshLambertMaterial({map:cajaT}); c.m=new THREE.Mesh(cajaG,c.mat); c.m.position.set(c.x,0.43,c.y); grupo.add(c.m); });
+  const cx=(W-1)/2, cy=(H-1)/2, tam=Math.max(W,H); grupo.userData.centro=new V(cx,0,cy); grupo.userData.tam=tam;
+  yoM.position.set(jug[0],0,jug[1]); pintar(); hud(); }
+function enMeta(x,y){ return metas.some(m=>m[0]===x&&m[1]===y); }
+function cajaEn(x,y){ return cajas.find(c=>c.x===x&&c.y===y); }
+function pintar(){ cajas.forEach(c=>{ const ok=enMeta(c.x,c.y); c.mat.color.setHex(ok?0x9aff9a:0xffffff); c.mat.emissive.setHex(ok?0x1a5a1a:0x000000); }); }
+function hud(){ const d=NIVELES[nivel]; K.pon("nivelT","NIVEL "+(nivel+1)+"/"+NIVELES.length); K.pon("estrellasT","⭐ "+totalEstrellas()+"/"+NIVELES.length*3);
+  K.$("info").innerHTML="Pasos: "+movs+" · Empujones: "+emp+"<br><span style='color:#ffd12e'>⭐⭐⭐ con "+d.pasos+" empujones o menos</span>"; const max=parseInt(localStorage.getItem(CLAVE_N)||"0",10)||0; K.$("bSig").disabled=nivel>=Math.min(max,NIVELES.length-1); K.$("bSig").style.opacity=K.$("bSig").disabled?0.4:1; K.$("bAnt").style.opacity=nivel>0?1:0.4; }
+function mover(dx,dy){ if(estado!=="jugando"||ganado||anim>0) return; const nx=jug[0]+dx, ny=jug[1]+dy; if(mapa[ny][nx]==="#") return; yaw=Math.atan2(-dx,-dy);
+  const c=cajaEn(nx,ny); if(c){ const bx=nx+dx, by=ny+dy; if(mapa[by][bx]==="#"||cajaEn(bx,by)){ K.tono(110,0.06,"square",0.03); return; } historial.push({jug:jug.slice(),cajas:cajas.map(c=>[c.x,c.y]),movs,emp}); c.x=bx; c.y=by; emp++; K.tono(160,0.08,"square",0.04); if(enMeta(bx,by)) K.tono(880,0.12,"triangle",0.05,1.3); }
+  else historial.push({jug:jug.slice(),cajas:cajas.map(c=>[c.x,c.y]),movs,emp});
+  jug=[nx,ny]; movs++; anim=0.12; pintar(); hud();
+  if(cajas.every(c=>enMeta(c.x,c.y))){ ganado=true; const d=NIVELES[nivel], est=emp<=d.pasos?3:emp<=Math.ceil(d.pasos*1.5)?2:1; const gs=guardado(); gs[nivel]=Math.max(gs[nivel]||0,est); try{ localStorage.setItem(CLAVE_E,JSON.stringify(gs)); }catch(e){}
+    const max=parseInt(localStorage.getItem(CLAVE_N)||"0",10)||0; if(nivel+1>max) try{ localStorage.setItem(CLAVE_N,String(Math.min(NIVELES.length-1,nivel+1))); }catch(e){}
+    const tot=totalEstrellas(); if(tot>K.leer(CLAVE)) K.guardar(CLAVE,tot); K.fanfarria(); K.aviso("¡NIVEL LISTO! "+"⭐".repeat(est)+(est<3?" (con "+d.pasos+" empujones sacas ⭐⭐⭐)":""),"#ffd12e",2.6); hud();
+    setTimeout(()=>{ if(nivel<NIVELES.length-1) cargar(nivel+1); else { estado="fin"; K.finJuego("¡TERMINASTE TODOS LOS NIVELES! 🏆","Tienes "+totalEstrellas()+" de "+NIVELES.length*3+" estrellas. ¡Vuelve a jugar los niveles para sacar ⭐⭐⭐ en todos!"); } },2600); } }
+function deshacer(){ if(estado!=="jugando"||ganado||!historial.length) return; const h=historial.pop(); jug=h.jug; h.cajas.forEach((p,i)=>{ cajas[i].x=p[0]; cajas[i].y=p[1]; }); movs=h.movs; emp=h.emp; pintar(); hud(); K.tono(500,0.05,"triangle",0.03,0.7); }
+function empezar(){ estado="jugando"; const max=parseInt(localStorage.getItem(CLAVE_N)||"0",10)||0; cargar(Math.min(max,NIVELES.length-1)); K.aviso("Empuja cada caja 📦 a un círculo verde","#ffb84a",2.2); }
+let repT=0, ultDir=null;
+K.bucle(dt=>{ t+=dt; anim=Math.max(0,anim-dt);
+  // palanca o teclas mantenidas: se repite el paso
+  const e=K.ejes(); let dir=null; if(Math.abs(e.x)>0.5||Math.abs(e.y)>0.5) dir=Math.abs(e.x)>Math.abs(e.y)?[Math.sign(e.x),0]:[0,-Math.sign(e.y)];
+  if(dir){ if(!ultDir||dir[0]!==ultDir[0]||dir[1]!==ultDir[1]){ mover(dir[0],dir[1]); repT=0.28; } else { repT-=dt; if(repT<=0){ mover(dir[0],dir[1]); repT=0.14; } } } ultDir=dir;
+  if(grupo){ cajas.forEach(c=>{ c.m.position.x+=(c.x-c.m.position.x)*Math.min(1,dt*16); c.m.position.z+=(c.y-c.m.position.z)*Math.min(1,dt*16); });
+    yoM.position.x+=(jug[0]-yoM.position.x)*Math.min(1,dt*16); yoM.position.z+=(jug[1]-yoM.position.z)*Math.min(1,dt*16); yoM.rotation.y=yaw; K.caminar(yoM,anim>0?t*20:0,0.6);
+    const c=grupo.userData.centro, tam=grupo.userData.tam, vert=innerHeight>innerWidth, d=tam*(vert?1.9:1.25)+2; cam.position.set(c.x,d*0.95,c.z+d*0.55); cam.lookAt(c.x,0,c.z+0.4); }
+  render.render(escena,cam);
+});
+const TEC={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="z"||k==="backspace"||k==="u") deshacer(); if(k==="r"&&estado==="jugando"&&!ganado) cargar(nivel); });
+K.$("bDeshacer").onclick=deshacer; K.$("bReiniciar").onclick=()=>{ if(estado==="jugando"&&!ganado) cargar(nivel); };
+K.$("bAnt").onclick=()=>{ if(estado==="jugando"&&nivel>0) cargar(nivel-1); }; K.$("bSig").onclick=()=>{ if(estado==="jugando"&&!K.$("bSig").disabled) cargar(nivel+1); };
+cargar(0); estado="menu";
+K.pantallas({titulo:"CAJAS 3D",texto:"¡Un juego para pensar! 🧠 Empuja todas las cajas 📦 hasta los <b style='color:#3bff8a'>círculos verdes</b>. Solo puedes <b>empujar</b> (no tirar) y de a una caja. Si una caja queda pegada en una esquina, ¡ya no sale! Por eso puedes <b>deshacer</b> tus pasos. Si lo haces con pocos empujones ganas ⭐⭐⭐.",
+  teclas:"WASD o flechas: caminar y empujar · Z: deshacer · R: reiniciar · en el celu: palanca y botones de abajo",boton:"¡A EMPUJAR!",alEmpezar:empezar,stats:()=>"Estrellas: "+totalEstrellas()+"/"+NIVELES.length*3});
+</script>
+</body></html>
