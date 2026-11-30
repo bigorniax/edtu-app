@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Motos 3D</title>
+<style>#info{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.4;font-size:18px}
+#pos{position:absolute;right:16px;top:44px;font-weight:900;font-size:40px;color:#ffd12e;text-shadow:0 0 10px #000;pointer-events:none;z-index:3}
+#prog{position:absolute;left:50%;top:48px;width:min(60vw,420px);transform:translateX(-50%);height:10px;border-radius:5px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.3);pointer-events:none;z-index:3}
+#prog i{position:absolute;top:-3px;width:8px;height:14px;margin-left:-4px;border-radius:3px}</style></head>
+<body>
+<div id="info"></div><div id="pos"></div><div id="prog"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5a2a");
+const CLAVE="edtu_motos3d_mejor", V=THREE.Vector3, ANCHO=18, CARRILES=[-6.75,-2.25,2.25,6.75], LARGO_MAX=4400;
+const {render,escena,cam}=K.escena({fondo:0x8ac8f0,niebla:[120,420],fov:68,lejos:600,suelo:0x4a7a3a,amb:0.9,sol:0.8});
+K.hud(["carreraT","puntosT","vacioT"],["acento","dorado",""]); K.barra("equiB","#3bff8a","EQUILIBRIO"); K.barra("nitroB","#3bdcff","NITRO 🔥");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- carretera ----
+const cx=s=>Math.sin(s*0.0035)*45+Math.sin(s*0.0105+1)*14;
+const dcx=s=>(cx(s+1)-cx(s-1))/2;
+const pos=(s,off)=>{ const d=dcx(s), n=Math.hypot(d,1); return new V(cx(s)+off/n,0,-s+off*d/n); };
+const yawDe=s=>-Math.atan(dcx(s));
+const rc=document.createElement("canvas"); rc.width=128; rc.height=64; const r=rc.getContext("2d"); r.fillStyle="#3a3c44"; r.fillRect(0,0,128,64);
+r.fillStyle="#fff"; r.fillRect(3,0,3,64); r.fillRect(122,0,3,64); r.fillStyle="#ffd12e"; r.fillRect(62,0,4,64); r.fillStyle="#e8e8e8"; r.fillRect(31,0,2,32); r.fillRect(95,0,2,32);
+const rt=new THREE.CanvasTexture(rc); rt.wrapT=THREE.RepeatWrapping; rt.anisotropy=4;
+function cinta(desde,hasta,paso,ancho,y,mat,rep){ const pts=[], uv=[], idx=[]; let k=0; for(let s=desde;s<=hasta;s+=paso){ const a=pos(s,-ancho/2), b=pos(s,ancho/2); pts.push(a.x,y,a.z,b.x,y,b.z); uv.push(0,s/rep,1,s/rep); if(k>0){ const i=k*2; idx.push(i-2,i-1,i,i-1,i+1,i); } k++; }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pts,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals(); const m=new THREE.Mesh(g,mat); escena.add(m); return m; }
+cinta(-100,LARGO_MAX+300,4,ANCHO+5,0.01,L(0x8a8270),1);
+cinta(-100,LARGO_MAX+300,4,ANCHO,0.03,new THREE.MeshLambertMaterial({map:rt}),14);
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(1200,LARGO_MAX+1400),L(0x5a9a42)); pasto.rotation.x=-Math.PI/2; pasto.position.set(0,0,-LARGO_MAX/2); escena.add(pasto);
+// árboles y postes (instanciados)
+const nA=420, troncos=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4,0.5,3,6),L(0x5a3a22),nA), copas=new THREE.InstancedMesh(new THREE.ConeGeometry(2.6,7,7),L(0x2f7a32),nA), mt=new THREE.Matrix4();
+for(let k=0;k<nA;k++){ const s=Math.random()*(LARGO_MAX+200), lado=Math.random()<0.5?-1:1, p=pos(s,lado*(16+Math.random()*60)), e=0.7+Math.random()*0.8; mt.makeScale(e,e,e).setPosition(p.x,1.5*e,p.z); troncos.setMatrixAt(k,mt); mt.makeScale(e,e,e).setPosition(p.x,6*e,p.z); copas.setMatrixAt(k,mt); }
+escena.add(troncos,copas);
+const nP=Math.floor(LARGO_MAX/40)*2, postes=new THREE.InstancedMesh(new THREE.BoxGeometry(0.3,1,0.3),L(0xf2f2f2),nP); let ip=0;
+for(let s=0;s<LARGO_MAX&&ip<nP;s+=40) for(const l of [-1,1]){ const p=pos(s,l*(ANCHO/2+1.5)); mt.makeTranslation(p.x,0.5,p.z); postes.setMatrixAt(ip++,mt); } escena.add(postes);
+for(let k=0;k<26;k++){ const s=Math.random()*LARGO_MAX, lado=Math.random()<0.5?-1:1, p=pos(s,lado*(180+Math.random()*150)); const m=new THREE.Mesh(new THREE.ConeGeometry(60+Math.random()*60,70+Math.random()*80,6),L(0x6a7a8a)); m.position.set(p.x,30,p.z); escena.add(m); }
+const meta=new THREE.Group(); escena.add(meta);
+const cuadC=document.createElement("canvas"); cuadC.width=160; cuadC.height=32; const cq=cuadC.getContext("2d"); for(let i=0;i<10;i++) for(let j=0;j<2;j++){ cq.fillStyle=(i+j)%2?"#111":"#fff"; cq.fillRect(i*16,j*16,16,16); }
+const banda=new THREE.Mesh(new THREE.PlaneGeometry(ANCHO+4,2.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cuadC),side:THREE.DoubleSide})); banda.position.y=7; meta.add(banda);
+for(const l of [-1,1]){ const p=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,8.5,8),L(0xd8202a)); p.position.set(l*(ANCHO/2+2),4.2,0); meta.add(p); }
+const lineaM=new THREE.Mesh(new THREE.PlaneGeometry(ANCHO,2),new THREE.MeshBasicMaterial({map:banda.material.map})); lineaM.rotation.x=-Math.PI/2; lineaM.position.y=0.05; meta.add(lineaM);
+// ---- motos ----
+function moto(col,casco){ const g=new THREE.Group(), cuerpo=new THREE.Group(); g.add(cuerpo); const mc=L(col);
+  for(const z of [-0.85,0.85]){ const w=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.13,8,16),L(0x111111)); w.rotation.y=Math.PI/2; w.position.set(0,0.45,z); cuerpo.add(w); }
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.5,1.5),mc); b.position.set(0,0.8,0); cuerpo.add(b); const tq=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.35,0.7),mc); tq.position.set(0,1.1,-0.35); cuerpo.add(tq);
+  const fr=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.08,0.08),L(0x222222)); fr.position.set(0,1.35,-0.75); cuerpo.add(fr); const fa=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.18,0.05),new THREE.MeshBasicMaterial({color:0xfff2b0})); fa.position.set(0,1.0,-0.9); cuerpo.add(fa);
+  const p=K.persona({ropa:col,pantalon:0x222230}); p.scale.setScalar(0.85); p.position.set(0,0.35,0.15); const u=p.userData; u.piernaI.rotation.x=u.piernaD.rotation.x=-1.3; u.piernaI.rotation.z=0.2; u.piernaD.rotation.z=-0.2; u.brazoI.rotation.x=u.brazoD.rotation.x=1.2; u.torso.rotation.x=-0.3;
+  const c=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,0.52),L(casco)); c.position.y=1.68; p.add(c); const vi=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.16,0.05),new THREE.MeshBasicMaterial({color:0x111a22})); vi.position.set(0,1.68,-0.27); p.add(vi);
+  cuerpo.add(p); g.userData={cuerpo,piloto:p}; escena.add(g); return g; }
+function auto(){ const g=new THREE.Group(), col=[0xd8d8d8,0x2a6ad8,0xd8a020,0x8a2a2a,0x2a8a5a,0x222222][Math.random()*6|0], m=L(col);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.9,4.4),m); b.position.y=0.85; g.add(b); const k=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.7,2.2),m); k.position.set(0,1.6,0.3); g.add(k);
+  const v=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.5,0.06),L(0x1d2b40)); v.position.set(0,1.6,-0.82); g.add(v); const v2=v.clone(); v2.position.z=1.42; g.add(v2);
+  for(const s of [-1,1]) for(const z of [-1.4,1.4]){ const w=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.3,10),L(0x111111)); w.rotation.z=Math.PI/2; w.position.set(s*1.05,0.42,z); g.add(w); }
+  for(const s of [-0.65,0.65]){ const tr=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.2,0.05),new THREE.MeshBasicMaterial({color:0xff2030})); tr.position.set(s,0.95,2.22); g.add(tr); }
+  escena.add(g); return g; }
+const latasG=new THREE.CylinderGeometry(0.35,0.35,0.9,10), latasM=K.neon(0x3bdcff,0.7);
+// ---- estado ----
+const COLS=[0xd8202a,0xf0d020,0x2a8a3a,0x8a3ad8,0xf08a20,0x222222,0xe8e8e8];
+let estado="menu", yo=null, rivales=[], trafico=[], latas=[], carrera=1, puntos=0, LARGO=3000, t=0, cuenta=0, terminada=false, nitroT=false, golpeIzq=false;
+function corredor(col,casco,s,off,esYo){ return {g:moto(col,casco),s,off,v:0,esYo,hp:3,caido:0,inv:0,golpeCD:0,brazo:0,ladoGolpe:0,lean:0,meta:off,vBase:0,llego:false,tiempo:0}; }
+function nuevoAuto(s){ const c={g:auto(),s,off:CARRILES[Math.random()*4|0]+(Math.random()-0.5)*0.6,v:17+Math.random()*9}; trafico.push(c); return c; }
+function hud(){ K.pon("carreraT","CARRERA "+carrera); K.pon("puntosT","⭐ "+puntos); if(yo){ K.llenar("equiB",yo.hp/3); K.llenar("nitroB",yo.nitro); } }
+function lugar(){ return 1+rivales.filter(r=>r.s>yo.s||(r.llego&&!yo.llego)||(r.llego&&yo.llego&&r.tiempo<yo.tiempo)).length; }
+function preparar(){ [yo,...rivales].forEach(r=>r&&escena.remove(r.g)); trafico.forEach(c=>escena.remove(c.g)); latas.forEach(l=>escena.remove(l.m)); rivales=[]; trafico=[]; latas=[];
+  LARGO=Math.min(LARGO_MAX-200,2400+carrera*400); const mp=pos(LARGO,0); meta.position.copy(mp); meta.rotation.y=yawDe(LARGO);
+  yo=corredor(0x2a8aff,0xffffff,0,CARRILES[1],true); yo.nitro=0.5; yo.hp=3;
+  for(let k=0;k<7;k++){ const r=corredor(COLS[k],COLS[(k+3)%7],-((k+1)>>1)*6-(k%2)*3,CARRILES[(k+2)%4],false); r.vBase=37+carrera*1.2+(Math.random()-0.5)*3+(k<2?1.5:0); r.agresivo=0.3+Math.random()*0.5+carrera*0.08; rivales.push(r); }
+  yo.s=-12; yo.off=CARRILES[1];
+  for(let s=80;s<LARGO;s+=55+Math.random()*60) nuevoAuto(s);
+  for(let s=150;s<LARGO;s+=130+Math.random()*90){ const off=CARRILES[Math.random()*4|0]; const m=new THREE.Mesh(latasG,latasM); const p=pos(s,off); m.position.set(p.x,0.8,p.z); escena.add(m); latas.push({m,s,off,ok:true}); }
+  cuenta=3.5; terminada=false; K.aviso("CARRERA "+carrera+" · "+Math.round(LARGO)+" m","#ff5a2a",2); hud(); }
+function empezar(){ carrera=1; puntos=0; estado="jugando"; preparar(); }
+function caer(r,razon){ if(r.caido>0||r.inv>0) return; r.caido=2; r.v*=0.15; r.hp=3; K.explota(escena,pos(r.s,r.off).setY(1),0xffd12e,16,8); K.tono(r.esYo?90:130,0.4,"sawtooth",r.esYo?0.09:0.05,0.4); if(r.esYo){ K.aviso(razon||"¡TE CAÍSTE! 💥","#ff3b5c",1.4); yo.hp=3; } }
+function golpear(r,lado){ if(r.golpeCD>0||r.caido>0||cuenta>0) return; r.golpeCD=0.55; r.brazo=0.25; r.ladoGolpe=lado; if(r.esYo) K.tono(220,0.08,"square",0.04,0.5);
+  const todos=[yo,...rivales]; for(const o of todos){ if(o===r||o.caido>0||o.llego) continue; const ds=o.s-r.s, doff=(o.off-r.off)*lado; if(Math.abs(ds)<2.6&&doff>0.4&&doff<3.2){ o.hp--; o.off+=lado*1.1; o.v=Math.max(0,o.v-3); K.explota(escena,pos(o.s,o.off).setY(1.6),0xffffff,8,5); K.tono(150,0.12,"square",0.07,0.6);
+      if(o.esYo){ K.aviso("¡TE PEGARON! 👊","#ff3b5c",0.8); } else if(r.esYo){ puntos+=30; yo.nitro=Math.min(1,yo.nitro+0.12); }
+      if(o.hp<=0){ caer(o,"¡TE BOTARON! 💥"); if(r.esYo){ puntos+=150; K.aviso("¡LO BOTASTE! +150 👊","#ffd12e",1.2); yo.nitro=Math.min(1,yo.nitro+0.3); } } return; } } }
+function mover(r,dt){ r.golpeCD-=dt; r.brazo-=dt; r.inv-=dt;
+  if(r.caido>0){ r.caido-=dt; r.v*=Math.exp(-2*dt); r.s+=r.v*dt; if(r.caido<=0){ r.inv=1.5; r.off=Math.max(-7,Math.min(7,r.off)); } return; }
+  if(r.llego){ r.v=Math.max(10,r.v-8*dt); r.s+=r.v*dt; return; }
+  const fuera=Math.abs(r.off)>ANCHO/2; let vmax, acc=14, giro=0;
+  if(r.esYo){ const e=K.ejes(); const usaN=(K.tecla.shift||K.tecla[" "]||nitroT)&&yo.nitro>0.01&&cuenta<=0; vmax=usaN?58:44; if(usaN){ yo.nitro=Math.max(0,yo.nitro-dt*0.28); acc=26; }
+    if(cuenta>0) vmax=0; if(e.y<-0.1) r.v=Math.max(0,r.v-30*dt); else if(e.y>0.1||usaN) r.v=Math.min(vmax,r.v+acc*dt); else r.v=Math.max(0,r.v-4*dt); if(r.v>vmax) r.v=Math.max(vmax,r.v-20*dt);
+    giro=e.x; r.off+=giro*10*dt*Math.min(1,r.v/8); yo.usaN=usaN; }
+  else { if(cuenta>0){ r.v=0; return; } // IA: velocidad con "goma", esquivar autos y pelear
+    const dif=yo.s-r.s; vmax=r.vBase+Math.max(-5,Math.min(3,dif*0.02)); r.v=Math.min(vmax,r.v+acc*dt); if(r.v>vmax) r.v-=10*dt;
+    const adelante=trafico.find(c=>c.s>r.s&&c.s-r.s<30&&Math.abs(c.off-r.off)<2.2);
+    if(adelante){ let mejor=r.meta, md=-1; CARRILES.forEach(l=>{ const lib=Math.min(80,...trafico.filter(c=>c.s>r.s-3&&Math.abs(c.off-l)<2.2).map(c=>c.s-r.s)); if(lib>md){ md=lib; mejor=l; } }); r.meta=mejor; if(md<12) r.v-=18*dt; }
+    else if(Math.random()<dt*0.15) r.meta=CARRILES[Math.random()*4|0];
+    const cerca=[yo,...rivales].find(o=>o!==r&&o.caido<=0&&!o.llego&&Math.abs(o.s-r.s)<3&&Math.abs(o.off-r.off)<4.5);
+    if(cerca&&(cerca.esYo?Math.random()<r.agresivo:Math.random()<0.4)){ const lado=Math.sign(cerca.off-r.off)||1; if(!adelante) r.meta=cerca.off-lado*1.9; if(Math.random()<dt*(1+r.agresivo*1.5)) golpear(r,lado); }
+    giro=Math.max(-1,Math.min(1,(r.meta-r.off)*0.8)); r.off+=giro*7*dt; }
+  if(fuera) r.v=Math.min(r.v,18+Math.max(0,20-(Math.abs(r.off)-ANCHO/2)*8)), r.v=Math.max(0,r.v-6*dt);
+  r.off=Math.max(-ANCHO/2-6,Math.min(ANCHO/2+6,r.off)); r.lean+=(giro*0.5-r.lean)*Math.min(1,dt*6); r.s+=r.v*dt;
+  // autos
+  for(const c of trafico){ const ds=c.s-r.s, doff=Math.abs(c.off-r.off); if(Math.abs(ds)<3.2&&doff<1.6){ if(r.v-c.v>6) caer(r,"¡CHOCASTE CON UN AUTO! 💥"); else { r.v=Math.min(r.v,c.v-2); r.s=c.s-3.2; } } } }
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"&&yo){
+    if(cuenta>0){ const a=Math.ceil(cuenta); cuenta-=dt; const b=Math.ceil(cuenta); if(b!==a&&b>0){ K.aviso(String(b),"#ffd12e",0.8); K.tono(440,0.15,"square",0.05); } if(cuenta<=0){ K.aviso("¡YA! 🏁","#3bff8a",1); K.tono(880,0.3,"square",0.06); } }
+    mover(yo,dt); rivales.forEach(r=>mover(r,dt));
+    // motos que se tocan
+    const todos=[yo,...rivales]; for(let i=0;i<todos.length;i++) for(let j=i+1;j<todos.length;j++){ const a=todos[i], b=todos[j]; if(a.caido>0||b.caido>0) continue; if(Math.abs(a.s-b.s)<1.8&&Math.abs(a.off-b.off)<1.1){ const d=Math.sign(a.off-b.off)||1, f=(1.1-Math.abs(a.off-b.off))/2; a.off+=d*f; b.off-=d*f; } }
+    trafico.forEach(c=>{ c.s+=c.v*dt; }); if(yo.s>40) trafico.filter(c=>c.s<yo.s-80).forEach(c=>{ c.s+=420+Math.random()*120; c.off=CARRILES[Math.random()*4|0]; });
+    latas.forEach(l=>{ if(l.ok&&Math.abs(l.s-yo.s)<2&&Math.abs(l.off-yo.off)<1.8){ l.ok=false; l.m.visible=false; yo.nitro=Math.min(1,yo.nitro+0.35); K.tono(990,0.12,"triangle",0.06,1.5); K.aviso("🔥 NITRO","#3bdcff",0.7); } l.m.rotation.y+=dt*3; });
+    todos.forEach(r=>{ if(!r.llego&&r.s>=LARGO){ r.llego=true; r.tiempo=t; } });
+    if(yo.llego&&!terminada){ terminada=true; const p=lugar(), premio=[1000,700,500,350,250,150,80,40][p-1]*carrera; puntos+=premio;
+      if(p<=4){ K.aviso((p===1?"🏆 ¡GANASTE!":"¡LLEGASTE "+p+"°!")+" +"+premio,"#ffd12e",3); K.fanfarria(); setTimeout(()=>{ if(estado==="jugando"){ carrera++; preparar(); } },3200); }
+      else { K.aviso("Llegaste "+p+"° · ¡había que quedar entre los 4 primeros!","#ff3b5c",3); setTimeout(()=>{ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡FIN DEL CAMPEONATO!","Corriste "+carrera+" carreras · "+puntos+" puntos · récord "+K.leer(CLAVE)); },2500); } }
+    if(!yo.llego) puntos+=0; hud();
+    const p=lugar(); K.$("pos").textContent=p+"°/8"; K.$("info").innerHTML=Math.round(yo.v*3.6)+" km/h"+(yo.usaN?" 🔥":"")+"<br>"+Math.max(0,Math.round(LARGO-yo.s))+" m para la meta";
+    let h=""; todos.forEach(r=>{ const f=Math.max(0,Math.min(1,r.s/LARGO)); h+="<i style='left:"+f*100+"%;background:"+(r.esYo?"#2a8aff":"#ffffff99")+";"+(r.esYo?"z-index:2;box-shadow:0 0 6px #2a8aff":"")+"'></i>"; }); K.$("prog").innerHTML=h;
+  }
+  // dibujar
+  const todos=yo?[yo,...rivales]:[]; todos.forEach(r=>{ const p=pos(r.s,r.off); r.g.position.copy(p); r.g.rotation.y=yawDe(r.s); const u=r.g.userData;
+    if(r.caido>0){ u.cuerpo.rotation.z=1.4*Math.sign(r.lean||1); u.cuerpo.rotation.y+=dt*6; } else { u.cuerpo.rotation.set(0,0,-r.lean); }
+    const br=u.piloto.userData; if(r.brazo>0){ (r.ladoGolpe<0?br.brazoI:br.brazoD).rotation.set(0.3,0,r.ladoGolpe<0?1.5:-1.5); } else { br.brazoI.rotation.set(1.2,0,0); br.brazoD.rotation.set(1.2,0,0); }
+    r.g.visible=!(r.inv>0&&Math.floor(t*12)%2===0); });
+  trafico.forEach(c=>{ const p=pos(c.s,c.off); c.g.position.copy(p); c.g.rotation.y=yawDe(c.s); });
+  K.moverChispas(dt);
+  if(yo){ const s=yo.s, sh=yo.caido>0?Math.sin(t*40)*0.15:0, cp=pos(s-9,yo.off*0.8); cp.y=4.2+sh; cam.position.lerp(cp,Math.min(1,dt*8)); const la=pos(s+14,yo.off*0.6); la.y=1.4; cam.lookAt(la);
+    const fv=(innerWidth<innerHeight?88:68)+(yo.usaN?10:0); cam.fov+=(fv-cam.fov)*Math.min(1,dt*3); cam.updateProjectionMatrix(); }
+  else { const s=200+t*20; const cp=pos(s-12,3); cp.y=6; cam.position.copy(cp); const la=pos(s+20,0); cam.lookAt(la); }
+  render.render(escena,cam);
+});
+addEventListener("keydown",e=>{ if(estado!=="jugando"||!yo) return; const k=e.key.toLowerCase(); if(k==="q"||k==="j") golpear(yo,-1); if(k==="e"||k==="k") golpear(yo,1); });
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType!=="mouse"||estado!=="jugando") return; golpear(yo,e.button===2?1:-1); }); render.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+K.palanca();
+K.botonTactil("👊",()=>golpear(yo,-1),null,24,200); K.botonTactil("👊",()=>golpear(yo,1),null,24,112); K.botonTactil("🔥",()=>{ nitroT=true; },()=>{ nitroT=false; },24,24);
+K.pantallas({titulo:"MOTOS 3D",texto:"Carrera de motos por la carretera contra 7 rivales 🏍️. <b>Quédate entre los 4 primeros</b> para pasar a la siguiente carrera. Los rivales te pegan cuando van a tu lado: ¡pégales tú también (izquierda o derecha) hasta botarlos! Esquiva los autos 🚗, toma las latas azules para el <b style='color:#3bdcff'>nitro 🔥</b> y no te salgas al pasto.",
+  teclas:"W/flecha arriba: acelerar · S: frenar · A/D: moverte · SHIFT o ESPACIO: nitro · Q o clic: pegar a la izquierda · E o clic derecho: pegar a la derecha · en el celu: palanca y botones",boton:"¡ARRANCAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
