@@ -25,6 +25,7 @@
   .card{cursor:pointer;text-align:left;background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:16px;color:var(--texto);font-family:"AW",sans-serif;transition:border-color .15s,transform .15s}
   .card:hover{transform:translateY(-3px);border-color:rgba(255,184,77,.5)}
   .card .ico{font-size:26px;display:block;margin-bottom:10px}
+  .card .foto{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px;margin-bottom:10px;border:1px solid rgba(255,59,80,.45)}
   .card .nom{display:block;font-size:14px;letter-spacing:.04em;line-height:1.3;color:#e6e9ed}
   .card .pk{display:block;margin-top:8px;font-size:11px;color:var(--suave);letter-spacing:.08em}
   .card{position:relative}
@@ -104,7 +105,7 @@ function filtra() {
   lista.forEach(j => {
     const b = document.createElement("button");
     b.className = "card";
-    b.innerHTML = (j.nuevo ? '<span class="nuevo">NUEVO</span>' : '') + '<span class="ico">' + j.ico + '</span><span class="nom">' + j.nom + '</span><span class="pk">' + j.pack.toUpperCase() + '</span>';
+    b.innerHTML = (j.nuevo ? '<span class="nuevo">NUEVO</span>' : '') + (j.img ? '<img class="foto" src="' + j.img + '" alt="" loading="lazy">' : '<span class="ico">' + j.ico + '</span>') + '<span class="nom">' + j.nom + '</span><span class="pk">' + j.pack.toUpperCase() + '</span>';
     b.onclick = () => abrir(j);
     $("grilla").appendChild(b);
   });
