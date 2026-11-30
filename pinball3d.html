@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Pinball 3D</title>
+<style>#fuerza{position:absolute;right:16px;bottom:110px;width:16px;height:120px;border-radius:8px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);z-index:3;pointer-events:none;display:none}
+#fuerza i{position:absolute;left:0;right:0;bottom:0;border-radius:8px;background:linear-gradient(#ff3b5c,#ffd12e)}
+#letras{position:absolute;left:50%;top:44px;transform:translateX(-50%);font-weight:900;font-size:26px;letter-spacing:6px;z-index:3;pointer-events:none;text-shadow:0 0 8px #000}</style></head>
+<body>
+<div id="fuerza"><i id="fuerzaI"></i></div><div id="letras"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3bd8");
+const CLAVE="edtu_pinball3d_mejor", V=THREE.Vector3, RB=0.45, GRAV=16, PASOS=10;
+const {render,escena,cam}=K.escena({fondo:0x08061a,fov:50,lejos:200,suelo:0x201040,amb:0.75,sol:0.6});
+K.hud(["bolasT","puntosT","multiT"],["acento","dorado",""]);
+const W=(x,y,h)=>new V(x,h||0,-y); // del plano de la mesa (x,y) al mundo
+// ---- piezas de la mesa ----
+const segs=[]; // {a:[x,y],b:[x,y],e,kick,tipo,unidir}
+function seg(a,b,o){ segs.push(Object.assign({a,b,e:0.45,kick:0},o||{})); }
+function linea(pts,o){ for(let i=0;i<pts.length-1;i++) seg(pts[i],pts[i+1],o); }
+// bordes
+linea([[-4.05,3.42],[-10,8],[-10,30]]); const arco=[]; for(let k=0;k<=18;k++){ const a=Math.PI-k/18*Math.PI; arco.push([Math.cos(a)*10,30+Math.sin(a)*10]); } linea(arco); linea([[10,30],[10,-1]]);
+linea([[8.6,0.9],[8.6,26]]); seg([8.6,0.9],[10,0.9]); linea([[8.6,8],[4.05,3.42]]);
+seg([8.6,26.2],[10,28.6],{unidir:true});
+// resorteras (lado que patea mira al centro)
+linea([[-6.6,10],[-6.6,7.9],[-4.6,5.9]]); seg([-6.6,10],[-4.6,5.9],{kick:9,tipo:"resortera",e:0.6});
+linea([[6.6,10],[6.6,7.9],[4.6,5.9]]); seg([6.6,10],[4.6,5.9],{kick:9,tipo:"resortera",e:0.6});
+// carriles de arriba (E D T U) y separadores
+const CARRIL=[-4.5,-1.5,1.5,4.5]; [-6,-3,0,3,6].forEach(x=>seg([x,30.2],[x,33.2],{e:0.5}));
+// dianas en la pared izquierda
+const dianas=[14,16.5,19].map(y=>{ const d={y,on:false}; seg([-9.6,y-0.7],[-9.6,y+0.7],{tipo:"diana",d,e:0.7}); return d; });
+const bumpers=[[-3,23.5],[3,23.5],[0,19.5]].map(([x,y])=>({x,y,r:1.3,luz:0}));
+// flippers
+const FL={x:-4,y:3,largo:3.6,reposo:-0.49,arriba:0.42,lado:1,ang:-0.49,w:0,on:false}, FR={x:4,y:3,largo:3.6,reposo:-0.49,arriba:0.42,lado:-1,ang:-0.49,w:0,on:false};
+const punta=f=>[f.x+f.lado*Math.cos(f.ang)*f.largo,f.y+Math.sin(f.ang)*f.largo];
+// ---- dibujo 3D ----
+const mc=document.createElement("canvas"); mc.width=512; mc.height=1024; const g=mc.getContext("2d");
+const gr=g.createLinearGradient(0,0,0,1024); gr.addColorStop(0,"#1a0a3a"); gr.addColorStop(1,"#0a1030"); g.fillStyle=gr; g.fillRect(0,0,512,1024);
+const X=x=>(x+10.5)/21*512, Y=y=>(41-y)/43*1024;
+for(let k=0;k<40;k++){ g.fillStyle="rgba(255,255,255,"+(Math.random()*0.5)+")"; g.fillRect(Math.random()*512,Math.random()*1024,2,2); }
+g.strokeStyle="#ff3bd8"; g.lineWidth=4; g.beginPath(); g.arc(X(0),Y(14),70,0,7); g.stroke(); g.strokeStyle="#3bdcff"; g.beginPath(); g.arc(X(0),Y(14),90,0,7); g.stroke();
+g.font="bold 64px sans-serif"; g.textAlign="center"; g.fillStyle="#ffd12e"; g.shadowColor="#ff3bd8"; g.shadowBlur=20; g.fillText("EDTU",X(0),Y(13.2)); g.shadowBlur=0;
+g.fillStyle="#3bdcff"; [-4.5,-1.5,1.5,4.5].forEach(x=>{ g.beginPath(); g.moveTo(X(x),Y(29)); g.lineTo(X(x)-12,Y(28)); g.lineTo(X(x)+12,Y(28)); g.fill(); });
+g.fillStyle="rgba(255,59,216,.35)"; for(let k=0;k<6;k++){ g.beginPath(); g.moveTo(X(0),Y(5+k*1.2)); g.lineTo(X(0)-14,Y(4+k*1.2)); g.lineTo(X(0)+14,Y(4+k*1.2)); g.fill(); }
+const mesa=new THREE.Mesh(new THREE.PlaneGeometry(21,43),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(mc)})); mesa.rotation.x=-Math.PI/2; mesa.position.set(0,0,-(41-21.5)); escena.add(mesa);
+const marco=new THREE.Mesh(new THREE.BoxGeometry(23,1.6,45),new THREE.MeshLambertMaterial({color:0x2a1a4a})); marco.position.set(0,-0.85,-19.5); escena.add(marco);
+const murM=new THREE.MeshPhongMaterial({color:0xc8d0e0,shininess:90,specular:0xffffff}), neonM={resortera:K.neon(0xff3bd8,0.8),diana:K.neon(0xffd12e,0.6)};
+segs.forEach(s=>{ const a=W(s.a[0],s.a[1]), b=W(s.b[0],s.b[1]), L=a.distanceTo(b); if(L<0.01) return; const m=new THREE.Mesh(new THREE.BoxGeometry(s.tipo==="diana"?0.35:0.25,s.tipo==="diana"?1.2:0.9,L+0.2),neonM[s.tipo]||(s.unidir?K.neon(0x3bff8a,0.6):murM)); m.position.copy(a).lerp(b,0.5).setY(0.45); m.lookAt(b.x,0.45,b.z); escena.add(m); s.m=m; if(s.d) s.d.m=m; });
+const bumG=new THREE.CylinderGeometry(1.3,1.3,1,24); bumpers.forEach(b=>{ const base=new THREE.Mesh(bumG,new THREE.MeshPhongMaterial({color:0xf2f2f2})); base.position.copy(W(b.x,b.y,0.5)); escena.add(base);
+  b.tapaM=K.neon(0x3bdcff,0.5); const tapa=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.35,0.35,24),b.tapaM); tapa.position.copy(W(b.x,b.y,1.15)); escena.add(tapa); const l=new THREE.PointLight(0x3bdcff,0,8); l.position.copy(W(b.x,b.y,2)); escena.add(l); b.l=l; });
+const letrasM=CARRIL.map(x=>{ const m=new THREE.Mesh(new THREE.CircleGeometry(0.55,16),new THREE.MeshBasicMaterial({color:0x332244})); m.rotation.x=-Math.PI/2; m.position.copy(W(x,31.6,0.02)); escena.add(m); return m; });
+function flipper(f){ const p=new THREE.Group(); p.position.copy(W(f.x,f.y,0.45)); const m=new THREE.Mesh(new THREE.BoxGeometry(f.largo,0.7,0.62),new THREE.MeshPhongMaterial({color:0xff3b5c,shininess:60})); m.position.x=f.lado*f.largo/2; p.add(m);
+  const e=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.75,12),new THREE.MeshPhongMaterial({color:0xffffff})); p.add(e); escena.add(p); f.g=p; }
+flipper(FL); flipper(FR);
+const bolaM=new THREE.Mesh(new THREE.SphereGeometry(RB,20,16),new THREE.MeshPhongMaterial({color:0xe8eef8,shininess:140,specular:0xffffff})); escena.add(bolaM);
+const piston=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,2,10),new THREE.MeshPhongMaterial({color:0xc0c0c0})); piston.rotation.x=Math.PI/2; escena.add(piston);
+// ---- estado ----
+let estado="menu", bola=null, bolas=3, puntos=0, multi=1, letras=[false,false,false,false], carga=0, cargando=false, salva=0, t=0, cargaT=false;
+function hud(){ K.pon("bolasT","⚪ ".repeat(Math.max(0,bolas))); K.pon("puntosT","⭐ "+puntos); K.pon("multiT","x"+multi); K.$("letras").innerHTML="EDTU".split("").map((c,i)=>"<span style='color:"+(letras[i]?"#ffd12e":"#444")+"'>"+c+"</span>").join(""); }
+function sumar(n){ puntos+=n*multi; }
+function nuevaBola(){ bola={x:9.3,y:1.5,vx:0,vy:0,lanzada:false}; carga=0; salva=8; }
+function empezar(){ bolas=3; puntos=0; multi=1; letras=[false,false,false,false]; dianas.forEach(d=>d.on=false); estado="jugando"; nuevaBola(); K.aviso("¡TIRA EL RESORTE! (mantén ESPACIO)","#ff3bd8",2.2); hud(); }
+function choqueSeg(s,dtp){ const ax=s.a[0], ay=s.a[1], bx=s.b[0], by=s.b[1], ex=bx-ax, ey=by-ay, l2=ex*ex+ey*ey; let k=((bola.x-ax)*ex+(bola.y-ay)*ey)/l2; k=Math.max(0,Math.min(1,k));
+  const qx=ax+ex*k, qy=ay+ey*k; let dx=bola.x-qx, dy=bola.y-qy; const d=Math.hypot(dx,dy); if(d>=RB||d<1e-6) return;
+  if(s.unidir&&(ex*(bola.y-ay)-ey*(bola.x-ax))<0) return;
+  dx/=d; dy/=d; bola.x=qx+dx*RB; bola.y=qy+dy*RB; const vn=bola.vx*dx+bola.vy*dy;
+  if(vn<0){ bola.vx-=(1+s.e)*vn*dx; bola.vy-=(1+s.e)*vn*dy;
+    if(s.kick&&-vn>1.5){ bola.vx+=dx*s.kick; bola.vy+=dy*s.kick; sumar(20); K.tono(500,0.06,"square",0.04,1.5); s.flash=0.15; }
+    if(s.tipo==="diana"&&!s.d.on&&-vn>2){ s.d.on=true; sumar(250); K.tono(900,0.1,"triangle",0.05,1.2); if(dianas.every(d=>d.on)){ sumar(1000); K.aviso("¡DIANAS! +"+1000*multi,"#ffd12e",1.4); K.fanfarria(); setTimeout(()=>dianas.forEach(d=>d.on=false),900); } }
+    else if(-vn>4) K.tono(180+Math.random()*60,0.03,"square",0.015); } }
+function choqueFlipper(f){ const [tx,ty]=punta(f), ex=tx-f.x, ey=ty-f.y, l2=ex*ex+ey*ey; let k=((bola.x-f.x)*ex+(bola.y-f.y)*ey)/l2; k=Math.max(0,Math.min(1,k));
+  const qx=f.x+ex*k, qy=f.y+ey*k, rr=RB+0.33-0.08*k; let dx=bola.x-qx, dy=bola.y-qy; const d=Math.hypot(dx,dy); if(d>=rr||d<1e-6) return;
+  dx/=d; dy/=d; bola.x=qx+dx*rr; bola.y=qy+dy*rr; const w=f.w*f.lado, svx=-w*(qy-f.y), svy=w*(qx-f.x); const rvx=bola.vx-svx, rvy=bola.vy-svy, vn=rvx*dx+rvy*dy;
+  if(vn<0){ bola.vx-=(1.3)*vn*dx; bola.vy-=(1.3)*vn*dy; } }
+function paso(dt){
+  [FL,FR].forEach(f=>{ const meta=f.on?f.arriba:f.reposo, antes=f.ang, vel=f.on?22:12; if(f.ang<meta) f.ang=Math.min(meta,f.ang+vel*dt); else f.ang=Math.max(meta,f.ang-vel*dt); f.w=(f.ang-antes)/dt; });
+  if(!bola.lanzada){ bola.x=9.3; bola.y=1.5-carga*0.8; bola.vx=bola.vy=0; return; }
+  bola.vy-=GRAV*dt; bola.x+=bola.vx*dt; bola.y+=bola.vy*dt;
+  segs.forEach(s=>choqueSeg(s,dt)); choqueFlipper(FL); choqueFlipper(FR);
+  bumpers.forEach(b=>{ const dx=bola.x-b.x, dy=bola.y-b.y, d=Math.hypot(dx,dy); if(d<b.r+RB&&d>1e-6){ const nx=dx/d, ny=dy/d; bola.x=b.x+nx*(b.r+RB); bola.y=b.y+ny*(b.r+RB); const vn=bola.vx*nx+bola.vy*ny; bola.vx-=vn*nx; bola.vy-=vn*ny; bola.vx+=nx*15; bola.vy+=ny*15; b.luz=0.25; sumar(100); K.tono(700+Math.random()*200,0.08,"square",0.05,0.6); } });
+  const sp=Math.hypot(bola.vx,bola.vy); if(sp>42){ bola.vx*=42/sp; bola.vy*=42/sp; }
+  // carriles E D T U
+  if(bola.y>30.6&&bola.y<32.6) CARRIL.forEach((x,i)=>{ if(Math.abs(bola.x-x)<1.2&&!letras[i]){ letras[i]=true; sumar(300); K.tono(1000+i*150,0.12,"triangle",0.05); if(letras.every(v=>v)){ multi=Math.min(6,multi+1); K.aviso("¡E·D·T·U! MULTIPLICADOR x"+multi,"#ffd12e",1.8); K.fanfarria(); setTimeout(()=>{ letras=[false,false,false,false]; },800); } } });
+}
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"&&bola){
+    FL.on=K.tecla.z||K.tecla.arrowleft||K.tecla.a||K.tecla.shift&&false||FL.tactil; FR.on=K.tecla.m||K.tecla.arrowright||K.tecla.d||K.tecla["/"]||FR.tactil;
+    const quiere=K.tecla[" "]||K.tecla.arrowdown||K.tecla.s||cargaT;
+    if(!bola.lanzada){ if(quiere){ carga=Math.min(1,carga+dt/1.1); cargando=true; } else if(cargando){ cargando=false; bola.lanzada=true; bola.vy=24+carga*16; bola.y=1.6; K.tono(200,0.25,"sawtooth",0.05,2); } }
+    salva-=dt; const h=dt/PASOS; for(let k=0;k<PASOS;k++) paso(h);
+    if(bola.lanzada&&bola.y<-1.5){ if(salva>0){ K.aviso("¡BOLA SALVADA! 🛟","#3bff8a",1.2); nuevaBola(); salva=0; }
+      else { bolas--; K.tono(150,0.5,"sawtooth",0.06,0.4); hud(); if(bolas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SE ACABARON LAS BOLAS!",puntos+" puntos · multiplicador x"+multi+" · récord "+K.leer(CLAVE)),700); } else { K.aviso("¡SE FUE! Quedan "+bolas,"#ff3b5c",1.4); nuevaBola(); } } }
+    if(bola.lanzada&&Math.hypot(bola.vx,bola.vy)<0.4){ bola.quieta=(bola.quieta||0)+dt; if(bola.quieta>2.5){ bola.quieta=0; bola.vx+=(bola.x>0?-3:3); bola.vy+=4; K.aviso("¡SACUDIDA!","#3bdcff",0.8); } } else if(bola) bola.quieta=0;
+    hud();
+  }
+  // dibujar
+  [FL,FR].forEach(f=>{ f.g.rotation.y=f.lado*f.ang; });
+  bumpers.forEach(b=>{ b.luz-=dt; b.tapaM.emissiveIntensity=b.luz>0?1.6:0.5; b.l.intensity=b.luz>0?2:0; });
+  segs.forEach(s=>{ if(s.flash>0){ s.flash-=dt; s.m.material.emissiveIntensity=1.8; } else if(s.tipo==="resortera") s.m.material.emissiveIntensity=0.8; if(s.d) s.m.material.emissive.setHex(s.d.on?0x3bff8a:0xffd12e); });
+  letrasM.forEach((m,i)=>m.material.color.setHex(letras[i]?0xffd12e:0x332244));
+  if(bola){ bolaM.position.copy(W(bola.x,bola.y,RB)); bolaM.rotation.x-=bola.vy*dt; bolaM.rotation.z-=bola.vx*dt; }
+  piston.position.copy(W(9.3,0.2-carga*0.8,0.45)); K.$("fuerza").style.display=bola&&!bola.lanzada&&estado==="jugando"?"block":"none"; K.$("fuerzaI").style.height=carga*100+"%";
+  const vert=innerHeight>innerWidth; cam.position.set(0,vert?44:27,vert?6:9); cam.lookAt(0,0,vert?-17:-15.5);
+  render.render(escena,cam);
+});
+// celular: mitad izquierda / derecha de la pantalla = flipper
+addEventListener("pointerdown",e=>{ if(e.pointerType!=="touch"||estado!=="jugando"||e.target.tagName==="BUTTON") return; if(e.clientX<innerWidth/2) FL.tactil=true; else FR.tactil=true; });
+addEventListener("pointerup",e=>{ if(e.pointerType!=="touch") return; FL.tactil=false; FR.tactil=false; });
+K.botonTactil("🚀",()=>{ cargaT=true; },()=>{ cargaT=false; },110,24);
+K.pantallas({titulo:"PINBALL 3D",texto:"¡Pinball de EDTU! 🎯 Mantén <b>ESPACIO</b> para cargar el resorte y suéltalo para lanzar la bola. Usa los <b>flippers</b> para que no se te caiga por el medio. Los bumpers dan puntos, las 3 <b style='color:#ffd12e'>dianas amarillas</b> dan premio y si pasas por los 4 carriles de arriba y completas <b style='color:#ffd12e'>E·D·T·U</b>, ¡sube el multiplicador! Tienes 3 bolas.",
+  teclas:"Z o ← o A: flipper izquierdo · M o → o D: flipper derecho · ESPACIO o ↓: resorte · en el celu: toca a la izquierda o a la derecha, y 🚀 para el resorte",boton:"¡A JUGAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
