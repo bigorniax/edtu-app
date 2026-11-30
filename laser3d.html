@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Láser 3D</title>
+<style>#info{position:absolute;left:16px;top:44px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5}
+#bReset{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);cursor:pointer;padding:9px 16px;border-radius:12px;border:2px solid #ff3b5c;background:rgba(0,0,0,.55);color:#fff;font-weight:900;z-index:4}</style></head>
+<body>
+<div id="info"></div><button id="bReset">⟳ Reiniciar nivel</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff3b5c");
+const CLAVE="edtu_laser3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x07060f,fov:45,lejos:200,suelo:0x1a1030,amb:0.75,sol:0.6});
+K.hud(["nivelT","estrellasT","vacio"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- generador de niveles (siempre con solución: primero se dibuja el camino del láser) ----
+function azar(sem){ let s=sem>>>0||1; return ()=>{ s^=s<<13; s>>>=0; s^=s>>17; s^=s<<5; s>>>=0; return s/4294967296; }; }
+const REFL={"/":(dx,dy)=>[-dy,-dx],"\\":(dx,dy)=>[dy,dx]};
+function crear(n){ const R=azar(n*7919+13); const W=Math.min(9,5+Math.floor(n/2)), H=Math.min(9,5+Math.floor((n+1)/2)), giros=Math.min(7,2+Math.floor(n/1.5)), nT=Math.min(4,2+Math.floor(n/3));
+  for(let intento=0;intento<500;intento++){ const g=Array.from({length:H},()=>new Array(W).fill(null)); const ey=R()*H|0; let x=-1, y=ey, dx=1, dy=0; const camino=[], espejos=[]; let ok=true, g2=0;
+    while(true){ const largo=1+(R()*3|0); for(let k=0;k<largo;k++){ x+=dx; y+=dy; if(x<0||y<0||x>=W||y>=H){ break; } if(g[y][x]&&g[y][x].t==="espejo"){ ok=false; break; } camino.push([x,y]); }
+      if(!ok||x<0||y<0||x>=W||y>=H) break; if(g2>=giros) continue;
+      const tipo=R()<0.5?"/":"\\"; if(camino.slice(0,-1).some(c=>c[0]===x&&c[1]===y)) { continue; } g[y][x]={t:"espejo",sol:tipo}; espejos.push([x,y]); camino.pop(); [dx,dy]=REFL[tipo](dx,dy); g2++; }
+    if(!ok||g2<giros) continue;
+    const libres=camino.filter(([a,b])=>!g[b][a]); const usados=new Set(); const metas=[]; for(let k=0;k<nT&&libres.length;k++){ const i=R()*libres.length|0; const c=libres.splice(i,1)[0]; const key=c+""; if(usados.has(key)) continue; usados.add(key); metas.push(c); }
+    if(metas.length<nT) continue; metas.forEach(([a,b])=>g[b][a]={t:"meta"});
+    const enCamino=(a,b)=>camino.some(c=>c[0]===a&&c[1]===b);
+    const vacias=[]; for(let b=0;b<H;b++) for(let a=0;a<W;a++) if(!g[b][a]&&!enCamino(a,b)) vacias.push([a,b]);
+    vacias.sort(()=>R()-0.5); const nD=Math.min(vacias.length,1+Math.floor(n/2)), nM=Math.min(vacias.length-nD,2+Math.floor(n/3));
+    vacias.slice(0,nD).forEach(([a,b])=>g[b][a]={t:"espejo",sol:R()<0.5?"/":"\\",senuelo:true}); vacias.slice(nD,nD+nM).forEach(([a,b])=>g[b][a]={t:"muro"});
+    let par=0; for(let b=0;b<H;b++) for(let a=0;a<W;a++){ const c=g[b][a]; if(c&&c.t==="espejo"){ c.e=R()<0.5?"/":"\\"; if(!c.senuelo&&c.e!==c.sol) par++; } }
+    if(par===0){ const c=g[espejos[0][1]][espejos[0][0]]; c.e=c.sol==="/"?"\\":"/"; par=1; }
+    return {W,H,g,ey,par}; }
+  return null; }
+function trazar(nv){ const pts=[[-1,nv.ey]], vis=new Set(); let x=-1, y=nv.ey, dx=1, dy=0; const golpes=new Set();
+  for(let k=0;k<200;k++){ x+=dx; y+=dy; if(x<0||y<0||x>=nv.W||y>=nv.H){ pts.push([x,y]); break; } const c=nv.g[y][x]; const key=x+","+y+","+dx+","+dy; if(vis.has(key)){ pts.push([x,y]); break; } vis.add(key);
+    if(c&&c.t==="muro"){ pts.push([x-dx*0.5,y-dy*0.5]); break; } if(c&&c.t==="meta") golpes.add(x+","+y); if(c&&c.t==="espejo"){ pts.push([x,y]); [dx,dy]=REFL[c.e](dx,dy); } }
+  return {pts,golpes}; }
+// ---- dibujo ----
+let grupo=null, nv=null, nivel=0, clics=0, estado="menu", t=0, ganado=false, rayo=null, piezas=[];
+const espejoG=new THREE.BoxGeometry(1.15,0.9,0.08), espejoM=new THREE.MeshPhongMaterial({color:0xcfe8ff,shininess:150,specular:0xffffff,emissive:0x1a2a3a}), marcoM=L(0x6a6a8a);
+function cargar(n){ nivel=n; nv=crear(n); if(grupo) escena.remove(grupo); grupo=new THREE.Group(); escena.add(grupo); piezas=[]; clics=0; ganado=false;
+  for(let y=0;y<nv.H;y++) for(let x=0;x<nv.W;x++){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.96,0.2,0.96),L((x+y)%2?0x2a2448:0x342c58)); p.position.set(x,-0.1,y); grupo.add(p);
+    const c=nv.g[y][x]; if(!c) continue;
+    if(c.t==="muro"){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.9,0.9),L(0x5a5a7a)); m.position.set(x,0.45,y); grupo.add(m); }
+    if(c.t==="meta"){ const base=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.4,0.25,8),L(0x4a4a6a)); base.position.set(x,0.12,y); grupo.add(base); c.mat=new THREE.MeshPhongMaterial({color:0x5a3a6a,emissive:0x000000,shininess:100}); const cr=new THREE.Mesh(new THREE.OctahedronGeometry(0.3),c.mat); cr.position.set(x,0.6,y); cr.scale.y=1.5; grupo.add(cr); c.m=cr; }
+    if(c.t==="espejo"){ const pv=new THREE.Group(); pv.position.set(x,0.45,y); const e=new THREE.Mesh(espejoG,espejoM); pv.add(e); const mr=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.08,0.12),marcoM); mr.position.y=0.47; pv.add(mr); const mr2=mr.clone(); mr2.position.y=-0.47; pv.add(mr2);
+      const b=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.25,0.12,12),L(0xffb84a)); b.position.y=-0.5; pv.add(b); grupo.add(pv); c.m=pv; c.ang=c.e==="/"?Math.PI/4:-Math.PI/4; pv.rotation.y=c.ang; piezas.push({x,y,c}); } }
+  const em=new THREE.Group(); const cu=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.6,0.7),L(0x8a2a3a)); em.add(cu); const ca=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.2,0.6,10),L(0x333333)); ca.rotation.z=Math.PI/2; ca.position.x=0.45; em.add(ca); const lz=new THREE.Mesh(new THREE.SphereGeometry(0.12,10,8),new THREE.MeshBasicMaterial({color:0xff3b5c})); lz.position.x=0.76; em.add(lz); em.position.set(-1,0.45,nv.ey); grupo.add(em);
+  rayo=new THREE.Group(); grupo.add(rayo); const c=new V((nv.W-1)/2,0,(nv.H-1)/2); grupo.userData={c,tam:Math.max(nv.W+1,nv.H)}; actualizar(); hud(); }
+function actualizar(){ while(rayo.children.length) rayo.remove(rayo.children[0]); const {pts,golpes}=trazar(nv);
+  for(let i=0;i<pts.length-1;i++){ const a=new V(pts[i][0],0.45,pts[i][1]), b=new V(pts[i+1][0],0.45,pts[i+1][1]); if(i===0) a.x+=0.25; const L2=a.distanceTo(b); if(L2<0.01) continue;
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,L2,8),new THREE.MeshBasicMaterial({color:0xff3b5c})); m.position.copy(a).lerp(b,0.5); m.quaternion.setFromUnitVectors(new V(0,1,0),b.clone().sub(a).normalize()); rayo.add(m);
+    const gl=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,L2,8),new THREE.MeshBasicMaterial({color:0xff3b5c,transparent:true,opacity:0.25,blending:THREE.AdditiveBlending,depthWrite:false})); gl.position.copy(m.position); gl.quaternion.copy(m.quaternion); rayo.add(gl); }
+  let todas=true; for(let y=0;y<nv.H;y++) for(let x=0;x<nv.W;x++){ const c=nv.g[y][x]; if(c&&c.t==="meta"){ const on=golpes.has(x+","+y); c.mat.color.setHex(on?0xffd12e:0x5a3a6a); c.mat.emissive.setHex(on?0xaa6a00:0x000000); if(!on) todas=false; } }
+  if(todas&&!ganado&&estado==="jugando"){ ganado=true; const est=clics<=nv.par?3:clics<=nv.par+2?2:1; const gs=leerE(); gs[nivel]=Math.max(gs[nivel]||0,est); try{ localStorage.setItem("edtu_laser3d_estrellas",JSON.stringify(gs)); }catch(e){}
+    if(nivel+1>K.leer(CLAVE)) K.guardar(CLAVE,nivel+1); K.fanfarria(); K.aviso("¡TODOS LOS CRISTALES! "+"⭐".repeat(est),"#ffd12e",2.2); hud(); setTimeout(()=>{ if(estado==="jugando") cargar(nivel+1); },2400); } }
+function leerE(){ try{ return JSON.parse(localStorage.getItem("edtu_laser3d_estrellas")||"[]"); }catch(e){ return []; } }
+function hud(){ K.pon("nivelT","NIVEL "+(nivel+1)); K.pon("estrellasT","⭐ "+leerE().reduce((a,b)=>a+(b||0),0)); K.$("info").innerHTML="Giros: "+clics+"<br><span style='color:#ffd12e'>⭐⭐⭐ con "+nv.par+" giros o menos</span>"; }
+function girar(x,y){ if(estado!=="jugando"||ganado) return; const c=nv.g[y]&&nv.g[y][x]; if(!c||c.t!=="espejo") return; c.e=c.e==="/"?"\\":"/"; c.ang+=Math.PI/2; clics++; K.tono(600,0.06,"triangle",0.04,1.3); actualizar(); hud(); }
+function empezar(){ estado="jugando"; cargar(Math.max(0,K.leer(CLAVE))); K.aviso("Gira los espejos 🪞 para encender todos los cristales 💎","#ff3b5c",2.4); }
+const plano=new THREE.Plane(new V(0,1,0),-0.45), cursor=new THREE.Mesh(new THREE.RingGeometry(0.45,0.55,24),new THREE.MeshBasicMaterial({color:0xffd12e,side:THREE.DoubleSide})); cursor.rotation.x=-Math.PI/2; cursor.visible=false; escena.add(cursor);
+function celdaDe(e){ const p=K.alPlano(e,cam,plano); if(!p) return null; const x=Math.round(p.x), y=Math.round(p.z); return nv&&x>=0&&y>=0&&x<nv.W&&y<nv.H?[x,y]:null; }
+addEventListener("pointermove",e=>{ const c=estado==="jugando"?celdaDe(e):null; const ok=c&&nv.g[c[1]][c[0]]&&nv.g[c[1]][c[0]].t==="espejo"; cursor.visible=!!ok; if(ok) cursor.position.set(c[0],0.02,c[1]); });
+render.domElement.addEventListener("pointerdown",e=>{ const c=celdaDe(e); if(c) girar(c[0],c[1]); });
+K.$("bReset").onclick=()=>{ if(estado==="jugando"&&!ganado) cargar(nivel); };
+K.bucle(dt=>{ t+=dt; if(nv){ piezas.forEach(p=>{ p.c.m.rotation.y+=(p.c.ang-p.c.m.rotation.y)*Math.min(1,dt*14); }); for(let y=0;y<nv.H;y++) for(let x=0;x<nv.W;x++){ const c=nv.g[y][x]; if(c&&c.t==="meta") c.m.rotation.y+=dt*1.5; }
+    rayo.children.forEach((m,i)=>{ if(i%2) m.material.opacity=0.2+0.1*Math.sin(t*10+i); });
+    const g=grupo.userData, vert=innerHeight>innerWidth, d=g.tam*(vert?1.75:1.15)+2; cam.position.set(g.c.x,d,g.c.z+d*0.5); cam.lookAt(g.c.x,0,g.c.z+0.3); }
+  render.render(escena,cam);
+});
+cargar(0); estado="menu";
+K.pantallas({titulo:"LÁSER 3D",texto:"¡Un juego para pensar! 🧠 El cañón dispara un <b style='color:#ff3b5c'>rayo láser</b>. Haz clic en los <b>espejos 🪞</b> para girarlos y desviar el rayo, hasta que <b style='color:#ffd12e'>todos los cristales 💎 se enciendan</b> al mismo tiempo. Ojo: hay espejos que sobran. Cada nivel es más grande. Si lo logras con pocos giros: ⭐⭐⭐.",
+  teclas:"mouse o dedo: tocar un espejo para girarlo · ⟳ para empezar el nivel de nuevo",boton:"¡A JUGAR!",alEmpezar:empezar,stats:()=>"Nivel máximo: "+K.leer(CLAVE)});
+</script>
+</body></html>
