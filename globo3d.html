@@ -33,6 +33,7 @@ const fuego=new THREE.Mesh(new THREE.ConeGeometry(0.35,1.4,10),new THREE.MeshBas
 const piloto=K.persona({ropa:0x2a6ad8}); piloto.scale.setScalar(0.55); piloto.position.set(0,0.6,0); globo.add(piloto);
 escena.add(globo);
 const sombra=new THREE.Mesh(new THREE.CircleGeometry(3.5,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.25,depthWrite:false})); sombra.rotation.x=-Math.PI/2; escena.add(sombra);
+const mira=new THREE.Mesh(new THREE.RingGeometry(1.6,2.2,28),new THREE.MeshBasicMaterial({color:0xffd12e,transparent:true,opacity:0.85,side:THREE.DoubleSide,depthWrite:false})); mira.rotation.x=-Math.PI/2; mira.visible=false; escena.add(mira);
 // partículas de viento
 const nV=260, vientoG=new THREE.BufferGeometry(), vp=new Float32Array(nV*6); vientoG.setAttribute("position",new THREE.BufferAttribute(vp,3)); const vientoL=new THREE.LineSegments(vientoG,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.3})); escena.add(vientoL);
 const parts=[]; for(let k=0;k<nV;k++) parts.push(new V());
@@ -73,6 +74,7 @@ K.bucle(dt=>{ t+=dt; nubes.forEach((n,k)=>{ n.position.x+=dt*(2+k%3); if(n.posit
     hud(); }
   // partículas que muestran el viento cerca del globo
   if(yo){ for(let k=0;k<nV;k++){ const p=parts[k]; if(p.lengthSq()===0||p.distanceTo(yo.p)>45){ p.set(yo.p.x+(Math.random()-0.5)*80,Math.max(3,yo.p.y+(Math.random()-0.5)*50),yo.p.z+(Math.random()-0.5)*80); } const w=viento(p.y); p.addScaledVector(w,dt*1.5); vp.set([p.x,p.y,p.z,p.x-w.x*0.5,p.y,p.z-w.z*0.5],k*6); } vientoG.attributes.position.needsUpdate=true;
+    { const h=yo.p.y-alto(yo.p.x,yo.p.z); mira.visible=estado==="jugando"&&h>3&&nSacos>0; if(mira.visible){ const tt=Math.sqrt(2*h/14), lx=yo.p.x+yo.v.x*tt, lz=yo.p.z+yo.v.z*tt; mira.position.set(lx,alto(lx,lz)+0.4,lz); const cerca=metas.some(m=>!m.ok&&Math.hypot(m.x-lx,m.z-lz)<4); mira.material.color.setHex(cerca?0x3bff8a:0xffd12e); mira.scale.setScalar(cerca?1.3+Math.sin(t*10)*0.15:1); } }
     globo.position.copy(yo.p); globo.rotation.z=Math.sin(t*0.8)*0.03; const s=alto(yo.p.x,yo.p.z); sombra.position.set(yo.p.x,s+0.2,yo.p.z); sombra.scale.setScalar(Math.max(0.3,1-(yo.p.y-s)/120));
     cam.position.lerp(new V(yo.p.x,yo.p.y+12,yo.p.z+30),Math.min(1,dt*2)); cam.lookAt(yo.p.x,yo.p.y+3,yo.p.z-6);
     metas.forEach(m=>{ if(!m.ok) m.g.userData.ban.rotation.y=Math.sin(t*3)*0.4; });
@@ -84,7 +86,7 @@ K.bucle(dt=>{ t+=dt; nubes.forEach((n,k)=>{ n.position.x+=dt*(2+k%3); if(n.posit
 addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="e"||k==="enter") soltar(); });
 render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType==="mouse") soltar(); });
 K.botonTactil("🔥",()=>{ subeT=true; },()=>{ subeT=false; },110,24); K.botonTactil("💨",()=>{ bajaT=true; },()=>{ bajaT=false; },24,24); K.botonTactil("🎒",soltar,null,24,110);
-K.pantallas({titulo:"GLOBO 3D",texto:"Vuela en globo 🎈 y <b>tira sacos de arena sobre las cruces rojas</b> del campo. ¡Pero el globo no tiene timón! Solo puedes <b>subir</b> (fuego 🔥) o <b>bajar</b> (soltar aire 💨). El viento sopla para distintos lados según la altura: mira el panel de <b>VIENTOS</b> y busca la capa que te lleve a la próxima cruz. Mientras más cerca del centro caiga el saco, más puntos.",
+K.pantallas({titulo:"GLOBO 3D",texto:"Vuela en globo 🎈 y <b>tira sacos de arena sobre las cruces rojas</b> del campo. ¡Pero el globo no tiene timón! Solo puedes <b>subir</b> (fuego 🔥) o <b>bajar</b> (soltar aire 💨). El viento sopla para distintos lados según la altura: mira el panel de <b>VIENTOS</b> y busca la capa que te lleve a la próxima cruz. El <b style="color:#ffd12e">aro amarillo</b> del suelo muestra dónde caería el saco: ¡suéltalo cuando se ponga <b style="color:#3bff8a">verde</b>! Mientras más cerca del centro caiga el saco, más puntos.",
   teclas:"ESPACIO o W: fuego (subir) · SHIFT o S: soltar aire (bajar) · E, ENTER o clic: tirar saco · en el celu: 🔥 💨 y 🎒",boton:"¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
