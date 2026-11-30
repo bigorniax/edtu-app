@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Curling 3D</title>
+<style>#fuerza{position:absolute;left:50%;bottom:100px;width:260px;margin-left:-130px;height:18px;border-radius:9px;background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.6);z-index:3;pointer-events:none;display:none}
+#fuerza i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:linear-gradient(90deg,#3bff8a,#ffd12e,#ff3b5c)}
+#fuerza b{position:absolute;top:-6px;bottom:-6px;width:3px;background:#fff}
+#info{position:absolute;left:0;right:0;top:46px;text-align:center;font-weight:900;font-size:17px;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5}
+#tabla{position:absolute;left:16px;bottom:14px;font-weight:900;color:#fff;text-shadow:0 0 6px #000;pointer-events:none;z-index:3;line-height:1.5}</style></head>
+<body>
+<div id="fuerza"><i id="fuerzaI"></i><b id="ideal"></b></div><div id="info"></div><div id="tabla"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3bdcff");
+const CLAVE="edtu_curling3d_mejor", V=THREE.Vector3, ANCHO=5, BOTON=-28, R=0.3, RCASA=2, FR=1.4, FRB=0.95, PIEDRAS=4, ENTRADAS=3;
+const {render,escena,cam}=K.escena({fondo:0x1a2a3a,niebla:[50,110],fov:55,lejos:200,suelo:0x2a3a4a,amb:0.95,sol:0.7});
+K.hud(["entradaT","marcadorT","vacio"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+// ---- pista de hielo ----
+const hc=document.createElement("canvas"); hc.width=128; hc.height=1024; const hx=hc.getContext("2d"); hx.fillStyle="#e8f4fa"; hx.fillRect(0,0,128,1024); for(let k=0;k<300;k++){ hx.fillStyle="rgba(200,225,240,.5)"; hx.fillRect(Math.random()*128,Math.random()*1024,2,2); }
+hx.fillStyle="#d8203a"; hx.fillRect(0,1024*(6/50),128,3); hx.fillStyle="#2050d0"; hx.fillRect(0,1024*(14/50),128,3); hx.fillRect(0,1024*(40/50),128,3); hx.fillStyle="#555"; hx.fillRect(63,0,2,1024);
+const hielo=new THREE.Mesh(new THREE.PlaneGeometry(ANCHO,50),new THREE.MeshPhongMaterial({map:new THREE.CanvasTexture(hc),shininess:90,specular:0xffffff})); hielo.rotation.x=-Math.PI/2; hielo.position.set(0,0,-25+4); escena.add(hielo);
+[[RCASA,0x2050d0],[RCASA*0.66,0xffffff],[RCASA*0.33,0xd8203a],[0.12,0xffffff]].forEach(([r,c],i)=>{ const m=new THREE.Mesh(new THREE.CircleGeometry(r,48),new THREE.MeshBasicMaterial({color:c})); m.rotation.x=-Math.PI/2; m.position.set(0,0.005+i*0.002,BOTON); escena.add(m); });
+for(const s of [-1,1]){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.4,50),L(0x6a3a2a)); b.position.set(s*(ANCHO/2+0.15),0.2,-21); escena.add(b); }
+const graderia=new THREE.Mesh(new THREE.BoxGeometry(40,6,60),new THREE.MeshLambertMaterial({color:0x2a3a5a,side:THREE.BackSide})); graderia.position.set(0,2.5,-20); escena.add(graderia);
+// ---- piedras ----
+function piedraM(eq){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(R,R*1.05,0.22,24),L(0x6a6a72)); b.position.y=0.11; g.add(b); const top=new THREE.Mesh(new THREE.CylinderGeometry(R*0.9,R*0.9,0.04,24),L(eq==="azul"?0x2a6ad8:0xd8202a)); top.position.y=0.24; g.add(top);
+  const asa=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.08,R*1.4),L(eq==="azul"?0x2a6ad8:0xd8202a)); asa.position.y=0.3; g.add(asa); escena.add(g); return g; }
+const escobas=[0,1].map(()=>{ const e=new THREE.Group(); const palo=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,1.2,5),L(0x2a2a2a)); palo.rotation.x=0.9; palo.position.set(0,0.45,0.3); e.add(palo); const cab=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.06,0.12),L(0xffd12e)); cab.position.y=0.03; e.add(cab); e.visible=false; escena.add(e); return e; });
+// ---- física (también la usa la computadora para simular) ----
+function paso(ps,dt,barre){ ps.forEach(p=>{ if(!p.vivo) return; const v=Math.hypot(p.vx,p.vz); if(v<0.01){ p.vx=p.vz=0; return; } const fr=(barre&&p.lanzada?FRB:FR)*dt; const nv=Math.max(0,v-fr); p.vx*=nv/v; p.vz*=nv/v;
+    if(p.giro&&nv>0){ const lat=p.giro*0.22*dt*(barre&&p.lanzada?0.5:1)/(0.6+nv*0.12); const nx=-p.vz/nv, nz=p.vx/nv; p.vx+=nx*lat; p.vz+=nz*lat; }
+    p.x+=p.vx*dt; p.z+=p.vz*dt; if(Math.abs(p.x)>ANCHO/2-R||p.z<BOTON-RCASA-4) p.vivo=false; });
+  for(let i=0;i<ps.length;i++) for(let j=i+1;j<ps.length;j++){ const a=ps[i], b=ps[j]; if(!a.vivo||!b.vivo) continue; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz); if(d<2*R&&d>1e-6){ const nx=dx/d, nz=dz/d, sol=(2*R-d)/2; a.x-=nx*sol; a.z-=nz*sol; b.x+=nx*sol; b.z+=nz*sol;
+      const vr=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz; if(vr>0){ const j2=vr*0.95; a.vx-=j2*nx; a.vz-=j2*nz; b.vx+=j2*nx; b.vz+=j2*nz; b.lanzada=false; if(ps.sonido) ps.sonido(vr); } } } }
+function quietas(ps){ return ps.every(p=>!p.vivo||Math.hypot(p.vx,p.vz)<0.01); }
+function simular(ps,tiro){ const c=ps.map(p=>Object.assign({},p)); c.forEach(p=>p.lanzada=false); const n={eq:tiro.eq,x:0,z:0,vx:-Math.sin(tiro.ang)*tiro.v,vz:-Math.cos(tiro.ang)*tiro.v,giro:tiro.giro,vivo:true,lanzada:true}; c.push(n); for(let k=0;k<2400&&!quietas(c);k++) paso(c,1/60,false); return c; }
+const dist=p=>Math.hypot(p.x,p.z-BOTON);
+function valor(ps,eq){ const vivos=ps.filter(p=>p.vivo&&dist(p)<RCASA+R).sort((a,b)=>dist(a)-dist(b)); if(!vivos.length) return 0; const lider=vivos[0].eq; let n=0; for(const p of vivos){ if(p.eq!==lider) break; n++; } return (lider===eq?1:-1)*n-(vivos[0].eq===eq?0:dist(vivos[0])*0.1)+(vivos[0].eq===eq?(RCASA-dist(vivos[0]))*0.2:0); }
+function tiroIA(ps,eq,habil){ let mejor=null, mv=-1e9; for(let k=0;k<70;k++){ const tiro={eq,ang:(Math.random()-0.5)*0.09,v:8.2+Math.random()*2.2,giro:Math.random()<0.5?-1:1}; const r=simular(ps,tiro); const v=valor(r,eq)+Math.random()*0.01; if(v>mv){ mv=v; mejor=tiro; } }
+  mejor.ang+=(Math.random()-0.5)*0.012*(3-habil); mejor.v*=1+(Math.random()-0.5)*0.03*(3-habil); return mejor; }
+// ---- partida ----
+let estado="menu", piedras=[], turnoEq="azul", lanzadas={azul:0,rojo:0}, entrada=1, puntos={azul:0,rojo:0}, fase="apuntar", ang=0, giro=1, carga=0, cargaDir=1, cargando=false, barriendo=false, barreT=false, t=0, actual=null, nivel=1;
+const vIdeal=Math.sqrt(2*FR*Math.abs(BOTON));
+function hud(){ K.pon("entradaT","ENTRADA "+entrada+"/"+ENTRADAS); K.pon("marcadorT","🔵 "+puntos.azul+"  ·  🔴 "+puntos.rojo); K.$("tabla").innerHTML="Piedras 🔵 "+(PIEDRAS-lanzadas.azul)+" · 🔴 "+(PIEDRAS-lanzadas.rojo); }
+function info(s){ K.$("info").innerHTML=s; }
+function limpiar(){ piedras.forEach(p=>escena.remove(p.g)); piedras=[]; lanzadas={azul:0,rojo:0}; }
+function empezar(){ limpiar(); entrada=1; puntos={azul:0,rojo:0}; turnoEq="azul"; estado="jugando"; prepararTiro(); K.aviso("ENTRADA 1 · ¡deja tus piedras 🔵 más cerca del centro!","#3bdcff",2.4); hud(); }
+function prepararTiro(){ fase=turnoEq==="azul"?"apuntar":"ia"; ang=0; carga=0; cargando=false; barriendo=false; const g=piedraM(turnoEq); actual={eq:turnoEq,x:0,z:0,vx:0,vz:0,giro:giro,vivo:true,lanzada:true,g}; piedras.push(actual); hud();
+  if(fase==="apuntar"){ info("🎯 A/D apuntar · Q/E efecto ("+(giro>0?"↩":"↪")+") · mantén ESPACIO y suelta para la fuerza"); K.$("fuerza").style.display="block"; K.$("ideal").style.left=(vIdeal/12.5*100)+"%"; }
+  else { info("🔴 Lanza la computadora…"); K.$("fuerza").style.display="none"; setTimeout(()=>{ if(estado!=="jugando") return; const tiro=tiroIA(piedras.filter(p=>p!==actual),"rojo",Math.min(3,nivel)); actual.giro=tiro.giro; lanzar(tiro.v,tiro.ang); },900); } }
+function lanzar(v,a){ actual.vx=-Math.sin(a)*v; actual.vz=-Math.cos(a)*v; actual.lanzada=true; lanzadas[actual.eq]++; fase="desliza"; K.$("fuerza").style.display="none"; K.tono(200,0.3,"sine",0.04,0.6); info(actual.eq==="azul"?"🧹 ¡BARRE! Mantén ESPACIO (o toca la pantalla) para que llegue más lejos":"🔴 …"); hud(); }
+function terminarEntrada(){ const vivos=piedras.filter(p=>p.vivo&&dist(p)<RCASA+R).sort((a,b)=>dist(a)-dist(b)); let txt="Nadie anotó en esta entrada";
+  if(vivos.length){ const lider=vivos[0].eq; let n=0; for(const p of vivos){ if(p.eq!==lider) break; n++; } puntos[lider]+=n; txt=(lider==="azul"?"🔵 ¡Anotaste ":"🔴 La computadora anotó ")+n+(n>1?" puntos!":" punto!"); if(lider==="azul") K.fanfarria(); }
+  K.aviso(txt,"#ffd12e",2.6); hud();
+  setTimeout(()=>{ if(estado!=="jugando") return; if(entrada>=ENTRADAS){ const gan=puntos.azul>puntos.rojo; if(gan){ nivel++; if(nivel>K.leer(CLAVE)) K.guardar(CLAVE,nivel); } estado="fin"; K.finJuego(gan?"¡GANASTE EL PARTIDO! 🥌":puntos.azul===puntos.rojo?"¡EMPATE!":"¡GANÓ LA COMPUTADORA!","🔵 "+puntos.azul+" – "+puntos.rojo+" 🔴"+(gan?" · el próximo rival será mejor":"")); return; }
+    entrada++; limpiar(); turnoEq=entrada%2===0?"rojo":"azul"; K.aviso("ENTRADA "+entrada,"#3bdcff",1.6); prepararTiro(); },2800); }
+piedras.sonido=null;
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(fase==="apuntar"){ const e=K.ejes(); ang=Math.max(-0.12,Math.min(0.12,ang-e.x*0.12*dt)); actual.giro=giro;
+      const quiere=K.tecla[" "]||cargaTactil; if(quiere){ cargando=true; carga+=cargaDir*dt*0.75; if(carga>1){ carga=1; cargaDir=-1; } if(carga<0){ carga=0; cargaDir=1; } } else if(cargando){ cargando=false; lanzar(carga*12.5,ang); }
+      K.$("fuerzaI").style.width=carga*100+"%"; }
+    if(fase==="desliza"||fase==="ia"&&actual.lanzada&&Math.hypot(actual.vx,actual.vz)>0){ barriendo=actual.eq==="azul"&&(K.tecla[" "]||barreT||cargaTactil); const ps=piedras; ps.sonido=v=>K.tono(300+v*40,0.08,"square",0.05,0.6);
+      for(let k=0;k<4;k++) paso(ps,dt/4,barriendo); if(barriendo&&Math.random()<dt*14) K.tono(2000+Math.random()*1000,0.03,"square",0.006);
+      if(quietas(ps)&&fase!=="fin"){ fase="espera"; piedras.filter(p=>!p.vivo).forEach(p=>escena.remove(p.g)); piedras=piedras.filter(p=>p.vivo);
+        setTimeout(()=>{ if(estado!=="jugando") return; if(lanzadas.azul>=PIEDRAS&&lanzadas.rojo>=PIEDRAS) terminarEntrada(); else { turnoEq=turnoEq==="azul"?"rojo":"azul"; if(lanzadas[turnoEq]>=PIEDRAS) turnoEq=turnoEq==="azul"?"rojo":"azul"; prepararTiro(); } },900); } }
+  }
+  piedras.forEach(p=>{ p.g.position.set(p.x,0,p.z); p.g.rotation.y+=p.giro*Math.hypot(p.vx,p.vz)*dt*0.5; p.g.visible=p.vivo; });
+  escobas.forEach((e,k)=>{ e.visible=barriendo&&actual&&Math.hypot(actual.vx,actual.vz)>0.05; if(e.visible){ e.position.set(actual.x+(k?0.3:-0.3)+Math.sin(t*25+k)*0.15,0.01,actual.z-0.9-k*0.4); } });
+  // guía de tiro
+  K.moverChispas(dt);
+  if(actual&&(fase==="desliza"||fase==="ia")&&actual.z<-2&&actual.z>BOTON+3){ cam.position.lerp(new V(actual.x*0.5,2.2,actual.z+5),Math.min(1,dt*4)); cam.lookAt(actual.x*0.5,0,actual.z-6); }
+  else if(fase==="apuntar"){ cam.position.lerp(new V(0,2.2,4.5),Math.min(1,dt*4)); cam.lookAt(-Math.sin(ang)*20,0,-20); }
+  else { cam.position.lerp(new V(0,9,BOTON+6),Math.min(1,dt*3)); cam.lookAt(0,0,BOTON); }
+  if(estado==="menu"){ cam.position.set(Math.sin(t*0.2)*4,6,BOTON+12); cam.lookAt(0,0,BOTON); }
+  render.render(escena,cam);
+});
+let cargaTactil=false;
+// guía punteada de la dirección
+const guia=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(),new V(0,0,-30)]),new THREE.LineDashedMaterial({color:0xffd12e,dashSize:0.5,gapSize:0.4})); guia.computeLineDistances(); escena.add(guia);
+setInterval(()=>{ guia.visible=fase==="apuntar"&&estado==="jugando"; guia.rotation.y=ang; guia.position.y=0.02; },50);
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(fase!=="apuntar") return; if(k==="q"){ giro=1; info("🎯 efecto ↩ (curva a la izquierda)"); } if(k==="e"){ giro=-1; info("🎯 efecto ↪ (curva a la derecha)"); } });
+render.domElement.addEventListener("pointerdown",e=>{ if(e.pointerType!=="touch") cargaTactil=true; }); addEventListener("pointerup",()=>{ cargaTactil=false; });
+K.palanca(); K.botonTactil("🥌",()=>{ cargaTactil=true; },()=>{ cargaTactil=false; },24,24); K.botonTactil("↩↪",()=>{ giro=-giro; },null,110,24);
+K.pantallas({titulo:"CURLING 3D",texto:"¡Deporte de invierno! 🥌 Desliza tus piedras <b style='color:#3bdcff'>azules</b> por el hielo para que queden <b>más cerca del centro</b> que las rojas de la computadora. <b>Apunta</b>, elige el <b>efecto</b> (la piedra hace curva) y mantén ESPACIO para la <b>fuerza</b> (la rayita blanca marca la fuerza justa). Mientras la piedra se desliza, ¡<b>barre</b> manteniendo ESPACIO para que llegue más lejos! Cada entrada anota quien tenga la piedra más cerca.",
+  teclas:"A/D: apuntar · Q/E: efecto · ESPACIO o clic (mantener y soltar): fuerza · ESPACIO o clic durante el tiro: barrer · en el celu: palanca, 🥌 y ↩↪",boton:"¡A JUGAR!",alEmpezar:()=>{ nivel=Math.max(1,K.leer(CLAVE)); empezar(); },stats:()=>"Nivel de rival: "+Math.max(1,K.leer(CLAVE))});
+</script>
+</body></html>
