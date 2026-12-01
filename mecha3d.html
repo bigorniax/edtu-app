@@ -67,7 +67,7 @@ input.cod{font-size:32px;letter-spacing:12px}
   <button class="hb" id="bOnline">🌐 ONLINE</button>
   <button class="hb sec" id="bControl">🎮 CONTROL</button>
   <button class="hb sec" id="bHangar">🛠 HANGAR · PERSONALIZAR</button>
-  <p>Mouse: mirar · clic: disparar · WASD: moverte · ESPACIO: propulsores · SHIFT: impulso · clic derecho o E (mantener y soltar): misiles · TAB: tabla · mantener C: cámara · F: linterna · vuelo sin límite</p>
+  <p>Mouse: mirar · clic: disparar · WASD: moverte · ESPACIO: propulsores · SHIFT: impulso · clic derecho o E (mantener y soltar): misiles · TAB: tabla · mantener C: cámara · F: linterna · V: cámara mini · vuelo sin límite</p>
   <div class="sub" id="recordT"></div>
 </div>
 
@@ -755,6 +755,33 @@ function linternas(){ if(K.tecla.f&&!fAntes) alternaLinterna(); fAntes=!!K.tecla
   rem.sort((a,b)=>a[2]-b[2]).forEach(r=>act.push(r));
   LUCES.forEach((l,i)=>{ const a=act[i]; if(a){ l.intensity=6; l.position.copy(a[0]); l.target.position.copy(a[1]); } else l.intensity=0; });
   btLuz.style.display=estado==="jugando"&&K.tactil&&st?"block":"none"; }
+/* =================== cámaras mini: la trasera en la cabina y el holograma de la cabina cuando juegas desde afuera =================== */
+const RTmini=new THREE.WebGLRenderTarget(400,225), camMini=new THREE.PerspectiveCamera(70,16/9,0.3,900); escena.add(camMini); let miniN=0, miniOn=true, vAntes=false;
+function marcoMini(txt,col){ const c=document.createElement("canvas"); c.width=400; c.height=225; const k=c.getContext("2d"); for(let y=0;y<225;y+=4){ k.fillStyle="rgba(0,0,0,.14)"; k.fillRect(0,y,400,1); }
+  k.strokeStyle=col; k.lineWidth=6; k.strokeRect(3,3,394,219); k.fillStyle="rgba(0,0,0,.55)"; k.fillRect(6,6,262,30); k.fillStyle=col; k.font="700 19px Orbitron,sans-serif"; k.fillText(txt,14,28); k.fillStyle="#ff3040"; k.beginPath(); k.arc(380,22,8,0,7); k.fill(); return new THREE.CanvasTexture(c); }
+const espejo=new THREE.Group(); espejo.position.set(0,0.29,-0.98); espejo.rotation.x=0.1; espejo.scale.setScalar(0.85); cabina.add(espejo);
+{ const fondo=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.3,0.03),new THREE.MeshBasicMaterial({color:0x10141c,fog:false})); fondo.position.z=-0.02; espejo.add(fondo);
+  espejo.add(new THREE.Mesh(new THREE.PlaneGeometry(0.46,0.26),new THREE.MeshBasicMaterial({map:RTmini.texture,fog:false})));
+  const mar=new THREE.Mesh(new THREE.PlaneGeometry(0.46,0.26),new THREE.MeshBasicMaterial({map:marcoMini("◉ CÁMARA TRASERA","#ffd12e"),transparent:true,fog:false})); mar.position.z=0.002; espejo.add(mar);
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.2,0.04),new THREE.MeshBasicMaterial({color:0x1c1f26,fog:false})); bar.position.set(0,0.24,-0.02); espejo.add(bar); }
+const holoVista=new THREE.Group(); holoVista.visible=false; cam.add(holoVista);
+{ const img=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.28),new THREE.MeshBasicMaterial({map:RTmini.texture,color:0xbff6ff,transparent:true,opacity:0.86,depthTest:false,depthWrite:false,fog:false})); img.renderOrder=30; holoVista.add(img); holoVista.userData.img=img;
+  const mar=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.28),new THREE.MeshBasicMaterial({map:marcoMini("◈ VISTA CABINA","#5fe8ff"),transparent:true,depthTest:false,depthWrite:false,fog:false})); mar.renderOrder=31; holoVista.add(mar);
+  const luz=new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.012),new THREE.MeshBasicMaterial({color:0x5fe8ff,transparent:true,opacity:0.7,depthTest:false,depthWrite:false,blending:THREE.AdditiveBlending})); luz.renderOrder=32; holoVista.add(luz); holoVista.userData.scan=luz; }
+function camarasMini(t){ if(K.tecla.v&&!vAntes){ miniOn=!miniOn; K.aviso(miniOn?"📺 CÁMARA MINI: SÍ":"📺 CÁMARA MINI: NO","#5fe8ff",1); } vAntes=!!K.tecla.v;
+  const activo=miniOn&&estado==="jugando"&&!!yo&&!yo.muerto&&!!yoM;
+  espejo.visible=activo; holoVista.visible=activo&&!vistaCab; if(!activo) return;
+  const h=Math.tan(cam.fov*Math.PI/360)*1.2, w=h*cam.aspect; holoVista.position.set(w-0.31,-0.04,-1.2); holoVista.userData.img.material.opacity=0.8+Math.random()*0.08; holoVista.userData.scan.position.y=0.14-((t*0.35)%1)*0.28;
+  if(++miniN%3) return;
+  const e=st.esc, f=ver.adelante();
+  if(vistaCab){ camMini.position.copy(yo.p).add(V3(0,6.4*e,0)).addScaledVector(f,-1.8*e); camMini.rotation.set(-0.06,ver.yaw+Math.PI,0,"YXZ"); }
+  else { camMini.position.copy(yo.p).addScaledVector(f,0.7*e).add(V3(0,6.6*e,0)); camMini.rotation.set(ver.pitch,ver.yaw,0,"YXZ"); }
+  const vM=yoM.visible, vH=holoVista.visible, vC=cabina.visible;
+  yoM.visible=false; espejo.visible=false; holoVista.visible=false;
+  if(!vistaCab){ camMini.add(cabina); cabina.visible=true; } else cabina.visible=false;
+  camMini.updateMatrixWorld(true); render.setRenderTarget(RTmini); render.render(escena,camMini); render.setRenderTarget(null);
+  if(!vistaCab) cam.add(cabina);
+  yoM.visible=vM; espejo.visible=true; holoVista.visible=vH; cabina.visible=vC; }
 /* =================== red: salas con código =================== */
 const RED={on:false,ch:null,sb:null,id:"m"+Math.floor(Math.random()*1e9).toString(36),host:false,codigo:"",otros:{},h:{},tiros:[],misT:[],k:null,kRep:0,kseq:0,vistos:{},envio:0,partida:false,dura:DURA};
 function cargaSB(cb){ if(window.supabase) return cb(); const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"; s.onload=cb; s.onerror=()=>{ $("salaEstado").textContent="✖ No se pudo conectar. Revisa internet."; }; document.head.appendChild(s); }
@@ -899,7 +926,7 @@ K.bucle(dt=>{ dt=fxTiempo(dt);
   /* mini mapa */
   mapaT-=dt; if(mapaT<=0&&estado==="jugando"&&yo){ mapaT=0.15; dibujaMapa(); }
   $("tabla").style.display=verTabla&&modo==="online"&&estado==="jugando"?"block":"none"; if(verTabla&&modo==="online") $("tabla").innerHTML=htmlTabla();
-  render.render(escena,cam);
+  camarasMini(performance.now()/1000); render.render(escena,cam);
 });
 function golpeBala(b){ if(b.quien==="yo"){ for(const q of blancos()){ const r=(MECAS[q.t||q.me]||{r:1.8}).r; if(Math.hypot(q.p.x-b.p.x,q.p.z-b.p.z)<r&&b.p.y>q.p.y&&b.p.y<q.p.y+q.c*1.8){ if(b.area) explota(b); else { pegar(q,b.dano); K.explota(escena,b.p.clone(),b.pro?0xffe27a:0x9ff6ff,4,4); } return true; } } }
   else if(b.quien==="ene"&&yo&&!yo.muerto){ if(Math.hypot(yo.p.x-b.p.x,yo.p.z-b.p.z)<st.r&&b.p.y>yo.p.y&&b.p.y<yo.p.y+7*st.esc){ FX.desde=b.p.clone().addScaledVector(b.v,-0.3); if(b.area) explota(b); else { herirYo(b.dano); K.explota(escena,b.p.clone(),0xff5b3b,4,4); } return true; } }
