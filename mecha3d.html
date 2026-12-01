@@ -29,7 +29,7 @@ body,button,input{font-family:Orbitron,"Segoe UI",system-ui,sans-serif}
 .radar{width:120px;height:120px;margin:8px auto;border-radius:50%;border:1px solid var(--h);position:relative;overflow:hidden;background:radial-gradient(circle,rgba(95,232,255,.12),transparent 70%),repeating-radial-gradient(circle,transparent 0 18px,rgba(95,232,255,.25) 19px 20px)}
 .radar:after{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(95,232,255,.55),transparent 25%);animation:gira 2s linear infinite;border-radius:50%}
 .radar i{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 8px var(--h)}
-.lista{text-align:left;margin:8px 0}.jug{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid rgba(95,232,255,.22);font-size:14px;animation:entra .4s}
+.lista{text-align:left;margin:8px 0}.echar{background:rgba(255,59,92,.15);border:1px solid #ff3b5c;color:#ff8a9a;font:700 11px Orbitron,sans-serif;padding:6px 9px;cursor:pointer;letter-spacing:1px}.echar:hover{background:rgba(255,59,92,.35)}.jug{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid rgba(95,232,255,.22);font-size:14px;animation:entra .4s}
 .foto{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--h);background:#012;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;overflow:hidden}
 .foto img{width:100%;height:100%;object-fit:cover}
 .jug small{display:block;font-size:10px;color:#8fdfff;letter-spacing:1px}
@@ -103,6 +103,7 @@ input.cod{font-size:32px;letter-spacing:12px}
   <div class="lista" id="salaLista"></div>
   <button class="hb oro" id="bIniciar">▶ INICIAR PARTIDA</button>
   <div class="sub" id="salaEspera">Esperando que el anfitrión inicie la partida…</div>
+  <button class="hb sec" id="bHangarSala">🛠 PERSONALIZAR MI ROBOT</button>
   <button class="hb sec" id="bSalirSala">⏏ SALIR DE LA SALA</button>
 </div>
 
@@ -123,6 +124,7 @@ input.cod{font-size:32px;letter-spacing:12px}
   <div id="finTabla"></div>
   <button class="hb oro" id="bOtra">▶ OTRA PARTIDA</button>
   <div class="sub" id="finEspera"></div>
+  <button class="hb sec" id="bHangarFin">🛠 PERSONALIZAR MI ROBOT</button>
   <button class="hb sec" id="bMenu">⏏ MENÚ</button>
 </div>
 <div id="tabla" class="holo" style="right:auto;left:50%;transform:translateX(-50%);top:12%"></div>
@@ -526,7 +528,8 @@ const PANELES=["pInicio","pOnline","pUnirse","pNombre","pSala","pHangar","pFin"]
 function panel(id){ if(id==="pInicio") construirMapa(perfil.mapa||"gigante"); if(id==="pInicio"||id==="pSala") pintaSelMapa(); PANELES.forEach(p=>$(p).style.display=p===id?"block":"none"); $("portada").style.display=id==="pInicio"?"block":"none"; K.tono(900,0.05,"sine",0.03,1.3); }
 function aMenu(){ salirRed(); estado="menu"; limpiar(); juegoUI(false); pintaYo(); ponHolo(); panel("pInicio"); try{ document.exitPointerLock(); }catch(e){} }
 $("bOnline").onclick=()=>{ $("msgOnline").textContent=""; panel("pOnline"); };
-$("bHangar").onclick=()=>{ pintaHangar(); panel("pHangar"); }; $("bHangarOk").onclick=()=>{ pintaYo(); panel("pInicio"); };
+let volverA=""; $("bHangar").onclick=()=>{ volverA=""; pintaHangar(); panel("pHangar"); };
+$("bHangarSala").onclick=()=>{ volverA="pSala"; pintaHangar(); panel("pHangar"); }; $("bHangarFin").onclick=()=>{ volverA="pFin"; pintaHangar(); panel("pHangar"); }; $("bHangarOk").onclick=()=>{ pintaYo(); const v=volverA; volverA=""; if(v&&RED.on&&estado!=="jugando"){ try{ RED.ch.track(presencia()); }catch(e){} panel(v); if(v==="pSala") pintaSala(); K.aviso("✔ ROBOT LISTO: "+MECAS[perfil.meca].nom,"#3bff8a",1.4); } else panel("pInicio"); };
 $("bVolver1").onclick=()=>panel("pInicio"); $("bVolver2").onclick=()=>panel("pOnline"); $("bVolver3").onclick=()=>panel("pOnline");
 $("bUnirse").onclick=()=>{ $("msgUnirse").textContent=""; $("inCodigo").value=""; panel("pUnirse"); setTimeout(()=>$("inCodigo").focus(),60); };
 $("inCodigo").oninput=()=>{ $("inCodigo").value=$("inCodigo").value.replace(/\D/g,"").slice(0,6); };
@@ -806,7 +809,7 @@ function CanalWS(codigo,host){ const c={ws:null,pres:{},lista:[],cb:{pres:[],b:{
   const manda=m=>{ if(c.ws&&c.ws.readyState===1) try{ c.ws.send(JSON.stringify(m)); }catch(e){} };
   c.track=p=>{ c.pres=p; manda({t:"pres",pres:p}); };
   c.untrack=()=>{};
-  c.send=({event,payload})=>manda({t:"b",ev:event,p:payload});
+  c.send=({event,payload})=>manda({t:"b",ev:event,p:payload}); c.echar=id=>manda({t:"echar",id});
   c.cerrar=()=>{ c.cerrado=true; try{ c.ws&&c.ws.close(); }catch(e){} };
   c.subscribe=fn=>{ c.estado=fn; abrir(); return c; };
   function abrir(){ if(c.cerrado) return; let ws; try{ ws=new WebSocket(url); }catch(e){ c.estado&&c.estado("CHANNEL_ERROR"); return; } c.ws=ws;
@@ -816,6 +819,7 @@ function CanalWS(codigo,host){ const c={ws:null,pres:{},lista:[],cb:{pres:[],b:{
       else if(m.t==="pres"){ c.lista=m.lista||[]; c.cb.pres.forEach(f=>{ try{ f(); }catch(er){} }); }
       else if(m.t==="b"){ (c.cb.b[m.ev]||[]).forEach(f=>{ try{ f({payload:m.p}); }catch(er){ console.error(er); } }); }
       else if(m.t==="eresHost") hacermeHost();
+      else if(m.t==="echado"){ c.cerrado=true; c.estado&&c.estado("ECHADO"); }
       else if(m.t==="nosala"){ c.cerrado=true; c.estado&&c.estado("NOSALA"); }
       else if(m.t==="llena"){ c.cerrado=true; c.estado&&c.estado("LLENA"); } };
     ws.onclose=()=>{ if(c.cerrado||RED.ch!==c) return; c.intentos++; if(!c.conectado&&c.intentos>=3){ c.cerrado=true; c.estado&&c.estado("SIN_SERVIDOR"); return; } if(c.intentos>15){ c.estado&&c.estado("CHANNEL_ERROR"); return; } if(estado==="jugando"&&c.intentos===1) K.aviso("📶 Reconectando…","#ffd12e",1.5); setTimeout(abrir,Math.min(5000,400*c.intentos)); };
@@ -835,13 +839,14 @@ function entrarSala(codigo,host){ salirRed(); RED.host=host; RED.codigo=codigo; 
     ch.on("broadcast",{event:"inicio"},({payload})=>{ if(!RED.host) iniciarOnline(payload); });
     ch.subscribe(s=>{ if(s==="SUBSCRIBED"){ RED.on=true; ch.track(presencia()); $("salaEstado").textContent=host?"Escaneando jugadores… comparte el código":"Buscando al anfitrión…"; if(!host) setTimeout(()=>{ if(RED.ch===ch&&!hostPresente()){ salirRed(); panel("pUnirse"); $("msgUnirse").textContent="No encontré ninguna sala con el código "+codigo+"."; } },6000); }
       else if(s==="SIN_SERVIDOR"){ RED.sinWS=true; entrarSala(codigo,host); }
+      else if(s==="ECHADO"){ aMenu(); panel("pOnline"); $("msgOnline").textContent="✖ El anfitrión te sacó de la sala "+codigo+"."; }
       else if(s==="NOSALA"||s==="LLENA"){ salirRed(); panel("pUnirse"); $("msgUnirse").textContent=s==="LLENA"?"La sala "+codigo+" está llena (máximo 40).":"No encontré ninguna sala con el código "+codigo+"."; }
       else if(s==="CHANNEL_ERROR"||s==="TIMED_OUT"){ $("salaEstado").textContent="✖ No se pudo entrar ("+s+"). Prueba otra vez."; } }); }catch(e){ $("salaEstado").textContent="✖ "+(e.message||e); } }); }
 function salirRed(){ if(RED.ch){ try{ RED.ch.cerrar&&RED.ch.cerrar(); }catch(e){} try{ RED.ch.untrack(); }catch(e){} try{ RED.sb.removeChannel(RED.ch); }catch(e){} } RED.ch=null; RED.on=false; RED.partida=false; Object.values(RED.otros).forEach(o=>{ escena.remove(o.g); }); RED.otros={}; RED.host=false; }
 function miembros(){ const out=[]; try{ const s=RED.ch.presenceState(); for(const k in s){ const v=s[k]&&s[k][0]; if(v) out.push(Object.assign({id:k},v)); } }catch(e){} return out; }
 function hostPresente(){ return miembros().find(m=>m.host); }
 function pintaSala(){ const ms=miembros(); const h=hostPresente(); if(!RED.host&&h&&MAPAS[h.mapa]) $("selMapaS").innerHTML="<span>🗺 MAPA: "+MAPAS[h.mapa].ico+" "+MAPAS[h.mapa].nom+"</span>";
-  $("salaLista").innerHTML=ms.sort((a,b)=>(b.host?1:0)-(a.host?1:0)).map(m=>"<div class='jug'><div class='foto' style='border-color:"+m.color+"'>"+fotoHTML(m.foto)+"</div><div style='flex:1'><b>"+limpiaNombre(m.nom)+(m.id===RED.id?" (tú)":"")+"</b><small>"+((MECAS[m.meca]||{}).nom||"")+(m.juego?" · EN PARTIDA":" · LISTO")+"</small></div>"+(m.host?"👑":"🟢")+"</div>").join("");
+  $("salaLista").innerHTML=ms.sort((a,b)=>(b.host?1:0)-(a.host?1:0)).map(m=>"<div class='jug'><div class='foto' style='border-color:"+m.color+"'>"+fotoHTML(m.foto)+"</div><div style='flex:1'><b>"+limpiaNombre(m.nom)+(m.id===RED.id?" (tú)":"")+"</b><small>"+((MECAS[m.meca]||{}).nom||"")+(m.juego?" · EN PARTIDA":" · LISTO")+"</small></div>"+(RED.host&&RED.ws&&m.id!==RED.id?"<button class='echar' data-id='"+m.id+"'>✖ SACAR</button>":"")+(m.host?"👑":"🟢")+"</div>").join(""); botonesEchar($("salaLista"));
   $("radar").innerHTML=ms.map((m,i)=>{ const a=i*2.4+0.5, r=i?18+((i*13)%30):0; return "<i style='left:"+(60+Math.cos(a)*r)+"px;top:"+(60+Math.sin(a)*r)+"px;background:"+m.color+"'></i>"; }).join("");
   if(RED.host){ $("bIniciar").disabled=ms.length<1; $("salaEstado").textContent="👥 "+ms.length+" jugador"+(ms.length===1?"":"es")+" en la sala · escaneando…"; }
   else if(RED.on){ if(h){ $("salaEstado").textContent="👥 "+ms.length+" en la sala · anfitrión: "+limpiaNombre(h.nom); if(h.juego&&!RED.partida&&estado!=="jugando"){ $("salaEspera").innerHTML="La partida ya empezó <button class='hb' id='bEntrarYa'>▶ ENTRAR A LA PARTIDA</button>"; $("bEntrarYa").onclick=()=>iniciarOnline({dura:DURA,meta:META,tarde:1,mapa:h.mapa}); } }
@@ -865,9 +870,11 @@ function transmitir(){ const now=performance.now(); if(!RED.on||!yo||now-RED.env
   if(RED.tiros.length) s.t=RED.tiros.splice(0,12); if(RED.misT.length) s.ms=RED.misT.splice(0,8); if(Object.keys(RED.h).length){ s.h={}; for(const k in RED.h) s.h[k]=Math.round(RED.h[k]*10)/10; RED.h={}; } if(RED.kRep>0){ s.k=RED.k; RED.kRep--; }
   enviar("s",s); RED.tiros.length=0; }
 function tablaOnline(){ const filas=[{id:RED.id,nom:perfil.nom,K:yo?yo.K:0,D:yo?yo.D:0,me:perfil.meca,yo:true}]; Object.values(RED.otros).forEach(o=>filas.push({id:o.id,nom:o.nom,K:o.K||0,D:o.D||0,me:o.me})); return filas.sort((a,b)=>b.K-a.K||a.D-b.D); }
-function htmlTabla(){ return "<table class='tab'><tr><th>#</th><th>PILOTO</th><th>MECHA</th><th>BAJAS</th><th>CAÍDAS</th></tr>"+tablaOnline().map((f,i)=>"<tr class='"+(f.yo?"yo":"")+"'><td>"+(i+1)+"</td><td>"+f.nom+"</td><td>"+(MECAS[f.me]||{}).nom+"</td><td>"+f.K+"</td><td>"+f.D+"</td></tr>").join("")+"</table>"; }
+function htmlTabla(echa){ return "<table class='tab'><tr><th>#</th><th>PILOTO</th><th>MECHA</th><th>BAJAS</th><th>CAÍDAS</th>"+(echa?"<th></th>":"")+"</tr>"+tablaOnline().map((f,i)=>"<tr class='"+(f.yo?"yo":"")+"'><td>"+(i+1)+"</td><td>"+f.nom+"</td><td>"+(MECAS[f.me]||{}).nom+"</td><td>"+f.K+"</td><td>"+f.D+"</td>"+(echa?"<td>"+(f.yo?"":"<button class='echar' data-id='"+f.id+"'>✖</button>")+"</td>":"")+"</tr>").join("")+"</table>"; }
+function botonesEchar(el){ el.querySelectorAll(".echar").forEach(b=>b.onclick=()=>echar(b.dataset.id)); }
+function echar(id){ if(!RED.host||!RED.ch||!RED.ch.echar) return; const m=miembros().find(x=>x.id===id)||RED.otros[id]; const nom=m?limpiaNombre(m.nom):"este jugador"; if(!confirm("¿Sacar a "+nom+" de la sala?")) return; RED.ch.echar(id); K.aviso("✖ "+nom+" FUE SACADO","#ff3b5c",1.6); if(RED.otros[id]){ escena.remove(RED.otros[id].g); delete RED.otros[id]; } if(estado==="fin"){ $("finTabla").innerHTML=htmlTabla(true); botonesEchar($("finTabla")); } }
 function finOnline(){ fxFuegos(); estado="fin"; RED.partida=false; try{ RED.ch.track(presencia()); }catch(e){} try{ document.exitPointerLock(); }catch(e){} const t=tablaOnline(), g=t[0]; juegoUI(false); mesa.visible=false;
-  $("finTit").textContent=g&&g.yo?"🏆 ¡GANASTE!":"🏁 FIN DE LA PARTIDA"; $("finSub").textContent=g?"Ganador: "+g.nom+" con "+g.K+" bajas":""; $("finTabla").innerHTML=htmlTabla();
+  $("finTit").textContent=g&&g.yo?"🏆 ¡GANASTE!":"🏁 FIN DE LA PARTIDA"; $("finSub").textContent=g?"Ganador: "+g.nom+" con "+g.K+" bajas":""; $("finTabla").innerHTML=htmlTabla(RED.host&&RED.ws); botonesEchar($("finTabla"));
   $("bOtra").style.display=RED.host?"block":"none"; $("finEspera").textContent=RED.host?"":"Esperando que el anfitrión inicie otra partida…"; panel("pFin"); }
 
 /* =================== IA offline =================== */

@@ -42,6 +42,7 @@ function iniciarSalas(server) {
           if (!m.crear) return ws.send(JSON.stringify({ t: "nosala" }));
           sala = { jugadores: new Map(), host: id, n: 0 }; salas.set(cod, sala);
         }
+        if (sala.echados && sala.echados.has(id)) return ws.send(JSON.stringify({ t: "echado" }));
         if (sala.jugadores.size >= MAX_POR_SALA && !sala.jugadores.has(id)) return ws.send(JSON.stringify({ t: "llena" }));
         const antes = sala.jugadores.get(id); if (antes && antes.ws !== ws) { try { antes.ws.close(); } catch (e) {} }
         ws.sala = cod; ws.id = id;
@@ -53,6 +54,13 @@ function iniciarSalas(server) {
       }
       const sala = ws.sala && salas.get(ws.sala); if (!sala) return;
       if (m.t === "pres") { const j = sala.jugadores.get(ws.id); if (j) { j.pres = m.pres || {}; avisaPresencia(sala); } return; }
+      if (m.t === "echar") {
+        // solo el anfitrión puede sacar a alguien
+        if (sala.host !== ws.id) return; const id = String(m.id || ""); if (!id || id === ws.id) return;
+        (sala.echados = sala.echados || new Set()).add(id);
+        const j = sala.jugadores.get(id); if (j) { try { j.ws.send(JSON.stringify({ t: "echado" })); } catch (e) {} sacar(j.ws); setTimeout(() => { try { j.ws.close(); } catch (e) {} }, 300); }
+        return;
+      }
       if (m.t === "b") aTodos(sala, JSON.stringify({ t: "b", ev: m.ev, p: m.p }), ws.id);
     });
     ws.on("close", () => sacar(ws));
