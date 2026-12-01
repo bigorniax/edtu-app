@@ -34,12 +34,12 @@
 // v78: Monedas Rush, un corredor nuevo (monedas.html).
 // v79: Monedas Rush completo: 4 mundos, power-ups, combos y pausa.
 //      ahora vuelve al menu del paquete en vez de cerrar todo de golpe.
-const CACHE = "edtu-v188";
-const SHELL = ["./", "./index.html", "./starwars.html", "./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "edtu-v189";
+const SHELL = ["./", "./index.html", "./starwars.html", "./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"];
 // Estas SIEMPRE se piden a la red primero: son las que cambian con cada mejora.
 const FRESCOS = [".html", "/"];
 // Estas casi nunca cambian: cache primero, que es instantáneo.
-const QUIETOS = ["./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const QUIETOS = ["./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
