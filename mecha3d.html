@@ -741,16 +741,46 @@ const RED={on:false,ch:null,sb:null,id:"m"+Math.floor(Math.random()*1e9).toStrin
 function cargaSB(cb){ if(window.supabase) return cb(); const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"; s.onload=cb; s.onerror=()=>{ $("salaEstado").textContent="✖ No se pudo conectar. Revisa internet."; }; document.head.appendChild(s); }
 function enviar(ev,payload){ if(RED.ch) try{ RED.ch.send({type:"broadcast",event:ev,payload}); }catch(e){} }
 function presencia(){ return {mapa:perfil.mapa,nom:perfil.nom,meca:perfil.meca,color:perfil.color,foto:perfil.foto||"",host:RED.host,juego:RED.partida?1:0}; }
+/* ===== salas por el servidor de EDTU (WebSocket): aguanta un curso entero ===== */
+function CanalWS(codigo,host){ const c={ws:null,pres:{},lista:[],cb:{pres:[],b:{}},estado:null,cerrado:false,intentos:0,crear:host,conectado:false};
+  const url=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/mk3-red";
+  c.on=(tipo,filtro,fn)=>{ if(tipo==="presence") c.cb.pres.push(fn); else (c.cb.b[filtro.event]=c.cb.b[filtro.event]||[]).push(fn); return c; };
+  c.presenceState=()=>{ const o={}; c.lista.forEach(p=>{ o[p.id]=[p]; }); return o; };
+  const manda=m=>{ if(c.ws&&c.ws.readyState===1) try{ c.ws.send(JSON.stringify(m)); }catch(e){} };
+  c.track=p=>{ c.pres=p; manda({t:"pres",pres:p}); };
+  c.untrack=()=>{};
+  c.send=({event,payload})=>manda({t:"b",ev:event,p:payload});
+  c.cerrar=()=>{ c.cerrado=true; try{ c.ws&&c.ws.close(); }catch(e){} };
+  c.subscribe=fn=>{ c.estado=fn; abrir(); return c; };
+  function abrir(){ if(c.cerrado) return; let ws; try{ ws=new WebSocket(url); }catch(e){ c.estado&&c.estado("CHANNEL_ERROR"); return; } c.ws=ws;
+    ws.onopen=()=>{ c.intentos=0; manda({t:"hola",sala:codigo,id:RED.id,crear:c.crear,pres:c.pres&&c.pres.nom?c.pres:presencia()}); };
+    ws.onmessage=e=>{ let m; try{ m=JSON.parse(e.data); }catch(er){ return; }
+      if(m.t==="dentro"){ const antes=c.conectado; c.conectado=true; c.crear=c.crear||m.host; if(!antes) c.estado&&c.estado("SUBSCRIBED"); else if(estado==="jugando") K.aviso("📶 RECONECTADO","#3bff8a",1.2); }
+      else if(m.t==="pres"){ c.lista=m.lista||[]; c.cb.pres.forEach(f=>{ try{ f(); }catch(er){} }); }
+      else if(m.t==="b"){ (c.cb.b[m.ev]||[]).forEach(f=>{ try{ f({payload:m.p}); }catch(er){ console.error(er); } }); }
+      else if(m.t==="eresHost") hacermeHost();
+      else if(m.t==="nosala"){ c.cerrado=true; c.estado&&c.estado("NOSALA"); }
+      else if(m.t==="llena"){ c.cerrado=true; c.estado&&c.estado("LLENA"); } };
+    ws.onclose=()=>{ if(c.cerrado||RED.ch!==c) return; c.intentos++; if(!c.conectado&&c.intentos>=3){ c.cerrado=true; c.estado&&c.estado("SIN_SERVIDOR"); return; } if(c.intentos>15){ c.estado&&c.estado("CHANNEL_ERROR"); return; } if(estado==="jugando"&&c.intentos===1) K.aviso("📶 Reconectando…","#ffd12e",1.5); setTimeout(abrir,Math.min(5000,400*c.intentos)); };
+  }
+  return c; }
+function hacermeHost(){ if(RED.host) return; RED.host=true; if(RED.ch) RED.ch.crear=true; $("salaTit").textContent="👑 TU SALA"; $("bIniciar").style.display="block"; $("salaEspera").style.display="none"; try{ RED.ch.track(presencia()); }catch(e){} pintaSelMapa(); pintaSala(); K.aviso("👑 AHORA ERES EL ANFITRIÓN","#ffd12e",2); if(estado==="fin") $("bOtra").style.display="block"; }
+/* para que el servidor no se duerma durante la partida */
+setInterval(()=>{ if(RED.on&&RED.ws) fetch("/mk3-ping",{cache:"no-store"}).catch(()=>{}); },240000);
 function entrarSala(codigo,host){ salirRed(); RED.host=host; RED.codigo=codigo; RED.desde=performance.now(); RED.partida=false; RED.otros={}; modo="online";
   $("salaCod").textContent=codigo; $("salaTit").textContent=host?"👑 TU SALA":"SALA DE UN AMIGO"; $("salaLista").innerHTML=""; $("salaEstado").textContent="Conectando al holograma…"; $("bIniciar").style.display=host?"block":"none"; $("bIniciar").disabled=true; $("salaEspera").style.display=host?"none":"block"; panel("pSala");
-  cargaSB(()=>{ try{ if(!RED.sb) RED.sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"mk3-red"},realtime:{params:{eventsPerSecond:40}}});
-    const ch=RED.sb.channel("mk3-"+codigo,{config:{broadcast:{self:false},presence:{key:RED.id}}}); RED.ch=ch;
+  const usarWS=location.protocol!=="file:"&&!RED.sinWS; (usarWS?(f=>f()):cargaSB)(()=>{ try{ let ch;
+    if(usarWS){ ch=CanalWS(codigo,host); RED.ws=true; }
+    else { if(!RED.sb) RED.sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"mk3-red"},realtime:{params:{eventsPerSecond:40}}}); ch=RED.sb.channel("mk3-"+codigo,{config:{broadcast:{self:false},presence:{key:RED.id}}}); RED.ws=false; }
+    RED.ch=ch;
     ch.on("presence",{event:"sync"},pintaSala);
     ch.on("broadcast",{event:"s"},({payload})=>recibe(payload));
     ch.on("broadcast",{event:"inicio"},({payload})=>{ if(!RED.host) iniciarOnline(payload); });
     ch.subscribe(s=>{ if(s==="SUBSCRIBED"){ RED.on=true; ch.track(presencia()); $("salaEstado").textContent=host?"Escaneando jugadores… comparte el código":"Buscando al anfitrión…"; if(!host) setTimeout(()=>{ if(RED.ch===ch&&!hostPresente()){ salirRed(); panel("pUnirse"); $("msgUnirse").textContent="No encontré ninguna sala con el código "+codigo+"."; } },6000); }
+      else if(s==="SIN_SERVIDOR"){ RED.sinWS=true; entrarSala(codigo,host); }
+      else if(s==="NOSALA"||s==="LLENA"){ salirRed(); panel("pUnirse"); $("msgUnirse").textContent=s==="LLENA"?"La sala "+codigo+" está llena (máximo 40).":"No encontré ninguna sala con el código "+codigo+"."; }
       else if(s==="CHANNEL_ERROR"||s==="TIMED_OUT"){ $("salaEstado").textContent="✖ No se pudo entrar ("+s+"). Prueba otra vez."; } }); }catch(e){ $("salaEstado").textContent="✖ "+(e.message||e); } }); }
-function salirRed(){ if(RED.ch){ try{ RED.ch.untrack(); }catch(e){} try{ RED.sb.removeChannel(RED.ch); }catch(e){} } RED.ch=null; RED.on=false; RED.partida=false; Object.values(RED.otros).forEach(o=>{ escena.remove(o.g); }); RED.otros={}; RED.host=false; }
+function salirRed(){ if(RED.ch){ try{ RED.ch.cerrar&&RED.ch.cerrar(); }catch(e){} try{ RED.ch.untrack(); }catch(e){} try{ RED.sb.removeChannel(RED.ch); }catch(e){} } RED.ch=null; RED.on=false; RED.partida=false; Object.values(RED.otros).forEach(o=>{ escena.remove(o.g); }); RED.otros={}; RED.host=false; }
 function miembros(){ const out=[]; try{ const s=RED.ch.presenceState(); for(const k in s){ const v=s[k]&&s[k][0]; if(v) out.push(Object.assign({id:k},v)); } }catch(e){} return out; }
 function hostPresente(){ return miembros().find(m=>m.host); }
 function pintaSala(){ const ms=miembros(); const h=hostPresente(); if(!RED.host&&h&&MAPAS[h.mapa]) $("selMapaS").innerHTML="<span>🗺 MAPA: "+MAPAS[h.mapa].ico+" "+MAPAS[h.mapa].nom+"</span>";
@@ -773,7 +803,7 @@ function recibe(s){ if(!s||s.i===RED.id||!RED.partida) return; let o=RED.otros[s
   if(s.ms) for(const q of s.ms){ const b=q[3]===RED.id?"yo":RED.otros[q[3]]; if(b) lanzarMisiles(V3(q[0],q[1],q[2]),[b],"otro",1,0,false); }
   if(s.h&&s.h[RED.id]) herirYo(s.h[RED.id],s.i);
   if(s.k&&s.k[1]>(RED.vistos[s.i]||0)){ RED.vistos[s.i]=s.k[1]; const ase=s.k[0]===RED.id?perfil.nom:(RED.otros[s.k[0]]||{}).nom; feed(ase?"<b>"+ase+"</b> ▸ "+o.nom:"💀 "+o.nom); if(s.k[0]===RED.id){ yo.K++; fxBaja(null); K.aviso("¡BAJA! "+o.nom.toUpperCase()+" · "+yo.K+"/"+META,"#ffd12e",1.6); K.tono(880,0.12,"triangle",0.06,1.5); } } }
-function transmitir(){ const now=performance.now(); if(!RED.on||!yo||now-RED.envio<100+35*Math.max(0,Object.keys(RED.otros).length-1)) return; RED.envio=now; const r=n=>Math.round(n*100)/100;
+function transmitir(){ const now=performance.now(); if(!RED.on||!yo||now-RED.envio<(RED.ws?90+8*Object.keys(RED.otros).length:100+35*Math.max(0,Object.keys(RED.otros).length-1))) return; RED.envio=now; const r=n=>Math.round(n*100)/100;
   const s={i:RED.id,n:perfil.nom,me:perfil.meca,c:perfil.color,p:[r(yo.p.x),r(yo.p.y),r(yo.p.z)],y:r(ver.yaw),a:r(ver.pitch),v:Math.max(0,Math.round(yo.vida)),mx:st.vida,m:yo.muerto?1:0,f:yoM.userData.fuego.visible?1:0,K:yo.K,D:yo.D,iv:yo.inv>0?1:0,lz:yo.linterna?1:0};
   if(RED.tiros.length) s.t=RED.tiros.splice(0,12); if(RED.misT.length) s.ms=RED.misT.splice(0,8); if(Object.keys(RED.h).length){ s.h={}; for(const k in RED.h) s.h[k]=Math.round(RED.h[k]*10)/10; RED.h={}; } if(RED.kRep>0){ s.k=RED.k; RED.kRep--; }
   enviar("s",s); RED.tiros.length=0; }

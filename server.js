@@ -26,11 +26,17 @@ app.use((req, res, next) => {
 // Archivos estáticos de esta carpeta (index.html, etc.)
 app.use(express.static(__dirname));
 
+// Para que el servidor no se duerma mientras hay una partida de MK3.
+app.get("/mk3-ping", (req, res) => res.send("ok"));
+
 // Cualquier otra ruta devuelve la app.
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`EDTU activo en el puerto ${PORT}`);
 });
+
+// Salas online de MK3 (WebSocket en /mk3-red). Si falta el paquete, la página sigue funcionando.
+try { require("./salas-mk3").iniciarSalas(server); console.log("salas MK3 listas"); } catch (e) { console.log("sin salas MK3: " + e.message); }
