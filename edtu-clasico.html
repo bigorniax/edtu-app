@@ -743,11 +743,10 @@
   .brand{display:flex;align-items:center;gap:14px}
   .badge{
     width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
-    background:#05140d;border:1px solid rgba(25,255,133,0.5);color:var(--cyan);
-    box-shadow:0 0 22px rgba(25,255,133,0.4);
+    background:#000;border:1px solid rgba(255,110,30,0.55);overflow:hidden;
+    box-shadow:0 0 22px rgba(255,90,20,0.45);
   }
-  .badge svg{width:30px;height:30px;filter:drop-shadow(0 0 4px rgba(25,255,133,0.7))}
-  .lock-logo{width:64px;height:64px;color:var(--cyan);margin:4px auto 6px;filter:drop-shadow(0 0 8px rgba(25,255,133,0.7))}
+  .badge img{width:100%;height:100%;object-fit:cover;display:block}
   .brand h1{font-size:20px;color:var(--cyan)}
   .brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.25em}
   .top-right{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}
@@ -1596,7 +1595,7 @@
 <div id="app">
   <header class="top">
     <div class="brand">
-      <div class="badge"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="17" y="17" width="14" height="14" rx="2" fill="rgba(25,255,133,0.12)"/><rect x="21" y="21" width="6" height="6" rx="1"/><path d="M21 17v-7M27 17v-7M21 31v7M27 31v7M17 21h-7M17 27h-7M31 21h7M31 27h7"/><g fill="currentColor" stroke="none"><circle cx="21" cy="9" r="1.7"/><circle cx="27" cy="9" r="1.7"/><circle cx="21" cy="39" r="1.7"/><circle cx="27" cy="39" r="1.7"/><circle cx="9" cy="21" r="1.7"/><circle cx="9" cy="27" r="1.7"/><circle cx="39" cy="21" r="1.7"/><circle cx="39" cy="27" r="1.7"/></g></svg></div>
+      <div class="badge"><img src="/icon-192.png?v=5" alt="EDTU"></div>
       <div>
         <h1 class="glow">EDTU</h1>
         <small class="mono">CUARTEL SECRETO DE JUEGOS // v1.0</small>
