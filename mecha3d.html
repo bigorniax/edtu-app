@@ -22,6 +22,7 @@ body,button,input{font-family:Orbitron,"Segoe UI",system-ui,sans-serif}
 .holo p,.holo .sub{font-size:12px;line-height:1.6;color:#a8eaff;margin:6px 0 12px;font-family:"Segoe UI",system-ui,sans-serif}
 .hb{display:block;width:100%;margin:10px 0;padding:14px;font:900 17px Orbitron,sans-serif;letter-spacing:4px;color:#001420;background:linear-gradient(90deg,#5fe8ff,#b9f8ff);border:0;cursor:pointer;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);box-shadow:0 0 18px rgba(95,232,255,.6);transition:filter .15s}
 .hb:hover{filter:brightness(1.2)}.hb.sec{background:rgba(95,232,255,.08);color:var(--h);outline:1px solid rgba(95,232,255,.6)}.hb.oro{background:linear-gradient(90deg,#ffd12e,#fff1a8)}
+#pControl{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,8,16,.88);backdrop-filter:blur(4px)}#pControl .caja{width:min(440px,92vw);padding:22px;border:1px solid rgba(95,232,255,.6);background:rgba(4,24,36,.9);box-shadow:0 0 30px rgba(95,232,255,.35);text-align:center;color:#cfffff;font-family:Orbitron,sans-serif}#pControl h2{margin:0 0 6px;letter-spacing:3px;color:#5fe8ff}#pControl p{font-family:Segoe UI,sans-serif;font-size:14px;margin:4px 0 12px}#pControl .hb{font-size:16px;padding:18px}
 .hb:disabled{opacity:.3;cursor:not-allowed;filter:none}
 .fila{display:flex;gap:10px}.fila .hb{flex:1}
 .codigo{font-size:50px;font-weight:900;letter-spacing:14px;color:#fff;text-shadow:0 0 20px var(--h);margin:6px 0}
@@ -56,12 +57,14 @@ input.cod{font-size:32px;letter-spacing:12px}
 <canvas id="mapa" width="150" height="150"></canvas><div id="bioma"></div><div id="enemigosB"></div><div id="feed"></div>
 <button id="salirOn">⏏ SALIR DE LA SALA</button>
 
+<div id="pControl"><div class="caja"><h2>🎮 ¿CÓMO VAS A JUGAR?</h2><p>Elige tus controles</p><button class="hb" id="bTeclado">⌨️ TECLADO Y MOUSE</button><button class="hb" id="bTactilSel">👆 PANTALLA TÁCTIL</button></div></div>
 <div class="holo" id="pInicio">
   <h1>MK3</h1><div class="sub" style="letter-spacing:4px;font-family:Orbitron">COMBATE DE MECHAS · HOLO</div>
   <div class="jug" style="justify-content:center;border:0" id="yoInfo"></div>
   <div class="selMapa" id="selMapaI"></div>
   <button class="hb" id="bOffline">⚔ OFFLINE</button>
   <button class="hb" id="bOnline">🌐 ONLINE</button>
+  <button class="hb sec" id="bControl">🎮 CONTROL</button>
   <button class="hb sec" id="bHangar">🛠 HANGAR · PERSONALIZAR</button>
   <p>Mouse: mirar · clic: disparar · WASD: moverte · ESPACIO: propulsores · SHIFT: impulso · clic derecho o E (mantener y soltar): misiles · TAB: tabla · mantener C: cámara</p>
   <div class="sub" id="recordT"></div>
@@ -646,7 +649,7 @@ function fxMover(dt,t){ moverPart(dt); moverCaida(dt); FX.retro=Math.max(0,FX.re
   const ar=cabina.userData.arma;
   if(cabina.visible){ luzAlarma.visible=ratio<0.35; luzAlarma.rotation.y=t*7;
     if(ar){ if(!ar.userData.calorM){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,1.05),new THREE.MeshBasicMaterial({color:0xff3a10,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false})); m.position.set(0,0,-0.6); ar.add(m); ar.userData.calorM=m; } ar.userData.calorM.material.opacity=Math.max(0,calor-0.25)*0.9;
-      if(++FX.laserN%3===0){ ar.updateWorldMatrix(true,false); const a=ar.localToWorld(V3(0,0,-1.2)), b=puntoMira(), P=laserGeo.attributes.position.array; P[0]=a.x; P[1]=a.y; P[2]=a.z; P[3]=b.x; P[4]=b.y; P[5]=b.z; laserGeo.attributes.position.needsUpdate=true; } laser.visible=!yo.muerto; } }
+      if(++FX.laserN%3===0){ ar.updateWorldMatrix(true,false); const a=ar.localToWorld(V3(0,0,-1.2)), b=puntoMira(), P=laserGeo.attributes.position.array; P[0]=a.x; P[1]=a.y; P[2]=a.z; P[3]=b.x; P[4]=b.y; P[5]=b.z; laserGeo.attributes.position.needsUpdate=true; } } }
   FX.humoT-=dt; if(calor>0.45&&!disparando&&FX.humoT<=0&&!yo.muerto){ FX.humoT=0.07; let p; if(vistaCab&&ar){ ar.updateWorldMatrix(true,false); p=ar.localToWorld(V3(0,0,-1.25)); } else p=bocaDe(yoM,0); part(p,V3((Math.random()-0.5)*0.6,1.5,(Math.random()-0.5)*0.6),0xb8b8c0,vistaCab?0.18:0.8,1.1,{normal:true,op:0.4*calor,crece:3}); }
   /* anillos de fijado, burbuja, pisadas, impulso, pulso de radar */
   fijados.slice(0,6).forEach((q,i)=>{ const g=FX.anillos[i]; g.visible=true; g.position.copy(centroDe(q)); g.lookAt(cam.position); g.children.forEach(m=>{ m.rotation.z=t*(m.userData.j?-4:3); }); g.scale.setScalar(1+Math.sin(t*10)*0.08); });
@@ -798,7 +801,12 @@ addEventListener("pointerup",e=>{ if(e.pointerType!=="mouse") return; if(e.butto
 addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); if(k==="tab"){ e.preventDefault(); verTabla=true; } if(k==="e"&&estado==="jugando"&&!fijando&&!e.repeat){ fijando=true; fijados=[]; fijaT=0.3; } if(k==="enter"&&document.activeElement===$("inCodigo")) $("bEntrarCod").click(); if(k==="enter"&&document.activeElement===$("inNombre")) $("bNomOk").click(); });
 addEventListener("keyup",e=>{ const k=e.key.toLowerCase(); if(k==="tab") verTabla=false; if(k==="e"&&fijando) soltarMisiles(); });
 const bts=[K.botonTactil("🔫",()=>{ disparando=true; },()=>{ disparando=false; }),K.botonTactil("🚀",()=>{ fijando=true; fijados=[]; fijaT=0.3; },soltarMisiles,24,116),K.botonTactil("🔥",()=>{ jetTactil=true; },()=>{ jetTactil=false; },116,24),K.botonTactil("💨",()=>{ dashTactil=true; },()=>{ dashTactil=false; },116,116),K.botonTactil("🎥",()=>{ camTactil=true; },()=>{ camTactil=false; },208,24)];
-function botones(on){ if(K.tactil) bts.forEach(b=>b.style.display=on?"block":"none"); }
-juegoUI(false); pintaYo(); ponHolo(); panel("pInicio");
+function botones(on){ bts.forEach(b=>b.style.display=on&&K.tactil?"block":"none"); }
+function ponControl(t){ K.tactil=t; try{ localStorage.setItem("mk3_control",t?"tactil":"teclado"); }catch(e){} $("pControl").style.display="none"; $("bControl").textContent="🎮 CONTROL: "+(t?"👆 TÁCTIL":"⌨️ TECLADO")+" · CAMBIAR"; botones(estado==="jugando"); K.tono(700,0.06,"sine",0.04,1.3); }
+function preguntaControl(){ let ant=""; try{ ant=localStorage.getItem("mk3_control")||""; }catch(e){} $("bTeclado").className="hb"+(ant==="tactil"?" sec":""); $("bTactilSel").className="hb"+(ant==="tactil"?"":" sec"); $("pControl").style.display="flex"; }
+$("bTeclado").onclick=()=>ponControl(false); $("bTactilSel").onclick=()=>ponControl(true); $("bControl").onclick=preguntaControl;
+/* con teclado, los toques en la pantalla no mueven nada mientras juegas */
+["pointerdown","pointermove","pointerup"].forEach(ev=>addEventListener(ev,e=>{ if(!K.tactil&&e.pointerType==="touch"&&estado==="jugando"&&e.target.tagName!=="BUTTON") e.stopImmediatePropagation(); },true));
+juegoUI(false); pintaYo(); ponHolo(); panel("pInicio"); preguntaControl();
 </script>
 </body></html>
