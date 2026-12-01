@@ -146,15 +146,19 @@ const MECAS={
   bastion:{nom:"BASTIÓN",desc:"Tanque pesado. Cañonazos que explotan.",vida:160,vel:7,dash:18,cad:0.5,dano:8,vb:95,mis:3,md:8,jet:0.7,esc:1.15,r:2.1,area:4},
   vector:{nom:"VECTOR",desc:"Láser doble + misiles. Premio por tener cuenta EDTU.",vida:135,vel:11,dash:28,cad:0.1,dano:2.5,vb:150,mis:6,md:7,jet:1.2,esc:1,r:1.8,cuenta:true},
   titan:{nom:"TITÁN",desc:"Gigante con dos cañones y linterna enorme.",vida:240,vel:6.5,dash:16,cad:0.32,dano:6.5,vb:100,mis:4,md:9,jet:0.6,esc:1.45,r:2.6,area:3,titan:true},
+  coloso:{nom:"COLOSO",desc:"El más grande. Dos morteros gigantes en los hombros.",vida:300,vel:5.5,dash:14,cad:0.6,dano:12,vb:90,mis:4,md:10,jet:0.55,esc:1.7,r:2.9,area:5,titan:true},
+  goliat:{nom:"GOLIAT",desc:"Titán lanzamisiles: 12 misiles de una vez.",vida:270,vel:6,dash:16,cad:0.4,dano:5,vb:100,mis:12,md:8,jet:0.65,esc:1.55,r:2.7,area:3,titan:true},
+  mamut:{nom:"MAMUT",desc:"Ametralladoras giratorias en los dos brazos.",vida:290,vel:5.5,dash:15,cad:0.06,dano:1.6,vb:140,mis:3,md:8,jet:0.6,esc:1.6,r:2.8,titan:true},
+  trueno:{nom:"TRUENO",desc:"Titán veloz con antenas de rayos.",vida:220,vel:9,dash:30,cad:0.25,dano:5,vb:130,mis:4,md:9,jet:1.4,esc:1.4,r:2.5,area:2.5,titan:true},
   pro:{nom:"MK3 PRO",desc:"El mecha del creador: lo mejor en todo. Energía y misiles infinitos.",vida:260,vel:19,dash:52,cad:0.055,dano:3.6,vb:190,mis:8,md:9,jet:2,esc:1.1,r:1.9,pro:true,area:2.5}
 };
 Object.values(MECAS).forEach(m=>m.vida*=4);
-const ORDEN=["rayo","halcon","bastion","titan","vector","pro"], COLORES=["#3a6ad8","#d83a3a","#2fbf5a","#d8b23a","#a03ad8","#e8e8f0","#20d0d0","#ff7a1a"];
+const ORDEN=["rayo","halcon","bastion","titan","coloso","goliat","mamut","trueno","vector","pro"], COLORES=["#3a6ad8","#d83a3a","#2fbf5a","#d8b23a","#a03ad8","#e8e8f0","#20d0d0","#ff7a1a"];
 const HOLO=new THREE.MeshBasicMaterial({color:0x5fe8ff,transparent:true,opacity:0.14,blending:THREE.AdditiveBlending,depthWrite:false});
 const HOLO_L=new THREE.LineBasicMaterial({color:0x9ff6ff,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false});
 const HOLO_LO=new THREE.LineBasicMaterial({color:0xffe27a,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false});
-function hacerMeca(tipo,color,holo,fuegoCol){ const titan=tipo==="titan"; if(titan) tipo="bastion";
-  const g=new THREE.Group(), u={tipo:titan?"titan":tipo}; const c1=new THREE.Color(color).getHex(), pro=tipo==="pro", c2=pro?0x1a1d26:tipo==="bastion"?0x4a4a52:0xd8d8e0, oscuro=0x2a2e36;
+function hacerMeca(tipo,color,holo,fuegoCol){ const real=MECAS[tipo]?tipo:"halcon", titan=!!MECAS[real].titan; tipo=titan?"bastion":real;
+  const g=new THREE.Group(), u={tipo:real}; const c1=new THREE.Color(color).getHex(), pro=tipo==="pro", c2=pro?0x1a1d26:tipo==="bastion"?0x4a4a52:0xd8d8e0, oscuro=0x2a2e36;
   const neon=pro?0xff3346:tipo==="vector"?0xd86bff:null, lin=holo?(pro?HOLO_LO:HOLO_L):neon?new THREE.LineBasicMaterial({color:neon}):null;
   const pieza=(geo,col,padre,x,y,z,brilla)=>{ let m; if(holo){ m=new THREE.Mesh(geo,HOLO); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),lin)); }
     else { m=new THREE.Mesh(geo,brilla?new THREE.MeshBasicMaterial({color:brilla}):new THREE.MeshLambertMaterial({color:col})); if(lin&&!brilla&&geo.type==="BoxGeometry") m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),lin)); }
@@ -204,7 +208,12 @@ function hacerMeca(tipo,color,holo,fuegoCol){ const titan=tipo==="titan"; if(tit
   TOB.forEach(([x,ty,tz])=>{ u.toberas.push(pieza(Cy(0.22,0.32,0.5,10),oscuro,g,x,ty,tz)); pieza(new THREE.TorusGeometry(0.27,0.04,5,14),0,g,x,ty-0.25,tz,cJet).rotation.x=Math.PI/2; const fy=ty-0.25, x0=x, z0=tz;
     [[0.3,2.6,cJet,0.7],[0.14,1.5,0xffffff,0.95]].forEach(([r,L,c,o])=>{ const geo=new THREE.ConeGeometry(r,L,10,1,true); geo.translate(0,L/2,0); const fl=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})); fl.rotation.x=Math.PI; fl.position.set(x0,fy,z0); fuego.add(fl); u.llamas.push(fl); });
     const bri=new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8),new THREE.MeshBasicMaterial({color:cJet,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending,depthWrite:false})); bri.position.set(x0,fy-0.15,z0); fuego.add(bri); u.llamas.push(bri); });
-  if(titan){ pieza(Cy(0.5,0.55,3.4),oscuro,u.armas[0],0,-0.5,-1.3).rotation.x=Math.PI/2; pieza(B(1.3,1.3,1.2),c1,u.armas[0],0,-0.5,0.1);
+  if(real==="coloso"){ [-1,1].forEach(sx=>{ const m=pieza(Cy(0.5,0.62,2.6,12),oscuro,u.torso,sx*1.5,3.9,0.7); m.rotation.x=-0.55; pieza(new THREE.TorusGeometry(0.55,0.08,6,16),0,m,0,1.3,0,0xff8a1a).rotation.x=Math.PI/2; pieza(B(1.2,0.9,1.4),c1,u.torso,sx*1.5,3.0,0.4); }); pieza(B(3.0,1.0,0.3),c1,u.torso,0,0.6,-1.55); }
+  if(real==="goliat"){ [-1,1].forEach(sx=>{ const pod=pieza(B(1.7,1.5,1.9),c1,u.torso,sx*1.55,3.5,0.2); for(let i=0;i<12;i++) pieza(Cy(0.13,0.13,0.08,8),0,pod,((i%4)-1.5)*0.36,(Math.floor(i/4)-1)*0.4,-0.97,0xff2030).rotation.x=Math.PI/2; }); }
+  if(real==="mamut"){ u.armas.forEach(ar=>{ const rot=new THREE.Group(); rot.position.set(0,-1.1,-1.7); ar.add(rot); for(let k=0;k<6;k++){ const a=k*Math.PI/3; pieza(Cy(0.09,0.09,2.8,6),oscuro,rot,Math.cos(a)*0.3,Math.sin(a)*0.3,0).rotation.x=Math.PI/2; } pieza(Cy(0.45,0.45,0.4,12),c1,rot,0,0,1.3).rotation.x=Math.PI/2; (u.rotores=u.rotores||[]).push(rot); }); pieza(B(2.2,1.4,1.2),oscuro,u.torso,0,1.6,1.9); }
+  if(real==="trueno"){ [-1,1].forEach(sx=>{ pieza(Cy(0.06,0.09,3.2,6),oscuro,u.torso,sx*1.0,4.3,0.6); pieza(new THREE.SphereGeometry(0.3,10,8),0,u.torso,sx*1.0,5.95,0.6,0xd86bff); const ala=pieza(B(0.15,2.2,1.6),c1,u.torso,sx*2.1,2.6,1.0); ala.rotation.z=sx*0.5; pieza(B(0.08,1.6,0.06),0,u.torso,sx*0.7,1.3,-1.43,0xd86bff); }); }
+  if(titan&&real!=="mamut"){ pieza(Cy(0.5,0.55,3.4),oscuro,u.armas[0],0,-0.5,-1.3).rotation.x=Math.PI/2; pieza(B(1.3,1.3,1.2),c1,u.armas[0],0,-0.5,0.1); }
+  if(titan){
     [-1,1].forEach(s=>{ pieza(B(0.5,1.3,0.5),c1,u.torso,s*1.3,3.3,0.7); pieza(new THREE.ConeGeometry(0.3,1.1,6),oscuro,u.torso,s*2.4,3.0,0).rotation.z=-s*0.7; pieza(B(0.18,0.18,0.06),0,u.torso,s*1.25,2.2,-1.45,0xffd12e); });
   }
   { const Lr=titan?0.52:0.3, Ly=titan?1.6:pro?0.35:P[1]*0.55, Lz=-P[2]/2-(titan?0.2:0.1), Ls=titan?1:0.75;
@@ -212,9 +221,9 @@ function hacerMeca(tipo,color,holo,fuegoCol){ const titan=tipo==="titan"; if(tit
     if(!holo){ const piv=new THREE.Group(); piv.position.set(0,Ly,Lz-0.25); piv.rotation.y=Math.PI; u.torso.add(piv); u.hazPiv=piv; const geo=new THREE.ConeGeometry(10*Ls,75*Ls,24,1,true); geo.translate(0,-37.5*Ls,0); geo.rotateX(-Math.PI/2);
       u.haz=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xfff2c0,transparent:true,opacity:0.17,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false})); u.haz.visible=false; piv.add(u.haz);
       u.brilloL=new THREE.Mesh(new THREE.SphereGeometry(Lr*2.1,12,8),new THREE.MeshBasicMaterial({color:0xfff6d8,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false})); u.brilloL.position.set(0,Ly,Lz-0.3); u.brilloL.visible=false; u.torso.add(u.brilloL); u.luz=true; } }
-  g.scale.setScalar(MECAS[titan?"titan":tipo].esc); g.userData=u; escena.add(g); return g; }
+  g.scale.setScalar(MECAS[real].esc); g.userData=u; escena.add(g); return g; }
 function animar(g,paso,moviendo,yaw,pitch,t){ const u=g.userData, a=moviendo?Math.sin(paso)*0.5:0; u.piernas[0].rotation.x=a; u.piernas[1].rotation.x=-a; g.rotation.y=yaw; u.armas.forEach(b=>b.rotation.x=pitch||0); u.cadera.position.y=3.6+Math.abs(Math.sin(paso))*0.1*(moviendo?1:0);
-  if(u.halo){ u.halo.rotation.z=t*1.5; const hs=1+Math.sin(t*2.5)*0.04; u.halo.scale.set(hs,hs,1); } if(u.nucleo) u.nucleo.rotation.z=-t*3; if(u.orbes) u.orbes.forEach((o,k)=>{ const a2=t*2.2+k*2.09; o.position.set(Math.cos(a2)*3.4,4.5+Math.sin(t*3+k)*0.8,Math.sin(a2)*3.4); }); if(u.fuego.visible||(u.turbo&&u.turbo.visible)) u.llamas.forEach(l=>{ l.scale.set(0.85+Math.random()*0.3,0.7+Math.random()*0.7,0.85+Math.random()*0.3); }); }
+  if(u.halo){ u.halo.rotation.z=t*1.5; const hs=1+Math.sin(t*2.5)*0.04; u.halo.scale.set(hs,hs,1); } if(u.nucleo) u.nucleo.rotation.z=-t*3; if(u.rotores) u.rotores.forEach(r=>{ r.rotation.z=t*14; }); if(u.orbes) u.orbes.forEach((o,k)=>{ const a2=t*2.2+k*2.09; o.position.set(Math.cos(a2)*3.4,4.5+Math.sin(t*3+k)*0.8,Math.sin(a2)*3.4); }); if(u.fuego.visible||(u.turbo&&u.turbo.visible)) u.llamas.forEach(l=>{ l.scale.set(0.85+Math.random()*0.3,0.7+Math.random()*0.7,0.85+Math.random()*0.3); }); }
 function bocaDe(g,i){ return g.userData.armas[i].localToWorld(g.userData.armas[i].userData.boca.clone()); }
 function tinte(g,hex){ g.traverse(o=>{ if(o.isMesh&&o.material.emissive) o.material.emissive.setHex(hex); }); }
 /* =================== cabina: vista desde adentro del mecha (mantener C o 🎥) =================== */
@@ -246,7 +255,7 @@ function armaCabina(tipo,color){ if(cabina.userData.arma) cabina.remove(cabina.u
   piezaCab(new THREE.BoxGeometry(0.34,0.3,0.8),tipo==="pro"?0x2c313d:OSC,0,0,0.15,null,null,a); piezaCab(new THREE.BoxGeometry(0.36,0.025,0.5),tipo==="pro"?0xff2a3a:c1,0,0.16,0.1,null,null,a); piezaCab(new THREE.BoxGeometry(0.2,0.06,0.06),0,-0.1,0.17,0.3,0x5fe8ff,null,a);
   if(tipo==="pro"){ for(let k=0;k<7;k++){ const an=k*Math.PI/3, rr=k?0.085:0, x=Math.cos(an)*rr, y=Math.sin(an)*rr; cil(0.035,0.9,0x23272f,x,y,-0.55); const p=piezaCab(new THREE.ConeGeometry(0.035,0.1,8),0,x,y,-1.05,0xff2030,null,a); p.rotation.x=-Math.PI/2; } piezaCab(new THREE.BoxGeometry(0.02,0.03,0.7),0,0.18,0.02,-0.2,0x3aa8ff,null,a); }
   else if(tipo==="vector"){ [-0.06,0.06].forEach(x=>{ cil(0.03,0.95,OSC,x,0,-0.6); piezaCab(new THREE.SphereGeometry(0.035,8,6),0,x,0,-1.08,0xd86bff,null,a); }); }
-  else if(tipo==="bastion"||tipo==="titan"){ cil(0.11,0.9,OSC,0,0,-0.55); cil(0.13,0.12,c1,0,0,-0.95); if(tipo==="titan"){ cil(0.09,0.8,OSC,-0.26,0.02,-0.5); cil(0.11,0.1,c1,-0.26,0.02,-0.88); } }
+  else if(tipo==="bastion"||(MECAS[tipo]&&MECAS[tipo].titan)){ cil(0.11,0.9,OSC,0,0,-0.55); cil(0.13,0.12,c1,0,0,-0.95); if(MECAS[tipo]&&MECAS[tipo].titan){ cil(0.09,0.8,OSC,-0.26,0.02,-0.5); cil(0.11,0.1,c1,-0.26,0.02,-0.88); } }
   else if(tipo==="rayo"){ cil(0.04,1.0,OSC,0,0,-0.6); }
   else { cil(0.07,0.85,OSC,0,0,-0.5); [-0.08,0.08].forEach(x=>cil(0.02,0.7,0x0b0c10,x,0.09,-0.45)); }
   a.userData.base=a.position.clone(); }
@@ -499,7 +508,7 @@ function pintaHangar(){ $("hNombre").value=perfil.nom; $("hFoto").innerHTML=foto
   $("hColores").innerHTML=COLORES.map(c=>"<span data-c='"+c+"' style='background:"+c+"' class='"+(c===perfil.color?"sel":"")+"'></span>").join("");
   $("hMecas").innerHTML=ORDEN.map(t=>{ const m=MECAS[t], ok=puedeUsar(t); const bar=(n,v)=>"<div>"+n+"</div><div class='stat'><i style='width:"+Math.min(100,v*100)+"%'></i></div>";
     return "<div class='meca "+(t===perfil.meca?"sel ":"")+(ok?"":"lock")+"' data-t='"+t+"'>"+(m.pro?"<span class='tag'>👑 CREADOR</span>":m.cuenta?"<span class='tag'>⭐ CUENTA</span>":"")+"<b>"+m.nom+"</b><div style='margin:4px 0 6px;color:#a8eaff;font-family:Segoe UI'>"+(ok?m.desc:m.pro?"🔒 Exclusivo del creador de EDTU":"🔒 Crea una cuenta EDTU para desbloquearlo")+"</div>"+
-      bar("BLINDAJE",m.vida/1040)+bar("VELOCIDAD",m.vel/19)+bar("DAÑO",m.dano/m.cad/65)+bar("MISILES",m.mis/8)+"</div>"; }).join("");
+      bar("BLINDAJE",m.vida/1300)+bar("VELOCIDAD",m.vel/19)+bar("DAÑO",m.dano/m.cad/65)+bar("MISILES",m.mis/8)+"</div>"; }).join("");
   [...$("hColores").children].forEach(s=>s.onclick=()=>{ perfil.color=s.dataset.c; guardaPerfil(); pintaHangar(); ponHolo(); });
   const FUEGOS=["","#8fd0ff","#3bff8a","#ff3b5c","#d86bff","#ffd12e","#ffffff","#20d0d0","#ff2ad8"];
   $("hFuegos").innerHTML=FUEGOS.map(c=>"<span data-c='"+c+"' title='"+(c?c:"normal")+"' style='background:"+(c||"linear-gradient(135deg,#ff8a2a,#8fd0ff)")+"' class='"+(c===(perfil.fuego||"")?"sel":"")+"'></span>").join("");
@@ -542,6 +551,8 @@ function nuevoYo(p){ st=MECAS[perfil.meca]; if(yoM) escena.remove(yoM); yoM=hace
   yo={p:p.clone(),vy:0,vida:st.vida,energia:100,cad:0,lado:0,mis:st.mis,misT:0,suelo:true,paso:0,muerto:false,revive:0,inv:2,K:0,D:0}; ver.yaw=Math.atan2(p.x,p.z); ver.pitch=-0.05; }
 function empezarOffline(){ salirRed(); construirMapa(perfil.mapa||"gigante"); modo="offline"; limpiar(); panel(""); juegoUI(true); nuevoYo(V3(0,0,20)); ronda=0; puntos=0; rotos=0; pausa=0; estado="jugando"; ver.bloquear(); nuevaRonda(); }
 function nuevaRonda(){ ronda++; fxEscaneo(); const n=Math.min(5,1+Math.floor((ronda+1)/2)); const tipos=["rayo","halcon","bastion"];
+  if(ronda%3===0){ const TT=["titan","goliat","mamut","trueno","coloso"], t=TT[(ronda/3-1)%TT.length], s=MECAS[t]; const a=Math.random()*Math.PI*2, p=V3(Math.max(-A+20,Math.min(A-20,yo.p.x+Math.cos(a)*80)),110,Math.max(-A+20,Math.min(A-20,yo.p.z+Math.sin(a)*80)));
+    const g=hacerMeca(t,0x6a1a1a,false), hp=s.vida*(0.35+ronda*0.03); enemigos.push({g,t,s,p,vy:-50,hp,max:hp,cad:2.5,misCad:6,lado:1,ladoT:2,paso:0,golpe:0,salto:5,ang:0,cayendo:true,c:4*s.esc}); setTimeout(()=>K.aviso("⚠ JEFE: "+s.nom,"#ff3b5c",2.2),400); }
   for(let i=0;i<n;i++){ const t=tipos[(ronda+i)%3], s=MECAS[t]; let p=null; for(let k=0;k<30&&!p;k++){ const a=Math.random()*Math.PI*2, r=60+Math.random()*35, x=Math.max(-A+15,Math.min(A-15,yo.p.x+Math.cos(a)*r)), z=Math.max(-A+15,Math.min(A-15,yo.p.z+Math.sin(a)*r)); if(libre(x,z,3)) p=V3(x,90+i*8,z); } if(!p) p=V3(yo.p.x+70,90,yo.p.z);
     const g=hacerMeca(t,0x8a2a2a,false), hp=s.vida*(0.55+ronda*0.08);
     enemigos.push({g,t,s,p,vy:-50,hp,max:hp,cad:2+Math.random(),misCad:7+Math.random()*4,lado:Math.random()<0.5?1:-1,ladoT:2,paso:0,golpe:0,salto:3+Math.random()*3,ang:0,cayendo:true,c:4*s.esc}); }
