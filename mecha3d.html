@@ -693,7 +693,23 @@ function hud(){ if(!yo) return; K.llenar("vidaB",yo.vida/st.vida); K.llenar("ene
   if(modo==="offline"){ K.pon("modoT","RONDA "+ronda); K.pon("puntosT","⭐ "+puntos); eneB.innerHTML=enemigos.filter(e=>!e.cayendo).map(e=>"<div><i style='width:"+Math.max(0,e.hp/e.max*100)+"%'></i></div>").join(""); }
   else { const r=Math.max(0,Math.ceil(reloj)); const lid=tablaOnline()[0]; K.pon("modoT","⏱ "+Math.floor(r/60)+":"+String(r%60).padStart(2,"0")); K.pon("puntosT","💥 "+yo.K+" · 🏆 "+(lid?lid.nom+" "+lid.K:"")+"/"+META); }
   K.pon("misT",(st.pro?"🚀 ∞":"🚀 "+yo.mis)+(fijando?" · fijando "+fijados.length:"")); }
-function puntoMira(){ const ray=new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(),cam); ray.far=400; const objs=[...solidos,...blancos().map(b=>b.g)]; const h=ray.intersectObjects(objs,true)[0]; return h?h.point:ray.ray.at(400,V3()); }
+function puntoMira(){ const ray=new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(),cam); ray.far=400;
+  let tMejor=400, punto=null; const h=ray.intersectObjects(solidos,true)[0]; if(h){ tMejor=h.distance; punto=h.point; }
+  const o=ray.ray.origin, d=ray.ray.direction;
+  for(const q of blancos()){ const r=(MECAS[q.t||q.me]||{r:1.8}).r, y0=q.p.y, y1=q.p.y+(q.c||4)*1.8, ox=o.x-q.p.x, oz=o.z-q.p.z, a=d.x*d.x+d.z*d.z; let t1, t2;
+    if(a>1e-6){ const bq=ox*d.x+oz*d.z, cc=ox*ox+oz*oz-r*r, disc=bq*bq-a*cc; if(disc<0) continue; const sq=Math.sqrt(disc); t1=(-bq-sq)/a; t2=(-bq+sq)/a; }
+    else { if(ox*ox+oz*oz>r*r) continue; t1=-1e9; t2=1e9; }
+    if(Math.abs(d.y)>1e-6){ let ya=(y0-o.y)/d.y, yb=(y1-o.y)/d.y; if(ya>yb){ const k=ya; ya=yb; yb=k; } t1=Math.max(t1,ya); t2=Math.min(t2,yb); } else if(o.y<=y0||o.y>=y1) continue;
+    t1=Math.max(t1,0); if(t2<=t1||t1>=tMejor) continue;
+    /* se apunta al medio del cuerpo (no al borde), así las dos balas entran seguro */
+    tMejor=t1; punto=ray.ray.at((t1+t2)/2,V3()); }
+  return punto||ray.ray.at(400,V3()); }
+/* 2) los cañones giran hacia la mira: lejos casi derechos, cerca se cierran para llegar justo a la mira */
+function apuntarArmas(){ if(!yo||yo.muerto||estado!=="jugando") return; const m=puntoMira();
+  if(vistaCab){ cam.updateMatrixWorld(true); [cabina.userData.arma,cabina.userData.arma2].forEach(ar=>{ if(!ar) return; const l=cam.worldToLocal(m.clone()), dx=l.x-ar.position.x, dy=l.y-ar.position.y, dz=l.z-ar.position.z; if(dz>-0.6) return;
+      const gy=Math.max(-0.6,Math.min(0.6,Math.atan2(-dx,-dz))), gx=Math.max(-0.4,Math.min(0.4,Math.atan2(dy,Math.hypot(dx,dz))));
+      ar.rotation.y+=(gy-ar.rotation.y)*0.35; ar.rotation.x+=(gx-ar.rotation.x)*0.35; }); }
+  else if(yoM){ yoM.updateMatrixWorld(true); yoM.userData.armas.forEach(ar=>{ const l=ar.parent.worldToLocal(m.clone()), dx=l.x-ar.position.x, dz=l.z-ar.position.z; const gy=dz<-1?Math.max(-0.5,Math.min(0.5,Math.atan2(-dx,-dz))):0; ar.rotation.y+=(gy-ar.rotation.y)*0.35; }); } }
 function blancos(){ return modo==="offline"?enemigos.filter(e=>!e.muerto&&!e.cayendo):Object.values(RED.otros).filter(o=>!o.m&&o.g.visible); }
 
 /* =================== efectos =================== */
@@ -707,14 +723,14 @@ function feed(txt){ const d=document.createElement("div"); d.innerHTML=txt; $("f
 
 /* =================== disparos =================== */
 function bala(ini,dir,velo,quien,extra){ const pro=extra&&extra.pro, m=new THREE.Mesh(extra&&extra.grande?geoTrazaG:geoTraza,matsBala[pro?"pro":quien]); m.position.copy(ini); const v=dir.clone().normalize().multiplyScalar(velo); m.lookAt(ini.clone().add(v)); escena.add(m); balas.push(Object.assign({m,p:ini.clone(),v,quien,t:1.8},extra)); }
-function disparar(){ if(yo.cad>0||yo.muerto) return; yo.cad=st.cad; yo.lado=1-yo.lado; const ar=cabina.userData.arma; let ini; if(vistaCab&&ar){ ar.updateWorldMatrix(true,false); ini=ar.localToWorld(V3(0,0,-1.2)); if(st.area&&!st.pro) flashCab(); } else ini=bocaDe(yoM,st.nom==="BASTIÓN"?1:yo.lado); const meta=puntoMira(); const dir=meta.sub(ini);
+function disparar(){ if(yo.cad>0||yo.muerto) return; yo.cad=st.cad; yo.lado=1-yo.lado; const ar=cabina.userData.arma; let ini; if(vistaCab&&ar){ ar.updateWorldMatrix(true,false); ini=ar.localToWorld(V3(0,0,-1.2)); if(st.area&&!st.pro) flashCab(); } else ini=bocaDe(yoM,st.nom==="BASTIÓN"?1:yo.lado); const meta=puntoMira(); const dir=meta.sub(ini); { const fw=cam.getWorldDirection(V3()); if(dir.dot(fw)<0.2*dir.length()) dir.copy(fw); }
   bala(ini,dir,st.vb,"yo",{dano:st.dano,area:st.area,pro:st.pro,grande:!!st.area&&!st.pro}); fxDisparo(ini,ar); if(!vistaCab&&st.area&&!st.pro) fogonazo(ini,0x9ff6ff); if(RED.on) RED.tiros.push([ini.x,ini.y,ini.z,dir.x,dir.y,dir.z].map(n=>Math.round(n*10)/10).concat([st.area?1:0]));
   if(st.pro) disparo2(); K.tono(st.area?120:st.pro?420:260,st.area?0.25:0.06,"square",st.area?0.07:0.035,st.area?0.3:0.5); if(st.area&&!st.pro) temblor=Math.max(temblor,0.15); }
 function disparo2(){ const a2=cabina.userData.arma2, u=yoM&&yoM.userData; let ini; if(u&&u.gat) u.gatFuego=0.3; if(a2) a2.userData.gatFuego=0.3;
   if(vistaCab&&a2){ a2.updateWorldMatrix(true,false); ini=a2.localToWorld(V3(0,0,-1.15)); }
   else if(u&&u.boca2){ u.boca2.updateWorldMatrix(true,false); ini=u.boca2.localToWorld(V3(0,0,-2)); }
   else return;
-  const dir=puntoMira().sub(ini); bala(ini,dir,st.vb,"yo",{dano:st.dano,area:st.area,pro:true,grande:false}); casquillo(ini,a2);
+  const dir=puntoMira().sub(ini); { const fw=cam.getWorldDirection(V3()); if(dir.dot(fw)<0.2*dir.length()) dir.copy(fw); } bala(ini,dir,st.vb,"yo",{dano:st.dano,area:st.area,pro:true,grande:false}); casquillo(ini,a2);
   if(RED.on) RED.tiros.push([ini.x,ini.y,ini.z,dir.x,dir.y,dir.z].map(n=>Math.round(n*10)/10).concat([st.area?1:0])); }
 function lanzarMisiles(origen,blancosM,quien,n,dano,red){ for(let k=0;k<n;k++){ const b=blancosM[k%blancosM.length]; const ini=origen.clone().add(V3((Math.random()-0.5)*2,6.8,0));
   const m=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,1.2,6),new THREE.MeshBasicMaterial({color:quien==="yo"?0xffffff:0xff8a1a})); m.geometry.rotateX(Math.PI/2); m.position.copy(ini); escena.add(m);
@@ -1063,7 +1079,7 @@ K.bucle(dt=>{ dt=fxTiempo(dt);
   /* cámara */
   let foco; cabina.visible=false;
   if(estado==="jugando"&&(K.tecla.c||camTactil)){ cHold+=dt; if(cHold>0.45&&!cHecho){ cHecho=true; cambiaVista(); } } else { cHold=0; cHecho=false; }
-  if(yo&&estado!=="menu"){ yoM.position.copy(yo.p); animar(yoM,yo.paso,true,ver.yaw,-ver.pitch*0.5,t); if(yo.inv>0&&!yo.muerto) yoM.visible=Math.floor(t*12)%2===0; else yoM.visible=!yo.muerto; if(vistaCab&&!yo.muerto){ yoM.visible=false; cabina.visible=estado==="jugando"; const ar=cabina.userData.arma; if(ar) ar.position.set(ar.userData.base.x,ar.userData.base.y+(yo.paso?Math.sin(yo.paso*2)*0.006:0),ar.userData.base.z); const a2=cabina.userData.arma2; if(a2&&a2.userData.gir) { const G=a2.userData; const dtg=Math.min(0.1,Math.max(0,t-(G.gatT||t))); G.gatT=t; G.gatFuego=Math.max(0,(G.gatFuego||0)-dtg); const meta=G.gatFuego>0?30:0; G.gatVel=(G.gatVel||0)+(meta-(G.gatVel||0))*Math.min(1,dtg*(meta?7:1.3)); a2.userData.gir.rotation.z+=G.gatVel*dtg; } if(a2) a2.position.set(a2.userData.base.x,a2.userData.base.y+(yo.paso?Math.sin(yo.paso*2+1)*0.006:0),a2.userData.base.z); }
+  if(yo&&estado!=="menu"){ yoM.position.copy(yo.p); animar(yoM,yo.paso,true,ver.yaw,-ver.pitch*0.5,t); apuntarArmas(); if(yo.inv>0&&!yo.muerto) yoM.visible=Math.floor(t*12)%2===0; else yoM.visible=!yo.muerto; if(vistaCab&&!yo.muerto){ yoM.visible=false; cabina.visible=estado==="jugando"; const ar=cabina.userData.arma; if(ar) ar.position.set(ar.userData.base.x,ar.userData.base.y+(yo.paso?Math.sin(yo.paso*2)*0.006:0),ar.userData.base.z); const a2=cabina.userData.arma2; if(a2&&a2.userData.gir) { const G=a2.userData; const dtg=Math.min(0.1,Math.max(0,t-(G.gatT||t))); G.gatT=t; G.gatFuego=Math.max(0,(G.gatFuego||0)-dtg); const meta=G.gatFuego>0?30:0; G.gatVel=(G.gatVel||0)+(meta-(G.gatVel||0))*Math.min(1,dtg*(meta?7:1.3)); a2.userData.gir.rotation.z+=G.gatVel*dtg; } if(a2) a2.position.set(a2.userData.base.x,a2.userData.base.y+(yo.paso?Math.sin(yo.paso*2+1)*0.006:0),a2.userData.base.z); }
     const f=ver.adelante(), r=ver.derecha(), e=st.esc; if(yo.muerto&&modo==="online"){ const a=t*0.4; cam.position.set(yo.p.x+Math.cos(a)*22,yo.p.y+12,yo.p.z+Math.sin(a)*22); cam.lookAt(yo.p.x,yo.p.y+3,yo.p.z); }
     else if(vistaCab){ cam.position.copy(yo.p).addScaledVector(f,0.7*e).add(V3(0,6.6*e+Math.abs(Math.sin(yo.paso))*0.07,0)); cam.rotation.set(ver.pitch,ver.yaw,0,"YXZ"); }
     else { cam.position.copy(yo.p).addScaledVector(f,-11*e).addScaledVector(r,2.6*e).add(V3(0,(7.2-ver.pitch*6)*e,0)); cam.rotation.set(ver.pitch-0.12,ver.yaw,0,"YXZ"); }
