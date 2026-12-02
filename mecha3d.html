@@ -1002,6 +1002,7 @@ function entrarSala(codigo,host){ salirRed(); RED.host=host; RED.codigo=codigo; 
     RED.ch=ch;
     ch.on("presence",{event:"sync"},pintaSala);
     ch.on("broadcast",{event:"s"},({payload})=>recibe(payload));
+    ch.on("broadcast",{event:"fin"},({payload})=>{ if(RED.partida&&estado==="jugando") finOnline(payload); });
     ch.on("broadcast",{event:"inicio"},({payload})=>{ if(!RED.host) iniciarOnline(payload); });
     ch.subscribe(s=>{ if(s==="SUBSCRIBED"){ RED.on=true; ch.track(presencia()); $("salaEstado").textContent=host?"Escaneando jugadores… comparte el código":"Buscando al anfitrión…"; if(!host) setTimeout(()=>{ if(RED.ch===ch&&!hostPresente()){ salirRed(); panel("pUnirse"); $("msgUnirse").textContent="No encontré ninguna sala con el código "+codigo+"."; } },6000); }
       else if(s==="SIN_SERVIDOR"){ RED.sinWS=true; entrarSala(codigo,host); }
@@ -1040,9 +1041,14 @@ function tablaOnline(){ const filas=[{id:RED.id,nom:perfil.nom,K:yo?yo.K:0,D:yo?
 function htmlTabla(echa){ return "<table class='tab'><tr><th>#</th><th>PILOTO</th><th>MECHA</th><th>BAJAS</th><th>CAÍDAS</th>"+(echa?"<th></th>":"")+"</tr>"+tablaOnline().map((f,i)=>"<tr class='"+(f.yo?"yo":"")+"'><td>"+(i+1)+"</td><td>"+f.nom+"</td><td>"+(MECAS[f.me]||{}).nom+"</td><td>"+f.K+"</td><td>"+f.D+"</td>"+(echa?"<td>"+(f.yo?"":"<button class='echar' data-id='"+f.id+"'>✖</button>")+"</td>":"")+"</tr>").join("")+"</table>"; }
 function botonesEchar(el){ el.querySelectorAll(".echar").forEach(b=>b.onclick=()=>echar(b.dataset.id)); }
 function echar(id){ if(!RED.host||!RED.ch||!RED.ch.echar) return; const m=miembros().find(x=>x.id===id)||RED.otros[id]; const nom=m?limpiaNombre(m.nom):"este jugador"; if(!confirm("¿Sacar a "+nom+" de la sala?")) return; RED.ch.echar(id); K.aviso("✖ "+nom+" FUE SACADO","#ff3b5c",1.6); if(RED.otros[id]){ escena.remove(RED.otros[id].g); delete RED.otros[id]; } if(estado==="fin"){ $("finTabla").innerHTML=htmlTabla(true); botonesEchar($("finTabla")); } }
-function finOnline(){ fxFuegos(); estado="fin"; RED.partida=false; try{ RED.ch.track(presencia()); }catch(e){} try{ document.exitPointerLock(); }catch(e){} const t=tablaOnline(), g=t[0]; juegoUI(false); mesa.visible=false;
-  $("finTit").textContent=g&&g.yo?"🏆 ¡GANASTE!":"🏁 FIN DE LA PARTIDA"; $("finSub").textContent=g?"Ganador: "+g.nom+" con "+g.K+" bajas":""; $("finTabla").innerHTML=htmlTabla(RED.host&&RED.ws); botonesEchar($("finTabla"));
-  $("bOtra").style.display=RED.host?"block":"none"; $("finEspera").textContent=RED.host?"":"Esperando que el anfitrión inicie otra partida…"; panel("pFin"); }
+function finOnline(aviso){ if(!RED.partida) return; let g;
+  if(aviso&&aviso.g){ g=aviso.g; (aviso.t||[]).forEach(([id,k,d])=>{ if(id===RED.id&&yo){ yo.K=Math.max(yo.K,k); yo.D=Math.max(yo.D,d); } else if(RED.otros[id]){ const o=RED.otros[id]; o.K=Math.max(o.K||0,k); o.D=Math.max(o.D||0,d); } }); }
+  else { const tb=tablaOnline(), f=tb[0]; g=f?{id:f.id,nom:f.nom,K:f.K}:null; enviar("fin",{g,t:tb.map(x=>[x.id,x.K,x.D])}); }
+  fxFuegos(); estado="fin"; RED.partida=false; try{ RED.ch.track(presencia()); }catch(e){} try{ document.exitPointerLock(); }catch(e){} juegoUI(false); mesa.visible=false;
+  $("finTit").textContent=g&&g.id===RED.id?"🏆 ¡GANASTE!":"🏁 FIN DE LA PARTIDA"; $("finSub").textContent=g?"Ganador: "+limpiaNombre(g.nom)+" con "+g.K+" bajas":"";
+  const n=RED.finN=(RED.finN||0)+1; let cuenta=6; const tic=()=>{ if(RED.finN!==n||estado!=="fin"||!RED.ch) return; if(cuenta<=0){ const enHangar=$("pHangar").style.display==="block"; aSala(); if(enHangar){ volverA="pSala"; panel("pHangar"); } return; }
+    $("finEspera").textContent="Volviendo a la sala en "+cuenta+"…"; cuenta--; setTimeout(tic,1000); }; setTimeout(tic,0); $("finTabla").innerHTML=htmlTabla(RED.host&&RED.ws); botonesEchar($("finTabla"));
+  $("bOtra").style.display=RED.host?"block":"none"; panel("pFin"); }
 
 /* =================== IA offline =================== */
 function moverIA(q,dt,t){ if(q.cayendo){ q.p.y+=q.vy*dt; q.g.userData.fuego.visible=true; const s=sueloEn(q.p.x,q.p.z); if(q.p.y<=s){ q.p.y=s; q.cayendo=false; q.g.userData.fuego.visible=false; boom(q.p.clone(),0xff5b3b,false); onda(q.p.clone(),0xff5b3b,10); temblor=Math.max(temblor,0.3); } q.g.position.copy(q.p); animar(q.g,0,false,q.ang,0,t); return; }
