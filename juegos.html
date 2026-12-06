@@ -168,6 +168,28 @@ function enfocaJuego() {
 }
 $("jugar").addEventListener("pointerdown", enfocaJuego);
 
+/* 🎮 PUENTE DEL MANDO: Chrome solo le da el mando a la parte de la página que tiene el foco.
+   Como el juego vive en un marco, a veces el mando no le llegaba (le pasó a David con el Skate 3D).
+   Mientras hay un juego abierto, le vamos pasando lo que hace el mando. Ignora parlantes (Jabra) */
+function puenteMando() {
+  requestAnimationFrame(puenteMando);
+  if (!$("jugar").classList.contains("on")) return;
+  try {
+    const m = $("marco"); if (!m.contentWindow) return;
+    let g = null, sc = -1;
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (!p) continue;
+      if (/jabra|speak|headset|audio|micr|webcam|camera|receiver/.test((p.id || "").toLowerCase())) continue;
+      const n = (p.axes || []).length, b = (p.buttons || []).length; if (n < 2 || b < 4) continue;
+      const s = (p.mapping === "standard" ? 100 : 0) + n + b; if (s > sc) { sc = s; g = p; }
+    }
+    if (!g) return;
+    m.contentWindow.postMessage({ edtuPad: 1, id: g.id, std: g.mapping === "standard",
+      axes: Array.from(g.axes || []), buttons: (g.buttons || []).map(b => b.pressed || b.value > 0.4) }, "*");
+  } catch (e) {}
+}
+requestAnimationFrame(puenteMando);
+
 /* boton de ATRAS del mouse dentro de CUALQUIER juego: se engancha a la pagina del juego
    y a los marcos que tenga adentro (los juegos grandes tienen marcos dentro de marcos).
    Siempre vuelve al selector nuevo, nunca a la pagina vieja. */

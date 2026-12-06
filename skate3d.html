@@ -4,7 +4,9 @@
 #cadena{position:absolute;left:0;right:0;top:66%;text-align:center;font-weight:800;font-size:16px;color:#ffd12e;text-shadow:0 0 8px #000;pointer-events:none;z-index:3}
 #desafios{position:absolute;right:12px;top:52px;width:230px;font:12px/1.5 "Segoe UI",sans-serif;color:#fff;background:rgba(20,10,30,.55);border:1px solid rgba(255,90,216,.6);border-radius:10px;padding:8px 10px;pointer-events:none;z-index:3}
 #desafios b{color:#ff5ad8;letter-spacing:1px}#desafios .ok{color:#3bff8a;text-decoration:line-through;opacity:.8}
-@media (max-width:700px){#desafios{display:none}}</style></head>
+@media (max-width:700px){#desafios{display:none}}
+#padInfo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99999;font:13px "Segoe UI",sans-serif;color:#fff;background:rgba(20,10,30,.8);border:1px solid #ff5ad8;border-radius:10px;padding:6px 12px;pointer-events:none;white-space:nowrap}
+#padInfo b{color:#ffd12e}</style></head>
 <body>
 <div id="truco"></div><div id="cadena"></div><div id="desafios"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -117,13 +119,38 @@ function leerGesto(rx,ry){ const m=Math.hypot(rx,ry);
   return null; }
 /* =================== mando (joystick) =================== */
 let padNombre="";
-function elegirPad(){ const ps=navigator.getGamepads?navigator.getGamepads():[]; let mejor=null;
-  /* solo mandos de verdad: con 2 palancas (4 ejes) y botones. Así no se cuela un parlante o audífono que se hace pasar por mando */
-  for(const g of ps){ if(!g||!g.connected||g.axes.length<4||g.buttons.length<10) continue; if(!mejor||(g.mapping==="standard"&&mejor.mapping!=="standard")) mejor=g; } return mejor; }
+/* 🐛 el mando no andaba: el juego vive dentro de un marco de la lista de juegos y Chrome solo le da el
+   mando a la parte de la página que tiene el foco. Ahora la lista nos PASA el mando (mensaje edtuPad)
+   y lo juntamos con el propio: sirve igual tenga el foco quien lo tenga */
+const PADP={d:null,t:0}, AUDIO=/jabra|speak|headset|audio|micr|webcam|camera|receiver/;
+addEventListener("message",ev=>{ const d=ev.data; if(d&&d.edtuPad){ PADP.d=d; PADP.t=performance.now(); } });
+function elegirPad(){ const ps=navigator.getGamepads?navigator.getGamepads():[]; let mejor=null, sc=-1;
+  /* ignora parlantes y audífonos que se hacen pasar por mando (el Jabra) */
+  for(const g of ps){ if(!g||g.connected===false) continue; if(AUDIO.test((g.id||"").toLowerCase())) continue; if(g.axes.length<2||g.buttons.length<4) continue;
+    const p=(g.mapping==="standard"?100:0)+g.axes.length+g.buttons.length; if(p>sc){ sc=p; mejor=g; } } return mejor; }
+function leePad(){ const g=elegirPad(), pr=PADP.d&&performance.now()-PADP.t<400?PADP.d:null; if(!g&&!pr) return null;
+  const ax=[], bt=[];
+  for(let i=0;i<8;i++){ const a=(g&&g.axes[i])||0, b=(pr&&pr.axes&&pr.axes[i])||0; ax[i]=Math.abs(a)>=Math.abs(b)?a:b; }
+  for(let i=0;i<17;i++){ const a=g&&g.buttons[i]&&(g.buttons[i].pressed||g.buttons[i].value>0.4), b=pr&&pr.buttons&&pr.buttons[i]; bt[i]=!!(a||b); }
+  const std=g?g.mapping==="standard":(pr.std!==false), nAx=g?g.axes.length:(pr.axes||[]).length;
+  return {ax,bt,std,nAx,id:(g&&g.id)||pr.id||"mando"}; }
 const zm=v=>Math.abs(v)<0.2?0:v;
-function entrada(){ const e={lx:0,rx:0,ry:0,empuja:false,frena:false,grabI:false,grabD:false,reset:false}; const g=elegirPad();
-  if(g){ const b=i=>!!g.buttons[i]&&(g.buttons[i].pressed||g.buttons[i].value>0.4); e.lx=zm(g.axes[0]); e.rx=g.axes[2]; e.ry=g.axes[3]; e.empuja=b(0); e.frena=b(2)||b(1); e.reset=b(3); e.grabI=b(6); e.grabD=b(7); padNombre="🎮 MANDO"; } else padNombre="";
-  const k=K.ejes(); if(!e.lx) e.lx=k.x; if(k.y>0.3) e.empuja=true; if(k.y<-0.3) e.frena=true; if(K.tecla.q) e.grabI=true; if(K.tecla.e) e.grabD=true; if(K.tecla.r) e.reset=true; return e; }
+function entrada(){ const e={lx:0,rx:0,ry:0,empuja:false,frena:false,grabI:false,grabD:false,reset:false,plant:false}; const P=leePad();
+  if(P){ const b=i=>P.bt[i], A=P.ax; e.lx=zm(A[0]);
+    /* mando normal: palanca derecha = ejes 2 y 3. Si el navegador no lo reconoce bien (6 ejes), la derecha suele ser 3 y 4 y los gatillos 2 y 5 */
+    if(P.std||P.nAx<6){ e.rx=A[2]; e.ry=A[3]; e.grabI=b(6); e.grabD=b(7); } else { e.rx=A[3]; e.ry=A[4]; e.grabI=b(6)||A[2]>0.5; e.grabD=b(7)||A[5]>0.5; }
+    /* como en la foto de David: X = empujar (pie de adelante), A = empujar (pie de atrás), B = frenar / salir del grind, Y = bajarse (volver al inicio), RB = handplant */
+    e.empuja=b(0)||b(2); e.frena=b(1); e.reset=b(3); e.plant=b(5); padNombre="🎮 MANDO"; } else padNombre="";
+  const k=K.ejes(); if(!e.lx) e.lx=k.x; if(k.y>0.3) e.empuja=true; if(k.y<-0.3) e.frena=true; if(K.tecla.q) e.grabI=true; if(K.tecla.e) e.grabD=true; if(K.tecla.r) e.reset=true; if(K.tecla.f) e.plant=true; return e; }
+/* aviso abajo: si el juego ve el mando o no (y qué botón apretas), para saber al tiro si anda */
+const padInfo=document.createElement("div"); padInfo.id="padInfo"; document.body.appendChild(padInfo);
+let padAntes=[];
+function revisaPadMenu(){ const P=leePad();
+  if(!P){ padInfo.innerHTML="🎮 ¿Tienes mando? <b>Aprieta cualquier botón</b> para conectarlo"; padAntes=[]; return; }
+  const ap=P.bt.map((v,i)=>v?i:-1).filter(i=>i>=0), NOM={0:"A",1:"B",2:"X",3:"Y",4:"LB",5:"RB",6:"LT",7:"RT",8:"VIEW",9:"MENU"};
+  padInfo.innerHTML="🎮 <b>Mando listo</b> ✅ "+(P.id+"").slice(0,32)+" · aprieta <b>A</b> para empezar"+(ap.length?" · botón: "+ap.map(i=>NOM[i]||i).join(" "):"");
+  for(const i of [0,9]) if(P.bt[i]&&!padAntes[i]){ for(const id of ["empezar","otra"]){ const el=document.getElementById(id); if(el&&el.offsetParent){ el.click(); break; } } }
+  padAntes=P.bt.slice(); }
 /* =================== estado =================== */
 let estado="menu", yo=null, puntos=0, t=0, avisoT=0, empujeT=0, chispaT=0, sonT=0;
 const DESAFIOS=[["OLLIE","Haz un ollie"],["KICKFLIP","Haz un kickflip"],["HEELFLIP","Haz un heelflip"],["SHOVE","Haz un pop shove-it"],["GRIND","Grindea una baranda o un ledge"],["ALTO","Salta más de 3 m de alto"],["360","Gira 360° en el aire"],["TRE","Haz un 360 flip"],["COMBO3","Combo de 3 trucos"],["MIL","Junta 5000 puntos"]];
@@ -134,7 +161,7 @@ function texto(s,c){ const e=K.$("truco"); e.textContent=s; e.style.color=c||"#f
 function hud(){ const r=Math.max(puntos,K.leer(CLAVE)); K.pon("puntosT","⭐ "+puntos+" · récord "+r); K.pon("comboT",yo&&yo.cadena.length?"COMBO x"+yo.cadena.length:""); K.pon("padT",padNombre);
   if(yo&&yo.cadena.length) K.$("cadena").textContent=yo.cadena.map(c=>c.n).join(" + ")+"  ("+yo.cadPts+" × "+yo.cadena.length+")"; else if(!yo||yo.caida<=0) K.$("cadena").textContent=""; }
 const INICIO=new V(0,0,32);
-function nuevoYo(){ yo={p:INICIO.clone(),y:0,v:0,yaw:0,vh:new V(),vy:0,aire:false,grind:null,truco:null,trucoT:0,giro:0,grabT:0,agarra:"",agarraNom:"",caida:0,yDesp:0,hMax:0,sueloT:0,cadena:[],cadPts:0,up:ARRIBA.clone(),empujando:0}; }
+function nuevoYo(){ yo={plant:null,sinBarra:0,p:INICIO.clone(),y:0,v:0,yaw:0,vh:new V(),vy:0,aire:false,grind:null,truco:null,trucoT:0,giro:0,grabT:0,agarra:"",agarraNom:"",caida:0,yDesp:0,hMax:0,sueloT:0,cadena:[],cadPts:0,up:ARRIBA.clone(),empujando:0}; }
 function empezar(){ nuevoYo(); puntos=0; hechos={}; pintaDesafios(); estado="jugando"; K.aviso("¡A PATINAR! 🛹 Parque libre","#ff5ad8",1.8); hud(); }
 /* ---- combo ---- */
 function sumar(n,p){ yo.cadena.push({n,p}); yo.cadPts+=p; if(yo.cadena.length>=3) logra("COMBO3"); }
@@ -180,6 +207,7 @@ function paso(dt,e){
   if(yo.grind){ const g=yo.grind; g.T+=dt; g.v=Math.max(2,g.v*Math.exp(-0.08*dt)); const ab=g.b.b.clone().sub(g.b.a); g.tt+=g.v*dt/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab));
     const q=g.b.a.clone().lerp(g.b.b,Math.max(0,Math.min(1,g.tt))); yo.p.set(q.x,0,q.z); yo.y=q.y;
     chispaT-=dt; if(chispaT<=0){ chispaT=0.07; K.explota(escena,new V(q.x,q.y,q.z),0xffd27a,3,3); K.tono(1400+Math.random()*400,0.05,"sawtooth",0.012); }
+    if(e.frena){ yo.grind=null; sumar(g.nom,Math.round(100+g.T*160)); yo.sinBarra=0.5; const lado=new V(g.dir.z,0,-g.dir.x); despegar(g.dir.clone().multiplyScalar(g.v*0.8).addScaledVector(lado,2),3.5); return; }
     if(g.tt<0||g.tt>1){ yo.grind=null; sumar(g.nom,Math.round(100+g.T*160)); despegar(g.dir.clone().multiplyScalar(g.v),1.5); }
     return; }
   if(!yo.aire){ yo.sueloT+=dt; if(yo.sueloT>1.1) cerrarCombo();
@@ -194,13 +222,18 @@ function paso(dt,e){
     if(yo.y+vyG*dt>hn+0.02&&(vyG>0.8||yo.y-hn>0.3)){ const nR=normalEn(yo.p.x-md.x*0.45,yo.p.z-md.z*0.45); despegar(md.multiplyScalar(Math.abs(yo.v)*csM),Math.max(0,vyG),nR); return; }
     yo.p.x=nx; yo.p.z=nz;
     yo.y=hn; return; }
+  /* handplant */
+  if(yo.plant){ const P=yo.plant; P.T+=dt; if(e.plant&&P.T<2.5) return;
+    yo.plant=null; sumar("HANDPLANT",Math.round(150+P.T*200)); yo.yaw+=Math.PI; yo.vy=0; yo.vh.set(0,0,0); texto("HANDPLANT 🤸","#3bdcff"); return; }
+  if(e.plant&&yo.aire&&!yo.truco&&!yo.agarra&&yo.vy<3&&yo.vy>-4&&yo.y-altura(yo.p.x,yo.p.z)>0.8&&normalEn(yo.p.x,yo.p.z).y<0.8){
+    yo.plant={T:0}; yo.vy=0; yo.vh.set(0,0,0); K.tono(500,0.12,"triangle",0.05,1.5); return; }
   /* en el aire */
   yo.vy-=G*dt; const nx=yo.p.x+yo.vh.x*dt, nz=yo.p.z+yo.vh.z*dt;
   if(altura(nx,nz)>yo.y+0.3&&altura(yo.p.x,yo.p.z)<=yo.y+0.3){ yo.vh.multiplyScalar(-0.3); } else { yo.p.x=nx; yo.p.z=nz; }
   yo.y+=yo.vy*dt; yo.hMax=Math.max(yo.hMax,yo.y-yo.yDesp);
   const gi=-e.lx*6.5*dt; yo.yaw+=gi; yo.giro+=gi;
   if(e.grabI||e.grabD){ yo.grabT+=dt; yo.agarra=e.grabD?"INDY":"MELON"; yo.agarraNom=yo.agarra; } else yo.agarra="";
-  if(yo.vy<0) buscarBarra(); if(!yo.aire) return;
+  if(yo.sinBarra>0) yo.sinBarra-=dt; else if(yo.vy<0) buscarBarra(); if(!yo.aire) return;
   const h=altura(yo.p.x,yo.p.z); if(yo.y<=h&&yo.vy<=0) aterrizar(h); }
 /* =================== bucle =================== */
 const qa=new THREE.Quaternion(), qb=new THREE.Quaternion(); let camYaw=0;
@@ -212,7 +245,7 @@ K.bucle(dt=>{ t+=dt;
   if(avisoT>0){ avisoT-=dt; K.$("truco").style.opacity=Math.min(1,avisoT*2); }
   K.moverChispas(dt);
   if(yo){ /* postura: parado perpendicular al piso; en el aire se va enderezando */
-    let objetivo=ARRIBA; if(yo.grind) objetivo=ARRIBA; else if(!yo.aire) objetivo=normalEn(yo.p.x,yo.p.z); else { const h=altura(yo.p.x,yo.p.z); if(yo.y-h<2.5&&yo.vy<0) objetivo=normalEn(yo.p.x,yo.p.z); }
+    let objetivo=ARRIBA; if(yo.grind||yo.plant) objetivo=ARRIBA; else if(!yo.aire) objetivo=normalEn(yo.p.x,yo.p.z); else { const h=altura(yo.p.x,yo.p.z); if(yo.y-h<2.5&&yo.vy<0) objetivo=normalEn(yo.p.x,yo.p.z); }
     yo.up.lerp(objetivo,Math.min(1,dt*(yo.aire?4:14))).normalize();
     qa.setFromAxisAngle(ARRIBA,yo.yaw); qb.setFromUnitVectors(ARRIBA,yo.up); raiz.quaternion.copy(qb).multiply(qa); raiz.position.set(yo.p.x,yo.y,yo.p.z);
     const T=yo.truco, pr=T?Math.min(1,yo.trucoT/T.d):0; tablaG.quaternion.setFromEuler(new THREE.Euler(0,T?T.y*pr:(yo.grind&&yo.grind.lado?Math.PI/2:0),T?T.r*pr:0,"YZX"));
@@ -220,19 +253,21 @@ K.bucle(dt=>{ t+=dt;
     U.piernaI.rotation.x=U.piernaD.rotation.x=yo.agarra?-1.1:sube>0.1?-0.8:0; U.brazoD.rotation.x=yo.agarra==="INDY"?-1.7:0; U.brazoI.rotation.x=yo.agarra==="MELON"?-1.7:0;
     U.brazoI.rotation.z=yo.agarra?0:-0.8; U.brazoD.rotation.z=yo.agarra?0:0.8;
     if(yo.empujando>0){ yo.empujando-=dt; U.piernaD.rotation.z=Math.sin((0.5-yo.empujando)*Math.PI*2)*0.7; sk.position.y-=0.05; } else U.piernaD.rotation.z=0;
-    cuerpo.rotation.set(0,0,0); cuerpo.position.y=0; if(yo.caida>0){ cuerpo.rotation.z=Math.min(1.5,(1.3-yo.caida)*4); cuerpo.position.y=-0.2; }
+    cuerpo.rotation.set(0,0,0); cuerpo.position.y=0; if(yo.plant){ cuerpo.rotation.x=Math.PI; cuerpo.position.y=2.3; }
+    if(yo.caida>0){ cuerpo.rotation.z=Math.min(1.5,(1.3-yo.caida)*4); cuerpo.position.y=-0.2; }
     /* cámara detrás, en la dirección en que vas (con el mouse la giras) */
     let dirV=null; if(yo.grind) dirV=yo.grind.dir; else if(yo.aire){ if(yo.vh.length()>1.5) dirV=yo.vh.clone().normalize(); } else if(Math.abs(yo.v)>0.8) dirV=adelante(yo.yaw).multiplyScalar(Math.sign(yo.v));
     if(dirV){ const objYaw=Math.atan2(-dirV.x,-dirV.z); let d=objYaw-camYaw; d=Math.atan2(Math.sin(d),Math.cos(d)); camYaw+=d*Math.min(1,dt*3); }
     const ob=new V(yo.p.x,yo.y+1.3,yo.p.z), base=camYaw+mira.yaw, el=Math.max(0.05,Math.min(1.3,0.28-mira.pitch*0.7));
     const dest=new V(ob.x+Math.sin(base)*Math.cos(el)*zoom,ob.y+Math.sin(el)*zoom,ob.z+Math.cos(base)*Math.cos(el)*zoom); dest.y=Math.max(dest.y,altura(dest.x,dest.z)+0.7);
     if(estado==="jugando"){ cam.position.lerp(dest,Math.min(1,dt*(mira.bloq?12:6))); cam.lookAt(ob); } }
+  padInfo.style.display=estado==="jugando"?"none":"block"; if(estado!=="jugando") revisaPadMenu(); else padAntes=[1,1,1,1,1,1,1,1,1,1];
   if(estado!=="jugando"){ const a=t*0.12; cam.position.set(Math.sin(a)*42,16,Math.cos(a)*42); cam.lookAt(0,1,0); }
   render.render(escena,cam);
 });
 addEventListener("gamepadconnected",e=>{ if(e.gamepad.axes.length>=4) K.aviso("🎮 ¡Mando conectado!","#3bff8a",1.5); });
 nuevoYo(); pintaDesafios();
 K.pantallas({titulo:"SKATE 3D",texto:"¡Un <b>skatepark libre</b> 🛹 con quarters, rampas, funbox, ledges y barandas! Anda por donde quieras, salta, grindea y haz combos. Los trucos se hacen <b>moviendo la palanca derecha del mando</b>: abajo y luego arriba = <b>ollie</b>, abajo y arriba-derecha = <b>kickflip</b>, abajo y arriba-izquierda = <b>heelflip</b>, abajo y al lado = <b>shove-it</b>. ¡Completa los <b>desafíos</b>!",
-  teclas:"🎮 MANDO: palanca izq. = doblar y girar en el aire · palanca der. = trucos · A = empujar · X o B = frenar · LT/RT = agarrar la tabla · Y = volver al inicio<br>⌨️ TECLADO: W empujar · S frenar · A/D doblar · ESPACIO ollie · J kickflip · K heelflip · L shove-it · I 360 flip · U varial · N nollie · Q/E agarrar · R inicio · mouse: cámara · C centrar",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+  teclas:"🎮 MANDO: palanca izq. = doblar y girar en el aire · palanca der. = trucos · X o A = empujar · B = frenar / salir del grind · LT/RT = agarrar la tabla · RB = handplant (arriba de un quarter) · Y = volver al inicio<br>⌨️ TECLADO: W empujar · S frenar · A/D doblar · ESPACIO ollie · J kickflip · K heelflip · L shove-it · I 360 flip · U varial · N nollie · Q/E agarrar · F handplant · R inicio · mouse: cámara · C centrar",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
