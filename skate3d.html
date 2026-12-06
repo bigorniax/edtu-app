@@ -10,7 +10,9 @@
 K.estilo("#ff5ad8");
 const CLAVE="edtu_skate3d_mejor", V=THREE.Vector3, F=3, RR=4.5, SMAX=F+Math.PI*RR/2, G=14, AVANCE=5, SEG=120, TIEMPO=90;
 const {render,escena,cam}=K.escena({fondo:0xffa86a,niebla:[60,170],fov:62,lejos:300,suelo:0x5a4a6a,amb:0.95,sol:0.75});
-K.hud(["tiempoT","puntosT","vacio"],["acento","dorado",""]); K.palanca(); K.barra("bombaB","#ff5ad8","IMPULSO"); let impulsoT=false;
+K.hud(["tiempoT","puntosT","vacio"],["acento","dorado",""]); K.palanca(); const mira=K.mirar({activo:()=>estado==="jugando",max:1.2}); let zoom=14;
+addEventListener("wheel",e=>{ zoom=Math.max(7,Math.min(24,zoom+Math.sign(e.deltaY)*1.2)); },{passive:true});
+addEventListener("keydown",e=>{ if(e.key.toLowerCase()==="c"){ mira.yaw=0; mira.pitch=0; } }); K.barra("bombaB","#ff5ad8","IMPULSO"); let impulsoT=false;
 const L=c=>new THREE.MeshLambertMaterial({color:c});
 // ---- el half-pipe ----
 const curva=s=>{ const a=Math.abs(s), sg=Math.sign(s)||1; if(a<=F) return {x:s,y:0,th:0}; const th=(Math.min(a,SMAX)-F)/RR; return {x:sg*(F+RR*Math.sin(th)),y:RR*(1-Math.cos(th)),th}; };
@@ -36,8 +38,11 @@ const tramos=[tramo(),tramo(),tramo()]; tramos.forEach((g,i)=>g.position.z=-i*SE
 const sol=new THREE.Mesh(new THREE.CircleGeometry(30,32),new THREE.MeshBasicMaterial({color:0xffe08a,fog:false})); sol.position.set(0,40,-280); escena.add(sol);
 // ---- skater ----
 const raiz=new THREE.Group(), incl=new THREE.Group(), giro=new THREE.Group(), vuelta=new THREE.Group(); raiz.add(incl); incl.add(giro); giro.add(vuelta); vuelta.position.y=0.03;
-const tabla=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.08,0.5),L(0xff5ad8)); tabla.position.y=0.22; vuelta.add(tabla);
-for(const x of [-0.55,0.55]) for(const z of [-0.18,0.18]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.08,8),L(0xf2f2f2)); r.rotation.x=Math.PI/2; r.position.set(x,0.1,z); vuelta.add(r); }
+/* la tabla va en su propio grupo, con el centro en su eje, para poder girarla en el kickflip */
+const tablaG=new THREE.Group(); tablaG.position.y=0.17; vuelta.add(tablaG);
+const tabla=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.08,0.5),L(0xff5ad8)); tabla.position.y=0.05; tablaG.add(tabla);
+const lija=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.01,0.46),L(0x222222)); lija.position.y=0.095; tablaG.add(lija);
+for(const x of [-0.55,0.55]) for(const z of [-0.18,0.18]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.08,8),L(0xf2f2f2)); r.rotation.x=Math.PI/2; r.position.set(x,-0.07,z); tablaG.add(r); }
 const sk=K.persona({ropa:0x2a2a40,pantalon:0x3a5a8a}); sk.position.y=0.26; sk.rotation.y=Math.PI/2; vuelta.add(sk);
 const gorro=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.16,0.46),L(0xff7a2a)); gorro.position.y=1.9; sk.add(gorro);
 sk.userData.piernaI.rotation.z=0.25; sk.userData.piernaD.rotation.z=-0.25; sk.userData.brazoI.rotation.z=-0.9; sk.userData.brazoD.rotation.z=0.9;
@@ -48,33 +53,33 @@ const estrellaG=new THREE.OctahedronGeometry(0.55), estrellaM=K.neon(0xffd12e,0.
 let estado="menu", yo=null, puntos=0, tiempo=TIEMPO, t=0, combo=1, cadena=0, avisoT=0;
 function nuevaEstrella(z){ const l=Math.random()<0.5?-1:1, h=1+Math.random()*(3+Math.min(5,t*0.05)); const m=new THREE.Mesh(estrellaG,estrellaM); m.position.set(l*(F+RR-0.2),RR+h,z); escena.add(m); estrellas.push(m); }
 function hud(){ K.llenar("bombaB",yo?yo.bomba/4:0); K.pon("tiempoT","⏱ "+Math.ceil(tiempo)); K.pon("puntosT","⭐ "+puntos); K.$("combo").textContent=combo>1?"COMBO x"+combo:""; }
-function empezar(){ tramos.forEach((g,i)=>g.position.z=-i*SEG+SEG/2); estrellas.forEach(e=>escena.remove(e)); estrellas=[]; yo={bomba:0,s:-1,v:-7,z:0,aire:false,x:0,y:0,vy:0,spin:0,flip:0,grab:0,caido:0,trucos:[],hmax:0,lado:1}; puntos=0; tiempo=TIEMPO; combo=1; cadena=0; for(let z=-30;z>-300;z-=14) nuevaEstrella(z); estado="jugando"; K.aviso("¡A PATINAR! 🛹","#ff5ad8",1.6); hud(); }
+function empezar(){ tramos.forEach((g,i)=>g.position.z=-i*SEG+SEG/2); estrellas.forEach(e=>escena.remove(e)); estrellas=[]; yo={bomba:0,s:-1,v:-7,z:0,aire:false,x:0,y:0,vy:0,spin:0,flip:0,flipObj:0,wAntes:false,grab:0,caido:0,trucos:[],hmax:0,lado:1}; puntos=0; tiempo=TIEMPO; combo=1; cadena=0; for(let z=-30;z>-300;z-=14) nuevaEstrella(z); estado="jugando"; K.aviso("¡A PATINAR! 🛹","#ff5ad8",1.6); hud(); }
 function texto(s,c){ const e=K.$("truco"); e.textContent=s; e.style.color=c||"#fff"; avisoT=1.6; }
-function aterrizar(){ const ns=Math.round(yo.spin/Math.PI), errS=Math.abs(yo.spin-ns*Math.PI), nf=Math.round(yo.flip/(Math.PI*2)), errF=Math.abs(yo.flip-nf*Math.PI*2);
+function aterrizar(){ const ns=Math.round(yo.spin/Math.PI), errS=Math.abs(yo.spin-ns*Math.PI), nf=Math.round(yo.flipObj/(Math.PI*2)), errF=Math.abs(yo.flipObj-yo.flip);
   const vueltas=Math.abs(ns-Math.round(yo.spin0/Math.PI)); const limpio=errS<0.55&&errF<0.65&&yo.grab<=0;
   if(!limpio){ yo.caido=1.6; combo=1; cadena=0; yo.trucos=[]; K.tono(90,0.5,"sawtooth",0.08,0.4); K.explota(escena,raiz.position.clone(),0xffffff,14,6); texto("¡PORRAZO! 💥","#ff3b5c"); return; }
   yo.spin=ns*Math.PI; yo.flip=0; let pts=Math.round(yo.hmax*20), nombres=[];
   if(vueltas>0){ pts+=vueltas*100+(vueltas>=2?vueltas*50:0); nombres.push(vueltas*180+"°"); }
-  if(Math.abs(nf)>0){ pts+=Math.abs(nf)*300; nombres.push(Math.abs(nf)>1?Math.abs(nf)+" MORTALES":"MORTAL"); }
+  if(nf>0){ if(vueltas===2&&nf===1){ nombres.pop(); pts+=200; nombres.push("360 FLIP"); } else nombres.push(nf===1?"KICKFLIP":nf===2?"DOBLE KICKFLIP":nf===3?"TRIPLE KICKFLIP":nf+" KICKFLIPS"); pts+=nf*250; }
   if(yo.tGrab>0.2){ pts+=Math.round(yo.tGrab*120); nombres.push("AGARRÓN"); }
   if(nombres.length){ cadena++; combo=Math.min(5,1+Math.floor(cadena/3)); const tot=pts*combo; puntos+=tot; texto(nombres.join(" + ")+"  +"+tot+(combo>1?"  (x"+combo+")":""),"#ffd12e"); K.tono(660,0.1,"triangle",0.06); K.tono(990,0.15,"triangle",0.05,1.3); }
   else if(yo.hmax>1.5){ puntos+=pts; texto("AIRE +"+pts,"#3bdcff"); } }
 K.bucle(dt=>{ t+=dt;
   if(estado==="jugando"&&yo){
-    tiempo-=dt; if(tiempo<=0){ tiempo=0; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.fanfarria(); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SE ACABÓ LA SESIÓN!","Hiciste "+puntos+" puntos · récord "+K.leer(CLAVE)),600); }
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); K.fanfarria(); try{ document.exitPointerLock(); }catch(er){} setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡SE ACABÓ LA SESIÓN!","Hiciste "+puntos+" puntos · récord "+K.leer(CLAVE)),600); }
     const e=K.ejes(); yo.z-=AVANCE*dt;
-    if(yo.caido>0){ yo.caido-=dt; yo.aire=false; yo.s*=Math.exp(-3*dt); yo.v=0; if(yo.caido<=0){ yo.s=0; yo.v=-(6+Math.random()*2); yo.spin=Math.round(yo.spin/Math.PI)*Math.PI; yo.flip=0; } }
+    if(yo.caido>0){ yo.caido-=dt; yo.aire=false; yo.s*=Math.exp(-3*dt); yo.v=0; if(yo.caido<=0){ yo.s=0; yo.v=-(6+Math.random()*2); yo.spin=Math.round(yo.spin/Math.PI)*Math.PI; yo.flip=0; yo.flipObj=0; } }
     else if(!yo.aire){ const c=curva(yo.s), sg=Math.sign(yo.s)||1;
       const acc=-G*Math.sin(c.th)*sg; yo.v+=acc*dt;
-      const bajando=Math.sign(yo.v)!==sg, impulso=e.y<-0.3||K.tecla[" "]||impulsoT;
+      yo.wAntes=e.y>0.3; const bajando=Math.sign(yo.v)!==sg, impulso=e.y<-0.3||K.tecla[" "]||impulsoT;
       if(impulso&&bajando){ yo.bomba=Math.min(4,yo.bomba+dt*3.2); }
       yo.v*=Math.exp(-0.05*dt); if(Math.abs(yo.v)<1.5&&Math.abs(yo.s)<F) yo.v+=(yo.v>=0?1:-1)*4*dt;
       const antes=yo.s; yo.s+=yo.v*dt;
       if(antes!==0&&Math.sign(antes)!==Math.sign(yo.s)){ const h=2.2+yo.bomba; yo.v=Math.sign(yo.v)*Math.sqrt(2*G*(RR+h)); if(yo.bomba>1.5) K.tono(420,0.12,"triangle",0.04,1.6); yo.bomba=0; }
-      if(Math.abs(yo.s)>=SMAX){ yo.s=Math.sign(yo.s)*SMAX; yo.aire=true; yo.lado=Math.sign(yo.s); yo.vy=Math.abs(yo.v); yo.y=0; yo.hmax=0; yo.spin0=yo.spin; yo.grab=0; yo.tGrab=0; yo.ta=0; yo.T=Math.max(0.2,2*yo.vy/G); K.tono(300,0.08,"square",0.03,1.5); }
+      if(Math.abs(yo.s)>=SMAX){ yo.s=Math.sign(yo.s)*SMAX; yo.aire=true; yo.lado=Math.sign(yo.s); yo.vy=Math.abs(yo.v); yo.y=0; yo.hmax=0; yo.spin0=yo.spin; yo.flip=0; yo.flipObj=0; yo.grab=0; yo.tGrab=0; yo.ta=0; yo.T=Math.max(0.2,2*yo.vy/G); K.tono(300,0.08,"square",0.03,1.5); }
       if(Math.random()<dt*Math.abs(yo.v)*0.4) K.tono(60+Math.random()*30,0.03,"square",0.01); }
     else { yo.ta+=dt; yo.vy-=G*dt; yo.y+=yo.vy*dt; yo.hmax=Math.max(yo.hmax,yo.y);
-      if(e.x<-0.3) yo.spin+=7*dt*(-e.x); if(e.x>0.3) yo.spin-=7*dt*e.x; if(e.y>0.3) yo.flip+=6.5*dt*e.y; yo.grab=e.y<-0.3?1:0; if(yo.grab) yo.tGrab+=dt;
+      if(e.x<-0.3) yo.spin+=7*dt*(-e.x); if(e.x>0.3) yo.spin-=7*dt*e.x; { const w=e.y>0.3; if(w&&!yo.wAntes){ yo.flipObj+=Math.PI*2; K.tono(520,0.06,"square",0.03,1.8); } yo.wAntes=w; } if(yo.flip<yo.flipObj) yo.flip=Math.min(yo.flipObj,yo.flip+18*dt); yo.grab=e.y<-0.3?1:0; if(yo.grab) yo.tGrab+=dt;
       if(yo.y<=0&&yo.vy<0){ yo.aire=false; yo.v=-yo.lado*Math.abs(yo.vy); yo.s=yo.lado*(SMAX-0.01); aterrizar(); } }
     // estrellas
     const pos=raiz.position; estrellas.forEach(m=>{ m.rotation.y+=dt*3; if(m.visible&&m.position.distanceTo(pos.clone().add(new V(0,1,0)))<1.5){ m.visible=false; puntos+=50*combo; K.tono(1200,0.1,"triangle",0.05,1.5); texto("⭐ +"+50*combo,"#ffd12e"); } });
@@ -85,15 +90,17 @@ K.bucle(dt=>{ t+=dt;
   if(avisoT>0){ avisoT-=dt; K.$("truco").style.opacity=Math.min(1,avisoT*2); }
   K.moverChispas(dt);
   if(yo){ let x,y,tilt; if(yo.aire){ x=yo.lado*(F+RR-0.05); y=RR+yo.y; tilt=yo.lado*Math.PI/2*(1-0.95*Math.sin(Math.min(1,yo.ta/yo.T)*Math.PI)); } else { const c=curva(yo.s); x=c.x; y=c.y; tilt=(Math.sign(yo.s)||1)*c.th; }
-    raiz.position.set(x,y,yo.z); incl.rotation.z=yo.caido>0?tilt+Math.sin(t*14)*1.2:tilt; giro.rotation.y=yo.spin; vuelta.rotation.x=yo.flip;
-    const u=sk.userData; const ag=yo.aire&&yo.grab; u.piernaI.rotation.x=u.piernaD.rotation.x=ag?-1.2:(e2()<-0.3?-0.5:0); sk.position.y=ag?0.55:0.26; u.brazoD.rotation.x=ag?-1.6:0;
-    cam.position.lerp(new V(x*0.35,RR+3.5+Math.max(0,y-RR)*0.4,yo.z+13),Math.min(1,dt*4)); cam.lookAt(x*0.5,RR*0.6+Math.max(0,y-RR)*0.5,yo.z-5); }
+    raiz.position.set(x,y,yo.z); incl.rotation.z=yo.caido>0?tilt+Math.sin(t*14)*1.2:tilt; giro.rotation.y=yo.spin; tablaG.rotation.x=yo.flip;
+    const u=sk.userData; const ag=yo.aire&&yo.grab; u.piernaI.rotation.x=u.piernaD.rotation.x=ag?-1.2:(e2()<-0.3?-0.5:0); const gira=yo.aire&&yo.flip<yo.flipObj; sk.position.y=ag?0.55:gira?0.62:0.26; if(gira){ u.piernaI.rotation.x=u.piernaD.rotation.x=-0.9; } u.brazoD.rotation.x=ag?-1.6:0;
+    const ob=new V(x*0.5,RR*0.6+Math.max(0,y-RR)*0.5,yo.z-1), el=Math.max(0.03,Math.min(1.25,0.3-mira.pitch*0.7)), yw=mira.yaw;
+    const dest=new V(ob.x+Math.sin(yw)*Math.cos(el)*zoom,ob.y+Math.sin(el)*zoom,ob.z+Math.cos(yw)*Math.cos(el)*zoom); dest.y=Math.max(0.6,dest.y);
+    cam.position.lerp(dest,Math.min(1,dt*(mira.bloq?12:4))); cam.lookAt(ob.x,ob.y,ob.z); }
   else { const z=-t*AVANCE; raiz.position.set(0,0,z); cam.position.set(Math.sin(t*0.3)*4,RR+4,z+14); cam.lookAt(0,2,z-4); tramos.forEach(g=>{ if(g.position.z>z+SEG*1.5) g.position.z-=SEG*3; }); }
   render.render(escena,cam);
 });
 function e2(){ return K.ejes().y; }
 K.botonTactil("🛹",()=>{ impulsoT=true; },()=>{ impulsoT=false; },24,24);
-K.pantallas({titulo:"SKATE 3D",texto:"¡Al half-pipe! 🛹 Cada vez que subes una rampa <b>sales volando</b>. Si mantienes <b>ESPACIO</b> mientras bajas, se llena el <b>IMPULSO</b> y ¡vuelas más alto! En el aire haz trucos: <b>A/D</b> para girar (180°, 360°…), <b>W</b> para un mortal y <b>S</b> para agarrar la tabla. ¡Pero cae derecho (suelta S antes de caer) o te pegas un porrazo! Junta estrellas ⭐ y haz combos en 90 segundos.",
-  teclas:"ESPACIO (o S) al bajar: impulso · en el aire: A/D girar · W mortal · S agarrar · en el celu: palanca y botón 🛹",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+K.pantallas({titulo:"SKATE 3D",texto:"¡Al half-pipe! 🛹 Cada vez que subes una rampa <b>sales volando</b>. Si mantienes <b>ESPACIO</b> mientras bajas, se llena el <b>IMPULSO</b> y ¡vuelas más alto! En el aire haz trucos: <b>A/D</b> para girar (180°, 360°…), <b>W</b> para un <b>kickflip</b> (apriétala 2 veces para un doble) y <b>S</b> para agarrar la tabla. ¡Pero cae derecho (suelta S antes de caer) o te pegas un porrazo! Junta estrellas ⭐ y haz combos en 90 segundos.",
+  teclas:"ESPACIO (o S) al bajar: impulso · en el aire: A/D girar · W kickflip · S agarrar · MOUSE: clic en el juego y muévelo para mirar · rueda: zoom · C: centrar · en el celu: palanca, botón 🛹 y arrastrar a la derecha para mirar",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
