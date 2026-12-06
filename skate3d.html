@@ -6,15 +6,17 @@
 #desafios b{color:#ff5ad8;letter-spacing:1px}#desafios .ok{color:#3bff8a;text-decoration:line-through;opacity:.8}
 @media (max-width:700px){#desafios{display:none}}
 #padInfo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:99999;font:13px "Segoe UI",sans-serif;color:#fff;background:rgba(20,10,30,.8);border:1px solid #ff5ad8;border-radius:10px;padding:6px 12px;pointer-events:none;white-space:nowrap}
-#padInfo b{color:#ffd12e}</style></head>
+#padInfo b{color:#ffd12e}
+#mapa{position:absolute;left:12px;top:50px;width:170px;height:170px;border:1px solid rgba(255,90,216,.7);border-radius:10px;background:rgba(20,10,30,.6);pointer-events:none;z-index:3}
+@media (max-width:700px){#mapa{width:110px;height:110px}}</style></head>
 <body>
-<div id="truco"></div><div id="cadena"></div><div id="desafios"></div>
+<canvas id="mapa" width="170" height="170"></canvas><div id="truco"></div><div id="cadena"></div><div id="desafios"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="kit3d.js"></script>
 <script>
 K.estilo("#ff5ad8");
-const CLAVE="edtu_skate3d_mejor", V=THREE.Vector3, G=16, MAPA=60, ARRIBA=new V(0,1,0);
-const {render,escena,cam}=K.escena({fondo:0xffa86a,niebla:[80,220],fov:70,lejos:420,suelo:0x6a5a7a,amb:0.85,sol:0.85});
+const CLAVE="edtu_skate3d_mejor", V=THREE.Vector3, G=16, MAPA=60, CIUDAD=200, ARRIBA=new V(0,1,0);
+const {render,escena,cam}=K.escena({fondo:0xffa86a,niebla:[70,240],fov:70,lejos:460,suelo:0x6a5a7a,amb:0.85,sol:0.85});
 K.hud(["puntosT","comboT","padT"],["dorado","acento",""]); K.palanca();
 const mira=K.mirar({activo:()=>estado==="jugando",max:1.2}); let zoom=6.5;
 addEventListener("wheel",e=>{ zoom=Math.max(3.5,Math.min(16,zoom+Math.sign(e.deltaY)*0.8)); },{passive:true});
@@ -28,8 +30,14 @@ const matRampa=new THREE.MeshLambertMaterial({map:textura("#cfc9c3","#a49e98",0.
 const matMadera=new THREE.MeshStandardMaterial({map:textura("#c8955a","#8a5a2a",0.15),flatShading:true,roughness:0.9,side:THREE.DoubleSide});
 const matCaja=new THREE.MeshStandardMaterial({map:textura("#9a96a8","#6a6678",0.12),flatShading:true,roughness:0.9,side:THREE.DoubleSide});
 const matMetal=new THREE.MeshStandardMaterial({color:0xd8dde6,metalness:0.7,roughness:0.3});
+const matLado=new THREE.MeshLambertMaterial({color:0x8a8494,side:THREE.DoubleSide});
+const matPlaza=new THREE.MeshLambertMaterial({map:textura("#a86e60","#7a4a3e",0.1)});
+const matRojo=new THREE.MeshLambertMaterial({map:textura("#d0484a","#9a2a2c",0.1)});
 /* =================== el skatepark: cada pieza tiene su altura (lo que ves = lo que pisas) =================== */
-const FORMAS=[], BARRAS=[];
+const FORMAS=[], BARRAS=[], CELDA=16, NC=Math.ceil(2*CIUDAD/CELDA), REJA=Array.from({length:NC*NC},()=>[]);
+function forma(f,x0,z0,x1,z1){ FORMAS.push(f); const c=v=>Math.max(0,Math.min(NC-1,Math.floor((v+CIUDAD)/CELDA)));
+  for(let i=c(x0-1);i<=c(x1+1);i++) for(let j=c(z0-1);j<=c(z1+1);j++) REJA[i*NC+j].push(f); }
+function formaE(f,E,u0,u1,w0,w1){ const p=[E.mundo(u0,w0),E.mundo(u0,w1),E.mundo(u1,w0),E.mundo(u1,w1)], xs=p.map(q=>q[0]), zs=p.map(q=>q[1]); forma(f,Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)); }
 function ejes(cx,cz,a){ const fx=-Math.sin(a), fz=-Math.cos(a), rx=Math.cos(a), rz=-Math.sin(a);
   return { local:(x,z)=>{ const dx=x-cx, dz=z-cz; return [dx*fx+dz*fz, dx*rx+dz*rz]; }, mundo:(u,w)=>[cx+u*fx+w*rx, cz+u*fz+w*rz] }; }
 function malla(us,ws,alto,mundo,mat,uvf){ const pos=[], uv=[], idx=[], nw=ws.length;
@@ -43,9 +51,10 @@ const lin=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
 /* quarter pipe: u=0 abajo, sube en curva hasta 72° y luego la plataforma */
 function quarter(cx,cz,a,ancho,R){ const E=ejes(cx,cz,a), u1=R*Math.sin(1.257), top=R*(1-Math.cos(1.257)), deck=3;
   const perfil=u=>u<=0?0:u<=u1?R-Math.sqrt(Math.max(0,R*R-u*u)):top;
-  FORMAS.push((x,z)=>{ const [u,w]=E.local(x,z); if(Math.abs(w)>ancho/2||u<0||u>u1+deck) return 0; return perfil(u); });
+  formaE((x,z)=>{ const [u,w]=E.local(x,z); if(Math.abs(w)>ancho/2||u<0||u>u1+deck) return 0; return perfil(u); },E,0,u1+deck,-ancho/2,ancho/2);
   const us=lin(0,u1,30).concat([u1+deck]); let arco=0; const largos=us.map((u,i)=>{ if(i) arco+=Math.hypot(u-us[i-1],perfil(u)-perfil(us[i-1])); return arco; });
   malla(us,[-ancho/2,ancho/2],u=>perfil(u),E.mundo,matRampa,(u,w,i)=>[w/4,largos[i]/4]);
+  for(const sd of [-1,1]) malla(us,[0,1],(u,t)=>t*perfil(u),(u,t)=>E.mundo(u,sd*ancho/2),matLado);
   const cop=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,ancho,10),matMetal); const [x1,z1]=E.mundo(u1,0); cop.position.set(x1,top,z1); cop.rotation.set(0,a,Math.PI/2); escena.add(cop);
   const [x2,z2]=E.mundo(u1+deck+0.3,0); const muro=new THREE.Mesh(new THREE.BoxGeometry(ancho,top+4,0.6),L(0x5a4a6a)); muro.position.set(x2,(top+4)/2,z2); muro.rotation.y=a; escena.add(muro);
   const COL=["#ff5ad8","#3bdcff","#ffd12e","#3bff8a","#ff7a2a","#a05aff"]; for(let k=-ancho/2+12;k<ancho/2-8;k+=24){ const gc=document.createElement("canvas"); gc.width=256; gc.height=96; const x=gc.getContext("2d"); x.fillStyle="#4a3a5a"; x.fillRect(0,0,256,96);
@@ -53,15 +62,15 @@ function quarter(cx,cz,a,ancho,R){ const E=ejes(cx,cz,a), u1=R*Math.sin(1.257), 
     const m=new THREE.Mesh(new THREE.PlaneGeometry(12,4.5),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(gc)})); const [gx,gz]=E.mundo(u1+deck-0.02,k); m.position.set(gx,top+2.2,gz); m.rotation.y=a; escena.add(m); } }
 /* rampa de salto (kicker): sube en línea recta y termina en un borde */
 function kicker(cx,cz,a,largo,ancho,H){ const E=ejes(cx,cz,a); const alto=(u,w)=>Math.abs(w)<=ancho/2&&u>=-largo/2&&u<=largo/2?H*(u+largo/2)/largo:0;
-  FORMAS.push((x,z)=>{ const [u,w]=E.local(x,z); return alto(u,w); });
+  formaE((x,z)=>{ const [u,w]=E.local(x,z); return alto(u,w); },E,-largo/2,largo/2,-ancho/2,ancho/2);
   malla([-largo/2,largo/2,largo/2+0.002],[-ancho/2-0.002,-ancho/2,ancho/2,ancho/2+0.002],alto,E.mundo,matMadera); }
 /* funbox: caja con rampas en los 4 lados */
 function funbox(cx,cz,a,b,sl,H){ const alto=(x,z)=>{ const dx=Math.max(0,Math.abs(x-cx)-a), dz=Math.max(0,Math.abs(z-cz)-b), d=Math.max(dx,dz); return d<sl?H*(1-d/sl):0; };
-  FORMAS.push(alto); malla([-(a+sl),-a,a,a+sl],[-(b+sl),-b,b,b+sl],(u,w)=>alto(cx+u,cz+w),(u,w)=>[cx+u,cz+w],matCaja);
+  forma(alto,cx-a-sl,cz-b-sl,cx+a+sl,cz+b+sl); malla([-(a+sl),-a,a,a+sl],[-(b+sl),-b,b,b+sl],(u,w)=>alto(cx+u,cz+w),(u,w)=>[cx+u,cz+w],matCaja);
   for(const s of [-1,1]){ const e=new THREE.Mesh(new THREE.BoxGeometry(2*a,0.06,0.06),matMetal); e.position.set(cx,H,cz+s*b); escena.add(e); const f=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,2*b),matMetal); f.position.set(cx+s*a,H,cz); escena.add(f); } }
 /* ledge: cajón de cemento para grindear */
-function ledge(cx,cz,a,largo,H){ const E=ejes(cx,cz,a); FORMAS.push((x,z)=>{ const [u,w]=E.local(x,z); return Math.abs(u)<=largo/2&&Math.abs(w)<=0.45?H:0; });
-  const m=new THREE.Mesh(new THREE.BoxGeometry(0.9,H,largo),matCaja); m.position.set(cx,H/2,cz); m.rotation.y=a; escena.add(m);
+function ledge(cx,cz,a,largo,H,mat){ const E=ejes(cx,cz,a); formaE((x,z)=>{ const [u,w]=E.local(x,z); return Math.abs(u)<=largo/2&&Math.abs(w)<=0.45?H:0; },E,-largo/2,largo/2,-0.45,0.45);
+  const m=new THREE.Mesh(new THREE.BoxGeometry(0.9,H,largo),mat||matCaja); m.position.set(cx,H/2,cz); m.rotation.y=a; escena.add(m);
   for(const s of [-1,1]){ const e=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,largo),matMetal); const [x,z]=E.mundo(0,s*0.45); e.position.set(x,H,z); e.rotation.y=a; escena.add(e); }
   const [ax,az]=E.mundo(-largo/2,0), [bx,bz]=E.mundo(largo/2,0); BARRAS.push({a:new V(ax,H,az),b:new V(bx,H,bz),tipo:"ledge"}); }
 /* baranda: tubo sobre patas (no se choca, se grindea) */
@@ -69,20 +78,142 @@ function baranda(ax,az,bx,bz,H,base){ base=base||0; const a=new V(ax,base+H,az),
   const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,largo,10),new THREE.MeshStandardMaterial({color:0xff3b5c,metalness:0.6,roughness:0.35})); tubo.position.copy(a).add(b).multiplyScalar(0.5); tubo.quaternion.setFromUnitVectors(ARRIBA,d.clone().normalize()); escena.add(tubo);
   for(const tt of [0.08,0.5,0.92]){ const p=a.clone().lerp(b,tt); const pata=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,H,6),L(0x333338)); pata.position.set(p.x,base+H/2,p.z); escena.add(pata); }
   BARRAS.push({a,b,tipo:"rail"}); }
-/* piso y piezas */
-malla(lin(-MAPA,MAPA,2),lin(-MAPA,MAPA,2),()=>0,(u,w)=>[u,w],matPiso,(u,w)=>[u/5,w/5]);
-quarter(0,-MAPA+3+6*Math.sin(1.257),0,2*MAPA,6);
-quarter(0,MAPA-3-4.5*Math.sin(1.257),Math.PI,2*MAPA,4.5);
-quarter(MAPA-3-4.5*Math.sin(1.257),0,-Math.PI/2,2*MAPA,4.5);
-quarter(-MAPA+3+4.5*Math.sin(1.257),0,Math.PI/2,2*MAPA,4.5);
+/* =================== piso, skatepark y CIUDAD =================== */
+let semilla=11; const azar=()=>{ semilla=(semilla*16807)%2147483647; return (semilla-1)/2147483646; };
+const dentro=(p,r)=>p.x>=r[0]&&p.x<=r[2]&&p.z>=r[1]&&p.z<=r[3];
+const MAPA2D={calles:[],edificios:[],lugares:[],parque:[-61,-61,61,61]};
+malla(lin(-CIUDAD,CIUDAD,2),lin(-CIUDAD,CIUDAD,2),()=>0,(u,w)=>[u,w],matPiso,(u,w)=>[u/5,w/5]);
+/* el skatepark: quarters en los 4 lados, con una entrada al medio de cada lado para salir a la calle */
+function quarterAbierto(cx,cz,a,R){ const E=ejes(cx,cz,a), seg=(2*MAPA-14)/2; for(const sd of [-1,1]){ const [x,z]=E.mundo(0,sd*(7+seg/2)); quarter(x,z,a,seg,R); } }
+quarterAbierto(0,-MAPA+3+6*Math.sin(1.257),0,6);
+quarterAbierto(0,MAPA-3-4.5*Math.sin(1.257),Math.PI,4.5);
+quarterAbierto(MAPA-3-4.5*Math.sin(1.257),0,-Math.PI/2,4.5);
+quarterAbierto(-MAPA+3+4.5*Math.sin(1.257),0,Math.PI/2,4.5);
 funbox(0,0,4,2.5,3.2,1.25); baranda(-3,0,3,0,0.55,1.25);
 kicker(-22,12,0,2.8,3.2,1.3); kicker(24,-8,-Math.PI/2,2.8,3.2,1.3); kicker(-18,-28,Math.PI*0.75,2.6,3,1.1);
 ledge(-26,-14,Math.PI/2,12,0.55); ledge(20,24,0,10,0.5);
 baranda(8,32,28,32,0.85); baranda(-34,30,-14,30,0.85); baranda(30,-30,30,-14,0.85);
-/* edificios afuera del parque */
-for(let k=0;k<40;k++){ const a=k/40*Math.PI*2, r=MAPA+18+Math.random()*30; const ed=new THREE.Mesh(new THREE.BoxGeometry(10+Math.random()*8,12+Math.random()*40,10+Math.random()*8),L([0x4a3a6a,0x5a4a7a,0x3a3a5a][k%3])); ed.position.set(Math.cos(a)*r,ed.geometry.parameters.height/2,Math.sin(a)*r); escena.add(ed); }
+/* ---------- piezas de la ciudad ---------- */
+function cartel(txt,x,y,z,col){ const c=document.createElement("canvas"); c.width=512; c.height=96; const g=c.getContext("2d"); g.font="bold 60px sans-serif"; g.textAlign="center"; g.lineWidth=10; g.strokeStyle="#1a0f24"; g.strokeText(txt,256,70); g.fillStyle=col||"#ffd12e"; g.fillText(txt,256,70);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true})); sp.position.set(x,y,z); sp.scale.set(14,2.6,1); escena.add(sp); }
+function barandaInc(ax,az,ay,bx,bz,by,tipo){ const a=new V(ax,ay,az), b=new V(bx,by,bz), d=b.clone().sub(a), largo=d.length();
+  const tubo=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,largo,10),new THREE.MeshStandardMaterial({color:0xffd12e,metalness:0.6,roughness:0.35})); tubo.position.copy(a).add(b).multiplyScalar(0.5); tubo.quaternion.setFromUnitVectors(ARRIBA,d.clone().normalize()); escena.add(tubo);
+  for(const tt of [0.06,0.5,0.94]){ const p=a.clone().lerp(b,tt), base=altura(p.x,p.z), hh=Math.max(0.1,p.y-base); const pata=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,hh,6),L(0x333338)); pata.position.set(p.x,base+hh/2,p.z); escena.add(pata); }
+  BARRAS.push({a,b,tipo:tipo||"rail"}); }
+function caja(x0,z0,x1,z1,H,mat){ forma((x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1?H:0,x0,z0,x1,z1); const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,H,z1-z0),mat||matCaja); m.position.set((x0+x1)/2,H/2,(z0+z1)/2); escena.add(m); return m; }
+function piso(x0,z0,x1,z1,mat){ malla([x0,x1],[z0,z1],()=>0.012,(u,w)=>[u,w],mat||matPlaza,(u,w)=>[u/3,w/3]); }
+/* edificios con ventanas */
+const TEX_V=[0,1,2].map(()=>{ const c=document.createElement("canvas"); c.width=c.height=128; const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,128,128);
+  for(let i=0;i<2;i++) for(let j=0;j<2;j++){ g.fillStyle=Math.random()<0.35?"#fff0a8":"#3a4060"; g.fillRect(14+i*64,14+j*64,36,42); g.fillStyle="rgba(255,255,255,.25)"; g.fillRect(14+i*64,14+j*64,36,4); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; });
+const MAT_ED=[]; for(const col of [0xb8a8d8,0x9fb4d8,0xd8a8b8,0xc8c0a8,0x9fd0c0]) for(const t of TEX_V) MAT_ED.push(new THREE.MeshLambertMaterial({map:t,color:col}));
+function edificio(x0,z0,x1,z1,H){ forma((x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1?H:0,x0,z0,x1,z1); const dx=x1-x0, dz=z1-z0, g=new THREE.BoxGeometry(dx,H,dz), uv=g.attributes.uv;
+  for(let f=0;f<6;f++){ const [w,h]=f<2?[dz,H]:f<4?[0,0]:[dx,H]; for(let v=0;v<4;v++){ const i=f*4+v; uv.setXY(i,uv.getX(i)*w/7,uv.getY(i)*h/7); } }
+  const m=new THREE.Mesh(g,MAT_ED[Math.floor(azar()*MAT_ED.length)]); m.position.set((x0+x1)/2,H/2,(z0+z1)/2); escena.add(m); MAPA2D.edificios.push([x0,z0,x1,z1]); }
+function manzana(x0,z0,x1,z1){ x0+=3; z0+=3; x1-=3; z1-=3; const lx=x1-x0, lz=z1-z0, largo=Math.max(lx,lz), n=largo>60?3:2, cal=6, tam=(largo-cal*(n-1))/n;
+  for(let k=0;k<n;k++){ const a=k*(tam+cal), H=14+azar()*34; if(lx>=lz) edificio(x0+a,z0,x0+a+tam,z1,H); else edificio(x0,z0+a,x1,z0+a+tam,H); } }
+function arbol(x,z,base){ base=base||0; forma((px,pz)=>Math.hypot(px-x,pz-z)<0.45?base+3:0,x-0.5,z-0.5,x+0.5,z+0.5);
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.28,2.4,7),L(0x6a4a2a)); tr.position.set(x,base+1.2,z); escena.add(tr);
+  const co=new THREE.Mesh(new THREE.IcosahedronGeometry(1.7,0),new THREE.MeshLambertMaterial({color:[0x3aa060,0x4ab070,0x2f8f55][Math.floor(azar()*3)],flatShading:true})); co.position.set(x,base+3.3,z); escena.add(co); }
+const matPoste=L(0x44444c), matLuz=new THREE.MeshBasicMaterial({color:0xfff2b0});
+function farol(x,z){ forma((px,pz)=>Math.hypot(px-x,pz-z)<0.22?5:0,x-0.3,z-0.3,x+0.3,z+0.3);
+  const p=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,5,6),matPoste); p.position.set(x,2.5,z); escena.add(p); const l=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.25,0.5),matLuz); l.position.set(x,5.05,z); escena.add(l); }
+function autoMalla(col){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.75,4.2),new THREE.MeshLambertMaterial({color:col})); b.position.y=0.62; g.add(b);
+  const c=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.6,2.2),L(0x2a3448)); c.position.set(0,1.27,0.3); g.add(c);
+  for(const x of [-0.85,0.85]) for(const z of [-1.35,1.35]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.3,10),L(0x18181c)); r.rotation.z=Math.PI/2; r.position.set(x,0.36,z); g.add(r); }
+  for(const x of [-0.6,0.6]){ const f=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.18,0.05),matLuz); f.position.set(x,0.7,-2.11); g.add(f); }
+  escena.add(g); return g; }
+const COL_AUTO=[0xff3b5c,0x3bdcff,0xffd12e,0xf2f2f2,0x3bff8a,0xff7a2a,0x5a5aff,0x222228];
+function autoParado(x,z,a){ const E=ejes(x,z,a); formaE((px,pz)=>{ const [u,w]=E.local(px,pz); return Math.abs(u)<=2.15&&Math.abs(w)<=0.98?1.35:0; },E,-2.15,2.15,-0.98,0.98);
+  const g=autoMalla(COL_AUTO[Math.floor(azar()*COL_AUTO.length)]); g.position.set(x,0,z); g.rotation.y=a; }
+/* escalera: plataforma arriba (con bank para subir), escalones que bajan hacia adelante y barandas para grindear */
+function escalera(cx,cz,a,ancho,n,h,huella,plat,bank,centro){ const E=ejes(cx,cz,a), H=n*h, largo=n*huella;
+  formaE((x,z)=>{ const [u,w]=E.local(x,z); if(Math.abs(w)>ancho/2) return 0; if(u>=-plat&&u<=0) return H; if(u>0&&u<largo) return H-(Math.floor(u/huella)+1)*h; return 0; },E,-plat,largo,-ancho/2,ancho/2);
+  const pl=new THREE.Mesh(new THREE.BoxGeometry(ancho,H,plat),matCaja); const [px,pz]=E.mundo(-plat/2,0); pl.position.set(px,H/2,pz); pl.rotation.y=a; escena.add(pl);
+  for(let k=0;k<n-1;k++){ const hh=H-(k+1)*h, st=new THREE.Mesh(new THREE.BoxGeometry(ancho,hh,huella),matCaja); const [sx,sz]=E.mundo(k*huella+huella/2,0); st.position.set(sx,hh/2,sz); st.rotation.y=a; escena.add(st); }
+  const [bx,bz]=E.mundo(-plat-bank/2,0); kicker(bx,bz,a,bank,ancho,H);
+  const ws=centro?[-(ancho/2-0.3),0,ancho/2-0.3]:[-(ancho/2-0.3),ancho/2-0.3];
+  for(const w of ws){ const [x1,z1]=E.mundo(0,w), [x2,z2]=E.mundo(largo,w); barandaInc(x1,z1,H+0.85,x2,z2,0.85,"escalera"); } }
+/* ---------- calles (asfalto con línea al medio) ---------- */
+const texAsf=(()=>{ const c=document.createElement("canvas"); c.width=c.height=256; const g=c.getContext("2d"); g.fillStyle="#3c3a46"; g.fillRect(0,0,256,256);
+  for(let i=0;i<3000;i++){ g.fillStyle="rgba(255,255,255,"+Math.random()*0.08+")"; g.fillRect(Math.random()*256,Math.random()*256,2,2); }
+  g.fillStyle="#ffd12e"; g.fillRect(124,0,8,140); g.fillStyle="#e8e8e8"; g.fillRect(6,0,6,256); g.fillRect(244,0,6,256);
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; })();
+function calle(x0,z0,x1,z1){ const vert=Math.abs(x1-x0)<Math.abs(z1-z0), L2=vert?Math.abs(z1-z0):Math.abs(x1-x0); const t=texAsf.clone(); t.needsUpdate=true; t.repeat.set(1,L2/12);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(12,L2),new THREE.MeshLambertMaterial({map:t})); m.position.set((x0+x1)/2,vert?0.015:0.02,(z0+z1)/2); m.rotation.set(-Math.PI/2,0,vert?0:Math.PI/2); escena.add(m); MAPA2D.calles.push([x0,z0,x1,z1]); }
+const RUTAS=[-150,-84,84,150];
+for(const c of RUTAS){ calle(c,-CIUDAD,c,CIUDAD); calle(-CIUDAD,c,CIUDAD,c); }
+calle(0,-CIUDAD,0,-60.6); calle(0,60.6,0,CIUDAD); calle(-CIUDAD,0,-60.6,0); calle(60.6,0,CIUDAD,0);
+/* faroles en la vereda del anillo (sin tapar los cruces) */
+for(const c of [-84,84]) for(let q=-180;q<=180;q+=36){ if([0,-150,150,-84,84].some(r=>Math.abs(q-r)<9)) continue; const o=c<0?7.5:-7.5; farol(c+o,q); farol(q,c+o); }
+/* ---------- las manzanas: 6 x 6. Las de afuera son edificios; las del medio tienen lugares para patinar ---------- */
+const TR=[[-200,-156],[-144,-90],[-78,-6],[6,78],[90,144],[156,200]];
+const celda=(i,j)=>[TR[i][0],TR[j][0],TR[i][1],TR[j][1]], centro=(i,j)=>[(TR[i][0]+TR[i][1])/2,(TR[j][0]+TR[j][1])/2];
+function lugar(nom,x,z,col){ MAPA2D.lugares.push([nom,x,z]); cartel(nom,x,11,z,col); }
+const SALTOS=[];
+let ASCENSOR={pad:[1e9,1e9,1e9,1e9],a:[0,0],yaw:0};
+const LUGARES={
+  "1,1":()=>{ /* plaza de las escaleras grandes */ const [cx,cz]=centro(1,1); const r=celda(1,1); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    escalera(cx,cz+5,0,8,6,0.42,0.7,6,10,true); lugar("ESCALERAS",cx,cz+2,"#ffd12e");
+    ledge(cx-12,cz-12,0,10,0.5); ledge(cx+12,cz-12,0,10,0.5,matRojo); for(const [dx,dz] of [[-20,-20],[20,-20],[-20,18],[20,18]]) arbol(cx+dx,cz+dz); },
+  "2,1":()=>{ /* estacionamiento */ const [cx,cz]=centro(2,1); const r=celda(2,1); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3,new THREE.MeshLambertMaterial({map:textura("#55525e","#4a4854",0.08)}));
+    for(let x=r[0]+8;x<=r[2]-8;x+=4.2){ for(const z of [cz-14,cz+14]){ const li=new THREE.Mesh(new THREE.PlaneGeometry(0.15,5),new THREE.MeshBasicMaterial({color:0xeeeeee})); li.rotation.x=-Math.PI/2; li.position.set(x-2.1,0.03,z); escena.add(li); if(azar()<0.65) autoParado(x,z,azar()<0.5?0:Math.PI); } }
+    kicker(r[0]+14,cz,-Math.PI/2,2.8,3.2,1.2); kicker(r[2]-14,cz,Math.PI/2,2.8,3.2,1.2); ledge(cx,cz,Math.PI/2,10,0.3,matRojo); lugar("ESTACIONAMIENTO",cx,cz,"#3bdcff"); },
+  "3,1":()=>{ /* jardín de barandas */ const [cx,cz]=centro(3,1); const r=celda(3,1); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    baranda(r[0]+10,cz-14,r[0]+34,cz-14,0.6); baranda(r[0]+10,cz-6,r[0]+34,cz-6,0.95); barandaInc(r[0]+42,cz-10,1.2,r[2]-8,cz-10,0.55);
+    baranda(r[0]+10,cz+12,r[2]-10,cz+12,0.75); kicker(r[0]+6,cz-6,-Math.PI/2,2.4,3,0.9); ledge(cx,cz+2,Math.PI/2,16,0.45); lugar("BARANDAS",cx,cz,"#ff5ad8"); },
+  "4,1":()=>{ /* el gap entre dos plataformas */ const [cx,cz]=centro(4,1); const r=celda(4,1); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    const x0=r[0]+5; kicker(x0+4,cz,-Math.PI/2,8,7,1.6); caja(x0+8,cz-3.5,x0+16,cz+3.5,1.6); caja(x0+22,cz-3.5,x0+30,cz+3.5,1.6); kicker(x0+34,cz,Math.PI/2,8,7,1.6);
+    SALTOS.push({k:"GAP",nom:"GAP!",pts:500,desde:[x0+8,cz-4,x0+16.6,cz+4],hasta:[x0+22,cz-4,x0+30,cz+4]});
+    lugar("GAP",x0+19,cz,"#3bff8a"); ledge(cx,cz+14,Math.PI/2,14,0.5); arbol(cx-18,cz-18); arbol(cx+18,cz-18); },
+  "1,2":()=>{ /* MEGA RAMPA con ascensor */ const [cx]=centro(1,2); const r=celda(1,2); piso(cx-7,r[1]+2,cx+7,r[3]);
+    caja(cx-3,-16,cx+3,-10,8,L(0x5a4a7a)); kicker(cx,-24,Math.PI,16,6,8); kicker(cx,-41,0,6,6,3); kicker(cx,-59,Math.PI,14,7,2.4);
+    ASCENSOR={pad:[cx-3,-9.5,cx+3,-6.6],a:[cx,-13],yaw:0};
+    const pad=new THREE.Mesh(new THREE.BoxGeometry(6,0.06,2.9),new THREE.MeshBasicMaterial({color:0x3bff8a})); pad.position.set(cx,0.04,-8.05); escena.add(pad);
+    cartel("⬆ ASCENSOR",cx,4,-7.5,"#3bff8a"); lugar("MEGA RAMPA",cx,-40,"#ff7a2a");
+    SALTOS.push({k:"MEGA",nom:"MEGA SALTO!",pts:800,desde:[cx-4,-47,cx+4,-36],hasta:[cx-4.5,-67,cx+4.5,-50]}); },
+  "4,2":()=>{ /* plaza de la jardinera redonda */ const [cx,cz]=centro(4,2); const r=celda(4,2); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    forma((x,z)=>Math.hypot(x-cx,z-cz)<=7?0.55:0,cx-7,cz-7,cx+7,cz+7);
+    const j=new THREE.Mesh(new THREE.CylinderGeometry(7,7,0.55,32),matCaja); j.position.set(cx,0.275,cz); escena.add(j);
+    const pasto=new THREE.Mesh(new THREE.CircleGeometry(6.6,32),L(0x3aa060)); pasto.rotation.x=-Math.PI/2; pasto.position.set(cx,0.56,cz); escena.add(pasto);
+    for(let k=0;k<16;k++){ const a1=k/16*Math.PI*2, a2=(k+1)/16*Math.PI*2; BARRAS.push({a:new V(cx+Math.cos(a1)*6.9,0.55,cz+Math.sin(a1)*6.9),b:new V(cx+Math.cos(a2)*6.9,0.55,cz+Math.sin(a2)*6.9),tipo:"ledge"}); }
+    arbol(cx,cz,0.55); arbol(cx+3,cz-2,0.55); arbol(cx-3,cz+2.5,0.55);
+    for(const [dx,dz,a] of [[-15,0,0],[15,0,0],[0,-15,Math.PI/2],[0,15,Math.PI/2]]) ledge(cx+dx,cz+dz,a,6,0.5,matMadera);
+    lugar("JARDINERA",cx,cz,"#3bff8a"); },
+  "4,3":()=>{ /* escalera chica y ledges */ const [cx,cz]=centro(4,3); const r=celda(4,3); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    escalera(cx,cz+6,0,10,3,0.42,0.9,5,8,false); ledge(cx-16,cz-10,0,14,0.5); ledge(cx+16,cz-10,0,14,0.6,matRojo); lugar("ESCALERA CHICA",cx,cz+2,"#ffd12e"); arbol(cx-20,cz+24); arbol(cx+20,cz+24); },
+  "1,4":()=>{ /* plaza de banks */ const [cx,cz]=centro(1,4); const r=celda(1,4); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    kicker(cx,cz-15,0,6,14,2.4); kicker(cx,cz+15,Math.PI,6,14,2.4); funbox(cx,cz,3,3,3,1.0); baranda(cx,cz-2,cx,cz+2,0.5,1.0); lugar("BANKS",cx,cz,"#3bdcff"); },
+  "3,4":()=>{ /* plaza de ledges */ const [cx,cz]=centro(3,4); const r=celda(3,4); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
+    ledge(cx-18,cz-12,0,14,0.5); ledge(cx-18,cz+12,0,14,0.5,matRojo); ledge(cx+18,cz-12,0,14,0.45); ledge(cx+18,cz+12,0,14,0.6,matRojo); ledge(cx,cz,Math.PI/2,10,0.3,matMadera);
+    for(const [dx,dz] of [[-24,-22],[24,-22],[-24,22],[24,22]]) arbol(cx+dx,cz+dz); lugar("LEDGES",cx,cz,"#ff5ad8"); }
+};
+for(let i=0;i<6;i++) for(let j=0;j<6;j++){ if(i>=2&&i<=3&&j>=2&&j<=3) continue; const f=LUGARES[i+","+j]; if(f) f(); else { const r=celda(i,j); manzana(r[0],r[1],r[2],r[3]); } }
+/* bordillos rojos en las veredas de las calles que salen del parque */
+for(const [x,z,a] of [[-8.6,-117,0],[8.6,-117,0],[-8.6,117,0],[8.6,117,0],[-117,8.6,Math.PI/2],[117,-8.6,Math.PI/2],[117,8.6,Math.PI/2]]) ledge(x,z,a,16,0.35,matRojo);
+/* afuera del parque, entre el muro y la calle, unos árboles */
+for(const [x,z] of [[-70,-70],[70,-70],[-70,70],[70,70],[-70,-30],[70,30],[-30,70],[30,-70]]) arbol(x,z);
+lugar("SKATEPARK",0,-20,"#ff5ad8");
+/* ---------- autos que andan por el anillo de calles (¡mira antes de cruzar!) ---------- */
+const AUTOS=[]; for(let k=0;k<6;k++){ const int=k<3; AUTOS.push({m:autoMalla(COL_AUTO[k]),s:k%3*216+(int?0:100),r:int?81:87,dir:int?1:-1,v:8.5,bocina:0}); }
+function posAuto(c){ const P=4*2*c.r, s=((c.s%P)+P)%P, lado=Math.floor(s/(2*c.r)), f=s%(2*c.r)-c.r, R=c.r;
+  const pts=[[f,-R,1,0],[R,f,0,1],[-f,R,-1,0],[-R,-f,0,-1]][lado]; return {x:pts[0],z:pts[1],hx:pts[2]*c.dir,hz:pts[3]*c.dir}; }
+function moverAutos(dt){ for(const c of AUTOS){ c.s+=c.v*dt*c.dir; const p=posAuto(c); c.p=p; c.m.position.set(p.x,0,p.z); c.m.rotation.y=Math.atan2(-p.hx,-p.hz); c.bocina-=dt;
+    if(!yo||estado!=="jugando") continue; const dx=yo.p.x-p.x, dz=yo.p.z-p.z, al=dx*p.hx+dz*p.hz, la=-dx*p.hz+dz*p.hx;
+    if(al>2.5&&al<11&&Math.abs(la)<2&&c.bocina<=0){ c.bocina=2.5; K.tono(330,0.25,"square",0.05); K.tono(262,0.25,"square",0.05); }
+    if(Math.abs(al)<2.4&&Math.abs(la)<1.25&&yo.y<1.6&&yo.caida<=0&&!yo.plant){ const sg=la>=0?1:-1; yo.p.x+=-p.hz*sg*(1.6-Math.abs(la)); yo.p.z+=p.hx*sg*(1.6-Math.abs(la)); caer("¡te chocó un auto! mira antes de cruzar 🚗"); } } }
+/* ---------- minimapa ---------- */
+const mapaC=document.getElementById("mapa"), mapaG=mapaC.getContext("2d"), fondoMapa=document.createElement("canvas"); fondoMapa.width=fondoMapa.height=170;
+(()=>{ const g=fondoMapa.getContext("2d"), S=170/(2*CIUDAD), X=x=>(x+CIUDAD)*S; g.fillStyle="#2a2236"; g.fillRect(0,0,170,170);
+  g.strokeStyle="#6a6478"; g.lineWidth=12*S; for(const [x0,z0,x1,z1] of MAPA2D.calles){ g.beginPath(); g.moveTo(X(x0),X(z0)); g.lineTo(X(x1),X(z1)); g.stroke(); }
+  g.fillStyle="#4a3a6a"; for(const [x0,z0,x1,z1] of MAPA2D.edificios) g.fillRect(X(x0),X(z0),(x1-x0)*S,(z1-z0)*S);
+  const pq=MAPA2D.parque; g.strokeStyle="#ff5ad8"; g.lineWidth=2; g.strokeRect(X(pq[0]),X(pq[1]),(pq[2]-pq[0])*S,(pq[3]-pq[1])*S);
+  g.font="bold 8px sans-serif"; g.textAlign="center"; for(const [n,x,z] of MAPA2D.lugares){ g.fillStyle="#ffd12e"; g.beginPath(); g.arc(X(x),X(z),2.5,0,7); g.fill(); g.fillStyle="#fff"; g.fillText(({ESCALERAS:"ESC",ESTACIONAMIENTO:"AUTOS",BARANDAS:"RAILS","MEGA RAMPA":"MEGA",JARDINERA:"JARDÍN","ESCALERA CHICA":"ESC 2",SKATEPARK:"PARK"})[n]||n,X(x),X(z)-4); } })();
+function pintaMapa(){ if(!yo) return; const S=170/(2*CIUDAD), X=x=>(x+CIUDAD)*S; mapaG.drawImage(fondoMapa,0,0);
+  mapaG.fillStyle="#fff"; for(const c of AUTOS) if(c.p) mapaG.fillRect(X(c.p.x)-1.5,X(c.p.z)-1.5,3,3);
+  mapaG.save(); mapaG.translate(X(yo.p.x),X(yo.p.z)); mapaG.rotate(-yo.yaw); mapaG.fillStyle="#ff3b5c"; mapaG.strokeStyle="#fff"; mapaG.lineWidth=1; mapaG.beginPath(); mapaG.moveTo(0,-6); mapaG.lineTo(4,4); mapaG.lineTo(-4,4); mapaG.closePath(); mapaG.fill(); mapaG.stroke(); mapaG.restore(); }
 const sol=new THREE.Mesh(new THREE.CircleGeometry(30,32),new THREE.MeshBasicMaterial({color:0xffe08a,fog:false})); sol.position.set(0,45,-330); escena.add(sol);
-function altura(x,z){ if(Math.abs(x)>MAPA||Math.abs(z)>MAPA) return 40; let h=0; for(const f of FORMAS){ const v=f(x,z); if(v>h) h=v; } return h; }
+function altura(x,z){ if(Math.abs(x)>=CIUDAD-1||Math.abs(z)>=CIUDAD-1) return 40; const l=REJA[Math.floor((x+CIUDAD)/CELDA)*NC+Math.floor((z+CIUDAD)/CELDA)]; let h=0; for(let i=0;i<l.length;i++){ const v=l[i](x,z); if(v>h) h=v; } return h; }
 function pendiente(x,z,d){ return (altura(x+d.x*0.2,z+d.z*0.2)-altura(x-d.x*0.2,z-d.z*0.2))/0.4; }
 function normalEn(x,z){ const hx=(altura(x+0.2,z)-altura(x-0.2,z))/0.4, hz=(altura(x,z+0.2)-altura(x,z-0.2))/0.4; return new V(-hx,1,-hz).normalize(); }
 const adelante=a=>new V(-Math.sin(a),0,-Math.cos(a));
@@ -103,6 +234,12 @@ const P2=Math.PI*2, TRUCOS={
   "FS POP SHOVE-IT":{r:0,y:Math.PI,d:0.4,p:200}, "BS POP SHOVE-IT":{r:0,y:-Math.PI,d:0.4,p:200},
   "VARIAL KICKFLIP":{r:P2,y:-Math.PI,d:0.55,p:400}, "VARIAL HEELFLIP":{r:-P2,y:Math.PI,d:0.55,p:400},
   "360 FLIP":{r:P2,y:-P2,d:0.62,p:600}, "LASER FLIP":{r:-P2,y:P2,d:0.62,p:600} };
+/* si mantienes la palanca (o la tecla) la tabla sigue girando: doble, triple... Las vueltas extra son un poco más rápidas.
+   Para caer bien la tabla tiene que estar casi derecha (cerca de una vuelta completa) */
+function qTruco(T,t){ if(!T) return 0; const q=t<T.d?t/T.d:1+(t-T.d)/(T.d*0.75); return Math.min(T.v,q); }
+function trucoListo(T,t){ const q=qTruco(T,t), r=Math.round(q); return r>=1&&Math.abs(q-r)<=0.25; }
+function nomT(T,r){ return r<=1?T.n:(r===2?"DOUBLE ":r===3?"TRIPLE ":r+"X ")+T.n; }
+function ptsT(T,r){ return Math.round(T.p*r*(1+0.5*(r-1))); }
 /* zonas de la palanca: 0 arriba, 1 arriba-der, 2 der, 3 abajo-der, 4 abajo, 5 abajo-izq, 6 izq, 7 arriba-izq */
 const zona=(x,y)=>((Math.round(Math.atan2(x,-y)/(Math.PI/4))%8)+8)%8, ABAJO=[3,4,5], ARR=[7,0,1];
 let gesto=null, gestoEspera=false;
@@ -135,13 +272,15 @@ function leePad(){ const g=elegirPad(), pr=PADP.d&&performance.now()-PADP.t<400?
   const std=g?g.mapping==="standard":(pr.std!==false), nAx=g?g.axes.length:(pr.axes||[]).length;
   return {ax,bt,std,nAx,id:(g&&g.id)||pr.id||"mando"}; }
 const zm=v=>Math.abs(v)<0.2?0:v;
-function entrada(){ const e={lx:0,rx:0,ry:0,empuja:false,frena:false,grabI:false,grabD:false,reset:false,plant:false}; const P=leePad();
+function entrada(){ const e={lx:0,rx:0,ry:0,empuja:false,frena:false,grabI:false,grabD:false,reset:false,plant:false,mantiene:false}; const P=leePad();
   if(P){ const b=i=>P.bt[i], A=P.ax; e.lx=zm(A[0]);
     /* mando normal: palanca derecha = ejes 2 y 3. Si el navegador no lo reconoce bien (6 ejes), la derecha suele ser 3 y 4 y los gatillos 2 y 5 */
     if(P.std||P.nAx<6){ e.rx=A[2]; e.ry=A[3]; e.grabI=b(6); e.grabD=b(7); } else { e.rx=A[3]; e.ry=A[4]; e.grabI=b(6)||A[2]>0.5; e.grabD=b(7)||A[5]>0.5; }
     /* como en la foto de David: X = empujar (pie de adelante), A = empujar (pie de atrás), B = frenar / salir del grind, Y = bajarse (volver al inicio), RB = handplant */
     e.empuja=b(0)||b(2); e.frena=b(1); e.reset=b(3); e.plant=b(5); padNombre="🎮 MANDO"; } else padNombre="";
-  const k=K.ejes(); if(!e.lx) e.lx=k.x; if(k.y>0.3) e.empuja=true; if(k.y<-0.3) e.frena=true; if(K.tecla.q) e.grabI=true; if(K.tecla.e) e.grabD=true; if(K.tecla.r) e.reset=true; if(K.tecla.f) e.plant=true; return e; }
+  const k=K.ejes(); if(!e.lx) e.lx=k.x; if(k.y>0.3) e.empuja=true; if(k.y<-0.3) e.frena=true; if(K.tecla.q) e.grabI=true; if(K.tecla.e) e.grabD=true; if(K.tecla.r) e.reset=true; if(K.tecla.f) e.plant=true;
+  e.mantiene=Math.hypot(e.rx,e.ry)>0.6||!!(K.tecla.j||K.tecla.k||K.tecla.l||K.tecla.i||K.tecla.u)||tactilFlip; return e; }
+let tactilFlip=false;
 /* aviso abajo: si el juego ve el mando o no (y qué botón apretas), para saber al tiro si anda */
 const padInfo=document.createElement("div"); padInfo.id="padInfo"; document.body.appendChild(padInfo);
 let padAntes=[];
@@ -153,7 +292,7 @@ function revisaPadMenu(){ const P=leePad();
   padAntes=P.bt.slice(); }
 /* =================== estado =================== */
 let estado="menu", yo=null, puntos=0, t=0, avisoT=0, empujeT=0, chispaT=0, sonT=0;
-const DESAFIOS=[["OLLIE","Haz un ollie"],["KICKFLIP","Haz un kickflip"],["HEELFLIP","Haz un heelflip"],["SHOVE","Haz un pop shove-it"],["GRIND","Grindea una baranda o un ledge"],["ALTO","Salta más de 3 m de alto"],["360","Gira 360° en el aire"],["TRE","Haz un 360 flip"],["COMBO3","Combo de 3 trucos"],["MIL","Junta 5000 puntos"]];
+const DESAFIOS=[["OLLIE","Haz un ollie"],["KICKFLIP","Haz un kickflip"],["HEELFLIP","Haz un heelflip"],["SHOVE","Haz un pop shove-it"],["GRIND","Grindea una baranda o un ledge"],["ALTO","Salta más de 3 m de alto"],["360","Gira 360° en el aire"],["TRE","Haz un 360 flip"],["COMBO3","Combo de 3 trucos"],["DOBLE","Haz un doble kickflip (mantén la palanca)"],["ESCALERA","Grindea la baranda de una escalera"],["GAP","Salta el gap entre plataformas"],["MEGA","Salta la mega rampa"],["MIL","Junta 5000 puntos"]];
 let hechos={};
 function pintaDesafios(){ K.$("desafios").innerHTML="<b>DESAFÍOS "+Object.keys(hechos).length+"/"+DESAFIOS.length+"</b><br>"+DESAFIOS.map(([k,n])=>"<span class='"+(hechos[k]?"ok":"")+"'>"+(hechos[k]?"✅ ":"⬜ ")+n+"</span>").join("<br>"); }
 function logra(k){ if(hechos[k]) return; hechos[k]=1; pintaDesafios(); K.aviso("✅ DESAFÍO: "+DESAFIOS.find(d=>d[0]===k)[1],"#3bff8a",1.8); K.fanfarria(); if(Object.keys(hechos).length===DESAFIOS.length) setTimeout(()=>K.aviso("🏆 ¡ERES UN SKATER PRO! Completaste todo","#ffd12e",3),1900); }
@@ -162,49 +301,51 @@ function hud(){ const r=Math.max(puntos,K.leer(CLAVE)); K.pon("puntosT","⭐ "+p
   if(yo&&yo.cadena.length) K.$("cadena").textContent=yo.cadena.map(c=>c.n).join(" + ")+"  ("+yo.cadPts+" × "+yo.cadena.length+")"; else if(!yo||yo.caida<=0) K.$("cadena").textContent=""; }
 const INICIO=new V(0,0,32);
 function nuevoYo(){ yo={plant:null,sinBarra:0,p:INICIO.clone(),y:0,v:0,yaw:0,vh:new V(),vy:0,aire:false,grind:null,truco:null,trucoT:0,giro:0,grabT:0,agarra:"",agarraNom:"",caida:0,yDesp:0,hMax:0,sueloT:0,cadena:[],cadPts:0,up:ARRIBA.clone(),empujando:0}; }
-function empezar(){ nuevoYo(); puntos=0; hechos={}; pintaDesafios(); estado="jugando"; K.aviso("¡A PATINAR! 🛹 Parque libre","#ff5ad8",1.8); hud(); }
+function empezar(){ nuevoYo(); puntos=0; hechos={}; pintaDesafios(); estado="jugando"; K.aviso("¡A PATINAR! 🛹 Toda la ciudad es tuya","#ff5ad8",1.8); hud(); }
 /* ---- combo ---- */
 function sumar(n,p){ yo.cadena.push({n,p}); yo.cadPts+=p; if(yo.cadena.length>=3) logra("COMBO3"); }
 function cerrarCombo(){ if(!yo.cadena.length) return; const tot=yo.cadPts*yo.cadena.length; puntos+=tot; if(yo.cadena.length>1) texto("COMBO x"+yo.cadena.length+"  +"+tot,"#ffd12e"); yo.cadena=[]; yo.cadPts=0; if(puntos>K.leer(CLAVE)) K.guardar(CLAVE,puntos); if(puntos>=5000) logra("MIL"); }
 function caer(motivo){ yo.caida=1.3; yo.aire=false; yo.grind=null; yo.truco=null; yo.v=0; yo.vh.set(0,0,0); yo.cadena=[]; yo.cadPts=0; texto("¡PORRAZO! 💥","#ff3b5c"); K.$("cadena").textContent=motivo||""; K.tono(90,0.5,"sawtooth",0.08,0.4); K.explota(escena,new V(yo.p.x,yo.y+0.5,yo.p.z),0xffffff,14,6); }
 /* ---- despegar ---- */
-function despegar(vh,vy,nRampa){ yo.aire=true; yo.vh.copy(vh); yo.vy=vy; yo.giro=0; yo.grabT=0; yo.agarra=""; yo.yDesp=yo.y; yo.hMax=0;
+function despegar(vh,vy,nRampa){ yo.desde={x:yo.p.x,z:yo.p.z}; yo.aire=true; yo.vh.copy(vh); yo.vy=vy; yo.giro=0; yo.grabT=0; yo.agarra=""; yo.yDesp=yo.y; yo.hMax=0;
   /* en un quarter muy parado sales derecho hacia arriba y vuelves a caer en la misma rampa */
   const n=nRampa||normalEn(yo.p.x,yo.p.z); if(n.y<0.55){ const g=new V(-n.x,0,-n.z).normalize(); yo.vh.addScaledVector(g,-yo.vh.dot(g)); } }
 function hacerTruco(n){ if(!yo||yo.caida>0||yo.aire||estado!=="jugando") return;
-  const T=TRUCOS[n]; yo.truco={n,...T}; yo.trucoT=0; K.tono(380,0.07,"square",0.05,1.7);
+  const T=TRUCOS[n]; yo.truco={n,...T,v:1}; yo.trucoT=0; K.tono(380,0.07,"square",0.05,1.7);
   if(yo.grind){ const g=yo.grind; yo.grind=null; sumar(g.nom,Math.round(100+g.T*160)); despegar(g.dir.clone().multiplyScalar(g.v),5.5); return; }
   const f=adelante(yo.yaw), s=pendiente(yo.p.x,yo.p.z,f), cs=1/Math.sqrt(1+s*s); despegar(f.multiplyScalar(yo.v*cs),6.2+Math.max(0,yo.v*s*cs)); }
 addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); const m={" ":"OLLIE",j:"KICKFLIP",k:"HEELFLIP",l:"FS POP SHOVE-IT",i:"360 FLIP",u:"VARIAL KICKFLIP",n:"NOLLIE"};
   if(m[k]&&estado==="jugando"&&!e.repeat){ e.preventDefault(); hacerTruco(m[k]); } if(k==="c"){ mira.yaw=0; mira.pitch=0; } });
-K.botonTactil("⬆",()=>hacerTruco("OLLIE"),null,110,24); K.botonTactil("🌀",()=>hacerTruco("KICKFLIP"),null,24,24);
+K.botonTactil("⬆",()=>hacerTruco("OLLIE"),null,110,24); K.botonTactil("🌀",()=>{ tactilFlip=true; hacerTruco("KICKFLIP"); },()=>{ tactilFlip=false; },24,24);
 /* ---- aterrizar ---- */
 function aterrizar(h){ const T=yo.truco, f=adelante(yo.yaw), s=pendiente(yo.p.x,yo.p.z,f), cs=1/Math.sqrt(1+s*s);
   const tang=new V(f.x*cs,s*cs,f.z*cs), v=new V(yo.vh.x,yo.vy,yo.vh.z).dot(tang), hs=yo.vh.length();
-  let mal=""; if(T&&yo.trucoT<T.d) mal="la tabla no terminó de girar"; if(yo.agarra) mal="¡suelta el agarre antes de caer!";
+  let mal=""; if(T&&!trucoListo(T,yo.trucoT)) mal="la tabla no terminó de girar"; if(yo.agarra) mal="¡suelta el agarre antes de caer!";
   if(hs>2.5){ const c=Math.abs(yo.vh.clone().normalize().dot(f)); if(c<0.8) mal="caíste de lado"; }
   yo.y=h; if(mal){ caer(mal); return; }
   yo.aire=false; yo.v=v; yo.sueloT=0; K.tono(140,0.08,"square",0.05,0.7);
   const antes=yo.cadena.length;
-  if(T){ sumar(T.n,T.p); if(T.n==="OLLIE"||T.n==="NOLLIE") logra("OLLIE"); if(T.n.includes("KICKFLIP")) logra("KICKFLIP"); if(T.n.includes("HEELFLIP")) logra("HEELFLIP"); if(T.n.includes("SHOVE")) logra("SHOVE"); if(T.n==="360 FLIP") logra("TRE"); }
+  if(T){ const rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); if(T.n==="OLLIE"||T.n==="NOLLIE") logra("OLLIE"); if(T.n.includes("KICKFLIP")) logra("KICKFLIP"); if(T.n.includes("HEELFLIP")) logra("HEELFLIP"); if(T.n.includes("SHOVE")) logra("SHOVE"); if(T.n==="360 FLIP") logra("TRE"); }
   const vueltas=Math.round(Math.abs(yo.giro)/Math.PI); if(vueltas>0){ sumar((yo.giro>0?"FS ":"BS ")+vueltas*180,vueltas*120+(vueltas>=2?150:0)); if(vueltas>=2) logra("360"); }
   if(yo.grabT>0.2) sumar(yo.agarraNom,Math.round(120+yo.grabT*220));
   if(yo.hMax>3) logra("ALTO"); if(yo.hMax>1.2) sumar("AIRE "+yo.hMax.toFixed(1)+" m",Math.round(yo.hMax*25));
+  if(yo.desde) for(const S of SALTOS){ if(dentro(yo.desde,S.desde)&&dentro(yo.p,S.hasta)){ sumar(S.nom,S.pts); logra(S.k); } }
   const nuevos=yo.cadena.slice(antes); if(nuevos.length) texto(nuevos.map(c=>c.n).join(" + ")+"  +"+nuevos.reduce((a,c)=>a+c.p,0)+(v<-2?" · FAKIE":""),"#ffd12e"); else if(v<-2) texto("FAKIE","#3bdcff");
   yo.truco=null; }
 /* ---- barandas y ledges ---- */
 function buscarBarra(){ for(const b of BARRAS){ const ab=b.b.clone().sub(b.a); ab.y=0; const L2=ab.lengthSq(); const ap=new V(yo.p.x-b.a.x,0,yo.p.z-b.a.z); const tt=ap.dot(ab)/L2; if(tt<0.02||tt>0.98) continue;
     const q=b.a.clone().lerp(b.b,tt), d=Math.hypot(yo.p.x-q.x,yo.p.z-q.z); if(d<0.6&&yo.y>q.y-0.3&&yo.y<q.y+0.55){ const dir=ab.normalize(); const sg=Math.sign(yo.vh.dot(dir))||1; const ang=Math.acos(Math.min(1,Math.abs(adelante(yo.yaw).dot(dir))));
-      if(yo.truco&&yo.trucoT<yo.truco.d){ yo.y=q.y; caer("la tabla no terminó de girar"); return; }
+      if(yo.truco&&!trucoListo(yo.truco,yo.trucoT)){ yo.y=q.y; caer("la tabla no terminó de girar"); return; }
       yo.grind={b,tt,dir:dir.multiplyScalar(sg),v:Math.max(4,Math.abs(yo.vh.dot(dir))),nom:b.tipo==="ledge"?(ang>0.8?"BOARDSLIDE":"50-50"):(ang>0.8?"BOARDSLIDE":"5-0"),T:0,lado:ang>0.8};
-      yo.aire=false; yo.y=q.y; yo.p.set(q.x,0,q.z); if(yo.truco){ const T=yo.truco; sumar(T.n,T.p); yo.truco=null; }
-      yo.yaw=Math.atan2(-yo.grind.dir.x,-yo.grind.dir.z); texto(yo.grind.nom,"#3bdcff"); K.tono(900,0.15,"sawtooth",0.03,0.8); logra("GRIND"); return; } } }
+      yo.aire=false; yo.y=q.y; yo.p.set(q.x,0,q.z); if(yo.truco){ const T=yo.truco, rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); yo.truco=null; }
+      yo.yaw=Math.atan2(-yo.grind.dir.x,-yo.grind.dir.z); texto(yo.grind.nom,"#3bdcff"); K.tono(900,0.15,"sawtooth",0.03,0.8); logra("GRIND"); if(b.tipo==="escalera") logra("ESCALERA"); return; } } }
 /* =================== un paso de física =================== */
 function paso(dt,e){
   if(yo.caida>0){ yo.caida-=dt; if(yo.caida<=0){ yo.y=altura(yo.p.x,yo.p.z); } return; }
   if(e.reset){ nuevoYo(); return; }
+  if(!yo.aire&&!yo.grind&&dentro(yo.p,ASCENSOR.pad)){ yo.p.set(ASCENSOR.a[0],0,ASCENSOR.a[1]); yo.y=altura(yo.p.x,yo.p.z); yo.v=0; yo.yaw=ASCENSOR.yaw; K.aviso("⬆️ ¡ASCENSOR! Tírate por la mega rampa","#3bff8a",2); K.tono(600,0.3,"triangle",0.06,2); return; }
   yo.trucoT+=dt;
-  if(yo.grind){ const g=yo.grind; g.T+=dt; g.v=Math.max(2,g.v*Math.exp(-0.08*dt)); const ab=g.b.b.clone().sub(g.b.a); g.tt+=g.v*dt/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab));
+  if(yo.grind){ const g=yo.grind; g.T+=dt; const ab=g.b.b.clone().sub(g.b.a), sl=ab.y/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab)); g.v=Math.max(2,g.v*Math.exp(-0.08*dt)-G*sl/Math.sqrt(1+sl*sl)*dt); g.tt+=g.v*dt/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab));
     const q=g.b.a.clone().lerp(g.b.b,Math.max(0,Math.min(1,g.tt))); yo.p.set(q.x,0,q.z); yo.y=q.y;
     chispaT-=dt; if(chispaT<=0){ chispaT=0.07; K.explota(escena,new V(q.x,q.y,q.z),0xffd27a,3,3); K.tono(1400+Math.random()*400,0.05,"sawtooth",0.012); }
     if(e.frena){ yo.grind=null; sumar(g.nom,Math.round(100+g.T*160)); yo.sinBarra=0.5; const lado=new V(g.dir.z,0,-g.dir.x); despegar(g.dir.clone().multiplyScalar(g.v*0.8).addScaledVector(lado,2),3.5); return; }
@@ -228,6 +369,7 @@ function paso(dt,e){
   if(e.plant&&yo.aire&&!yo.truco&&!yo.agarra&&yo.vy<3&&yo.vy>-4&&yo.y-altura(yo.p.x,yo.p.z)>0.8&&normalEn(yo.p.x,yo.p.z).y<0.8){
     yo.plant={T:0}; yo.vy=0; yo.vh.set(0,0,0); K.tono(500,0.12,"triangle",0.05,1.5); return; }
   /* en el aire */
+  if(yo.truco&&(yo.truco.r||yo.truco.y)&&e.mantiene&&yo.truco.v<9&&qTruco(yo.truco,yo.trucoT)>=yo.truco.v-0.12){ yo.truco.v++; texto(nomT(yo.truco,yo.truco.v)+"!","#3bdcff"); K.tono(420+yo.truco.v*70,0.06,"square",0.05,1.6); }
   yo.vy-=G*dt; const nx=yo.p.x+yo.vh.x*dt, nz=yo.p.z+yo.vh.z*dt;
   if(altura(nx,nz)>yo.y+0.3&&altura(yo.p.x,yo.p.z)<=yo.y+0.3){ yo.vh.multiplyScalar(-0.3); } else { yo.p.x=nx; yo.p.z=nz; }
   yo.y+=yo.vy*dt; yo.hMax=Math.max(yo.hMax,yo.y-yo.yDesp);
@@ -241,15 +383,16 @@ K.bucle(dt=>{ t+=dt;
   if(estado==="jugando"&&yo){ const e=entrada(); const tr=leerGesto(e.rx,e.ry); if(tr) hacerTruco(tr);
     const n=Math.ceil(dt/0.008); for(let i=0;i<n;i++) paso(dt/n,e);
     sonT-=dt; if(!yo.aire&&!yo.grind&&yo.caida<=0&&sonT<=0&&Math.abs(yo.v)>1){ sonT=0.09; K.tono(55+Math.abs(yo.v)*4,0.06,"square",0.006+Math.abs(yo.v)*0.0006); }
-    hud(); }
+    hud(); pintaMapa(); }
+  moverAutos(dt);
   if(avisoT>0){ avisoT-=dt; K.$("truco").style.opacity=Math.min(1,avisoT*2); }
   K.moverChispas(dt);
   if(yo){ /* postura: parado perpendicular al piso; en el aire se va enderezando */
     let objetivo=ARRIBA; if(yo.grind||yo.plant) objetivo=ARRIBA; else if(!yo.aire) objetivo=normalEn(yo.p.x,yo.p.z); else { const h=altura(yo.p.x,yo.p.z); if(yo.y-h<2.5&&yo.vy<0) objetivo=normalEn(yo.p.x,yo.p.z); }
     yo.up.lerp(objetivo,Math.min(1,dt*(yo.aire?4:14))).normalize();
     qa.setFromAxisAngle(ARRIBA,yo.yaw); qb.setFromUnitVectors(ARRIBA,yo.up); raiz.quaternion.copy(qb).multiply(qa); raiz.position.set(yo.p.x,yo.y,yo.p.z);
-    const T=yo.truco, pr=T?Math.min(1,yo.trucoT/T.d):0; tablaG.quaternion.setFromEuler(new THREE.Euler(0,T?T.y*pr:(yo.grind&&yo.grind.lado?Math.PI/2:0),T?T.r*pr:0,"YZX"));
-    const sube=T&&pr<1?0.45*Math.sin(pr*Math.PI):0; sk.position.y=0.27+sube+(yo.agarra?0.25:0);
+    const T=yo.truco, pr=qTruco(T,yo.trucoT); tablaG.quaternion.setFromEuler(new THREE.Euler(0,T?T.y*pr:(yo.grind&&yo.grind.lado?Math.PI/2:0),T?T.r*pr:0,"YZX"));
+    const sube=T&&pr<T.v?0.45*Math.sin(Math.min(1,pr/T.v)*Math.PI):0; sk.position.y=0.27+sube+(yo.agarra?0.25:0);
     U.piernaI.rotation.x=U.piernaD.rotation.x=yo.agarra?-1.1:sube>0.1?-0.8:0; U.brazoD.rotation.x=yo.agarra==="INDY"?-1.7:0; U.brazoI.rotation.x=yo.agarra==="MELON"?-1.7:0;
     U.brazoI.rotation.z=yo.agarra?0:-0.8; U.brazoD.rotation.z=yo.agarra?0:0.8;
     if(yo.empujando>0){ yo.empujando-=dt; U.piernaD.rotation.z=Math.sin((0.5-yo.empujando)*Math.PI*2)*0.7; sk.position.y-=0.05; } else U.piernaD.rotation.z=0;
@@ -259,15 +402,16 @@ K.bucle(dt=>{ t+=dt;
     let dirV=null; if(yo.grind) dirV=yo.grind.dir; else if(yo.aire){ if(yo.vh.length()>1.5) dirV=yo.vh.clone().normalize(); } else if(Math.abs(yo.v)>0.8) dirV=adelante(yo.yaw).multiplyScalar(Math.sign(yo.v));
     if(dirV){ const objYaw=Math.atan2(-dirV.x,-dirV.z); let d=objYaw-camYaw; d=Math.atan2(Math.sin(d),Math.cos(d)); camYaw+=d*Math.min(1,dt*3); }
     const ob=new V(yo.p.x,yo.y+1.3,yo.p.z), base=camYaw+mira.yaw, el=Math.max(0.05,Math.min(1.3,0.28-mira.pitch*0.7));
-    const dest=new V(ob.x+Math.sin(base)*Math.cos(el)*zoom,ob.y+Math.sin(el)*zoom,ob.z+Math.cos(base)*Math.cos(el)*zoom); dest.y=Math.max(dest.y,altura(dest.x,dest.z)+0.7);
-    if(estado==="jugando"){ cam.position.lerp(dest,Math.min(1,dt*(mira.bloq?12:6))); cam.lookAt(ob); } }
+    const dest=new V(ob.x+Math.sin(base)*Math.cos(el)*zoom,ob.y+Math.sin(el)*zoom,ob.z+Math.cos(base)*Math.cos(el)*zoom); for(let k=1;k<=8;k++){ const f=k/8, px=ob.x+(dest.x-ob.x)*f, pz=ob.z+(dest.z-ob.z)*f, py=ob.y+(dest.y-ob.y)*f, hh=altura(px,pz); if(hh>py-0.2&&hh>ob.y+1.5){ const g=Math.max(0.12,(k-1.6)/8); dest.set(ob.x+(dest.x-ob.x)*g,ob.y+(dest.y-ob.y)*g,ob.z+(dest.z-ob.z)*g); break; } }
+    dest.y=Math.max(dest.y,altura(dest.x,dest.z)+0.7);
+    if(estado==="jugando"){ cam.position.lerp(dest,Math.min(1,dt*(mira.bloq?12:6))); if(cam.position.distanceTo(dest)>25||altura(cam.position.x,cam.position.z)>cam.position.y-0.3) cam.position.copy(dest); cam.lookAt(ob); } }
   padInfo.style.display=estado==="jugando"?"none":"block"; if(estado!=="jugando") revisaPadMenu(); else padAntes=[1,1,1,1,1,1,1,1,1,1];
-  if(estado!=="jugando"){ const a=t*0.12; cam.position.set(Math.sin(a)*42,16,Math.cos(a)*42); cam.lookAt(0,1,0); }
+  if(estado!=="jugando"){ const a=t*0.12; cam.position.set(Math.sin(a)*120,60,Math.cos(a)*120); cam.lookAt(0,0,0); }
   render.render(escena,cam);
 });
 addEventListener("gamepadconnected",e=>{ if(e.gamepad.axes.length>=4) K.aviso("🎮 ¡Mando conectado!","#3bff8a",1.5); });
 nuevoYo(); pintaDesafios();
-K.pantallas({titulo:"SKATE 3D",texto:"¡Un <b>skatepark libre</b> 🛹 con quarters, rampas, funbox, ledges y barandas! Anda por donde quieras, salta, grindea y haz combos. Los trucos se hacen <b>moviendo la palanca derecha del mando</b>: abajo y luego arriba = <b>ollie</b>, abajo y arriba-derecha = <b>kickflip</b>, abajo y arriba-izquierda = <b>heelflip</b>, abajo y al lado = <b>shove-it</b>. ¡Completa los <b>desafíos</b>!",
+K.pantallas({titulo:"SKATE 3D",texto:"¡Una <b>ciudad entera</b> 🏙️ para patinar! Empiezas en el skatepark y puedes salir por las calles: escaleras con barandas, un gap, una mega rampa con ascensor, estacionamiento, plazas con ledges... ¡ojo con los autos! 🚗 Mira el mapa arriba a la izquierda. Los trucos se hacen <b>moviendo la palanca derecha del mando</b>: abajo y luego arriba = <b>ollie</b>, abajo y arriba-derecha = <b>kickflip</b> (si la <b>mantienes</b>, la tabla sigue girando: doble, triple...), abajo y arriba-izquierda = <b>heelflip</b>, abajo y al lado = <b>shove-it</b>. ¡Completa los <b>desafíos</b>!",
   teclas:"🎮 MANDO: palanca izq. = doblar y girar en el aire · palanca der. = trucos · X o A = empujar · B = frenar / salir del grind · LT/RT = agarrar la tabla · RB = handplant (arriba de un quarter) · Y = volver al inicio<br>⌨️ TECLADO: W empujar · S frenar · A/D doblar · ESPACIO ollie · J kickflip · K heelflip · L shove-it · I 360 flip · U varial · N nollie · Q/E agarrar · F handplant · R inicio · mouse: cámara · C centrar",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
