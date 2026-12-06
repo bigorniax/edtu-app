@@ -116,13 +116,15 @@
 
   async function traeMensajes(primera) {
     if (!sb || !yo) return;
-    const { data, error } = await sb.from("mensajes")
+    // los 80 mensajes MÁS NUEVOS (antes traía los 80 más viejos y, al pasar de 80, los nuevos ya no salían)
+    const { data: recientes, error } = await sb.from("mensajes")
       .select("id,de_id,texto,created_at").is("a_id", null)
-      .order("created_at", { ascending: true }).limit(80);
+      .order("created_at", { ascending: false }).limit(80);
     if (error) {
       if (primera) pintaEstado("El chat todavía no está listo en la base de datos. Hay que correr el SQL del chat.", true);
       return;
     }
+    const data = (recientes || []).reverse();
     await cargaNombres((data || []).map(m => m.de_id));
     const lista = $("lista");
     const cercaFondo = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
