@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Faro 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_faro3d_mejor", V=THREE.Vector3, ARCO=1.15, ALCANCE=200, ANCHO_LUZ=0.11, COSTA=34;
+const {render,escena,cam}=K.escena({fondo:0x060a1e,niebla:[60,260],fov:62,lejos:420,suelo:0x0a1430,amb:0.35,sol:0.12});
+K.hud(["nocheT","puntosT","vidasT"],["acento","dorado",""]); K.barra("flash","#ffd12e","DESTELLO");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+/* ---- mar de noche ---- */
+const geoMar=new THREE.PlaneGeometry(520,300,60,36); geoMar.rotateX(-Math.PI/2); geoMar.translate(0,0,-140);
+const mar=new THREE.Mesh(geoMar,new THREE.MeshPhongMaterial({color:0x0c2a5a,flatShading:true,shininess:80,specular:0x3a5a9a})); escena.add(mar);
+const alturaMar=(x,z,t)=>0.5*Math.sin(x*0.08+t*0.9)+0.4*Math.sin(z*0.11+t*1.3);
+function moverMar(t){ const a=geoMar.attributes.position; for(let i=0;i<a.count;i++) a.setY(i,alturaMar(a.getX(i),a.getZ(i),t)); a.needsUpdate=true; geoMar.computeVertexNormals(); }
+/* luna y estrellas */
+const luna=new THREE.Mesh(new THREE.SphereGeometry(9,20,14),new THREE.MeshBasicMaterial({color:0xf2f0d8,fog:false})); luna.position.set(-120,90,-330); escena.add(luna);
+{ const n=500, p=new Float32Array(n*3); for(let i=0;i<n;i++){ const a=Math.random()*Math.PI-Math.PI, e=0.05+Math.random()*1.2; p[i*3]=Math.cos(a)*380*Math.cos(e); p[i*3+1]=Math.sin(e)*380; p[i*3+2]=Math.sin(a)*380*Math.cos(e); }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(p,3)); escena.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:1.3,fog:false}))); }
+/* ---- acantilado, puerto y faro ---- */
+const roca=new THREE.Mesh(new THREE.CylinderGeometry(16,22,14,10),L(0x2a2a34)); roca.position.set(0,5,10); escena.add(roca);
+const tierra=new THREE.Mesh(new THREE.BoxGeometry(400,12,60),L(0x1a2a1a)); tierra.position.set(0,4,40); escena.add(tierra);
+const PUERTO=new V(-62,0,-8);
+const muelle=new THREE.Mesh(new THREE.BoxGeometry(22,1,4),L(0x5a4028)); muelle.position.set(PUERTO.x,1,PUERTO.z+4); escena.add(muelle);
+for(let k=0;k<4;k++){ const f=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),new THREE.MeshBasicMaterial({color:0xffb040})); f.position.set(PUERTO.x-9+k*6,3,PUERTO.z+4); escena.add(f); const pl=new THREE.PointLight(0xffa040,0.8,24); pl.position.copy(f.position); if(k%2===0) escena.add(pl); }
+for(let k=0;k<5;k++){ const casa=new THREE.Mesh(new THREE.BoxGeometry(5,4,5),L(0x3a3040)); casa.position.set(PUERTO.x-14+k*7,12,24); escena.add(casa); const v=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2),new THREE.MeshBasicMaterial({color:0xffd27a})); v.position.set(casa.position.x,12.4,21.45); escena.add(v); }
+const torre=new THREE.Group(); torre.position.set(0,12,10); escena.add(torre);
+for(let k=0;k<5;k++){ const s=new THREE.Mesh(new THREE.CylinderGeometry(2.6-k*0.25,2.85-k*0.25,3,16),L(k%2?0xd8202a:0xf0f0f0)); s.position.y=1.5+k*3; torre.add(s); }
+const cuarto=new THREE.Mesh(new THREE.CylinderGeometry(1.8,1.8,2.4,12),new THREE.MeshBasicMaterial({color:0xfff3b0})); cuarto.position.y=16.2; torre.add(cuarto);
+const techo=new THREE.Mesh(new THREE.ConeGeometry(2.3,2,12),L(0x202028)); techo.position.y=18.4; torre.add(techo);
+/* ---- el haz de luz ---- */
+const haz=new THREE.Group(); haz.position.set(0,28.2,10); escena.add(haz);
+const geoCono=new THREE.ConeGeometry(Math.tan(ANCHO_LUZ)*ALCANCE,ALCANCE,24,1,true); geoCono.translate(0,-ALCANCE/2,0); geoCono.rotateX(Math.PI/2);
+const cono=new THREE.Mesh(geoCono,new THREE.MeshBasicMaterial({color:0xfff2a8,transparent:true,opacity:0.13,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})); cono.rotation.x=-0.1; haz.add(cono);
+const foco=new THREE.SpotLight(0xfff0b0,3.2,ALCANCE+40,ANCHO_LUZ*1.4,0.35,1); haz.add(foco); const blanco=new THREE.Object3D(); haz.add(blanco); foco.target=blanco;
+/* ---- arrecife: rocas oscuras que solo se ven con la luz ---- */
+for(let k=0;k<46;k++){ const a=(Math.random()*2-1)*ARCO*1.1, r=COSTA+4+Math.random()*26; const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1.4+Math.random()*2,0),new THREE.MeshLambertMaterial({color:0x4a4a52})); m.position.set(Math.sin(a)*r,0.2,10-Math.cos(a)*r); m.rotation.set(Math.random(),Math.random(),0); escena.add(m); }
+/* ---- barcos ---- */
+let barcos=[];
+function hacerBarco(pirata){ const g=new THREE.Group(); const casco=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.4,7),L(pirata?0x2a1a14:0x6a3a20)); casco.position.y=0.5; g.add(casco);
+  const proa=new THREE.Mesh(new THREE.ConeGeometry(1.3,2.4,4),L(pirata?0x2a1a14:0x6a3a20)); proa.rotation.x=-Math.PI/2; proa.rotation.y=Math.PI/4; proa.scale.set(1,1,0.6); proa.position.set(0,0.5,-4.6); g.add(proa);
+  const mastil=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.14,7,6),L(0x3a2a1a)); mastil.position.y=4.2; g.add(mastil);
+  const vela=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.8),new THREE.MeshLambertMaterial({color:pirata?0x141414:0xf0ece0,side:THREE.DoubleSide})); vela.position.set(0,4.6,0.2); g.add(vela);
+  if(pirata){ const cal=new THREE.Mesh(new THREE.CircleGeometry(0.7,10),new THREE.MeshBasicMaterial({color:0xd8202a,side:THREE.DoubleSide})); cal.position.set(0,4.8,0.25); g.add(cal); }
+  const ven=new THREE.Mesh(new THREE.BoxGeometry(2.7,0.25,3),new THREE.MeshBasicMaterial({color:pirata?0xff3020:0xffd27a})); ven.position.set(0,0.9,1); g.add(ven);
+  const roja=new THREE.Mesh(new THREE.SphereGeometry(0.2,6,4),new THREE.MeshBasicMaterial({color:0xff2020})); roja.position.set(-1.4,1.4,-2); g.add(roja);
+  const verde=new THREE.Mesh(new THREE.SphereGeometry(0.2,6,4),new THREE.MeshBasicMaterial({color:0x20ff40})); verde.position.set(1.4,1.4,-2); g.add(verde);
+  const aura=new THREE.Mesh(new THREE.RingGeometry(4.2,5,24),new THREE.MeshBasicMaterial({color:pirata?0xff3b5c:0x3bff8a,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false})); aura.rotation.x=-Math.PI/2; aura.position.y=0.3; g.add(aura);
+  const barra=new THREE.Mesh(new THREE.PlaneGeometry(4,0.4),new THREE.MeshBasicMaterial({color:0xffd12e,depthTest:false,transparent:true})); barra.position.y=8.6; barra.renderOrder=5; g.add(barra);
+  g.userData={aura,barra,vela}; escena.add(g); return g; }
+function nuevoBarco(){ const pirata=noche>=2&&Math.random()<Math.min(0.4,0.12+noche*0.05); const a=(Math.random()*2-1)*ARCO*0.95, r=230;
+  const g=hacerBarco(pirata); const p=new V(Math.sin(a)*r,0,10-Math.cos(a)*r); const meta=new V(Math.sin(a)*COSTA,0,10-Math.cos(a)*COSTA);
+  barcos.push({g,p,dir:meta.clone().sub(p).normalize(),vel:4.5+Math.random()*2+noche*0.6,luz:0,salvo:false,pirata,fase:Math.random()*6,fin:0}); }
+/* ---- estado ---- */
+let estado="menu", noche=1, faltan=0, enMar=0, sigT=0, puntos=0, vidas=3, angulo=0, meta=0, flash=1, flashT=0, t=0, salvados=0;
+function hud(){ K.pon("nocheT","🌙 NOCHE "+noche+" · barcos "+(faltan+barcos.filter(b=>!b.fin).length)); K.pon("puntosT","⭐ "+puntos+" · ⛵ "+salvados); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); K.llenar("flash",flash); }
+function empezarNoche(){ faltan=4+noche*2; sigT=1.5; K.aviso("🌙 NOCHE "+noche+(noche===2?" · ¡Ojo con los PIRATAS! No los alumbres 🏴‍☠️":""),"#ffd12e",2.6); hud(); }
+function empezar(){ barcos.forEach(b=>escena.remove(b.g)); barcos=[]; noche=1; puntos=0; vidas=3; salvados=0; flash=1; flashT=0; estado="jugando"; empezarNoche(); }
+function perder(txt){ vidas--; K.$("dolor").style.opacity=1; K.tono(90,0.5,"sawtooth",0.08,0.4); K.aviso(txt,"#ff3b5c",1.6); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"SE APAGÓ EL FARO","Llegaste a la noche "+noche+" · "+salvados+" barcos salvados · "+puntos+" puntos · récord "+K.leer(CLAVE)),1000); } }
+/* controles: mouse, A/D, o arrastrar con el dedo */
+addEventListener("pointermove",e=>{ if(estado!=="jugando") return; if(e.pointerType==="mouse"||e.buttons) meta=Math.max(-ARCO,Math.min(ARCO,(e.clientX/innerWidth-0.5)*2.4*ARCO)); });
+function destello(){ if(estado!=="jugando"||flash<1) return; flash=0; flashT=0.6; K.tono(1200,0.4,"sine",0.06,0.5); K.aviso("✨ ¡DESTELLO!","#fff2a8",0.8); }
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); destello(); } });
+K.botonTactil("✨",destello,null,24,24);
+K.bucle(dt=>{ t+=dt; moverMar(t);
+  if(estado==="jugando"){ const e=K.ejes(); if(Math.abs(e.x)>0.2) meta=Math.max(-ARCO,Math.min(ARCO,meta+e.x*1.9*dt)); flash=Math.min(1,flash+dt/8); flashT-=dt;
+    sigT-=dt; if(faltan>0&&sigT<=0){ nuevoBarco(); faltan--; sigT=Math.max(1.6,5.5-noche*0.5)+Math.random()*2; }
+    const anchoAhora=flashT>0?0.55:ANCHO_LUZ;
+    barcos.forEach(b=>{ if(b.fin){ b.fin+=dt; b.g.position.y-=dt*(b.hundido?1.5:0); if(b.fin>2.5){ escena.remove(b.g); b.quitar=true; } return; }
+      /* ¿lo alumbra el faro? */
+      const rel=b.p.clone().sub(new V(0,0,10)), ang=Math.atan2(rel.x,-rel.z), d=rel.length(); const alum=Math.abs(ang-angulo)<anchoAhora+1.5/d&&d<ALCANCE+20;
+      if(alum&&!b.salvo){ b.luz+=dt*(flashT>0?2.5:1); if(b.luz>=0.9){ b.salvo=true; if(b.pirata){ K.tono(160,0.5,"square",0.06,0.6); K.aviso("🏴‍☠️ ¡Alumbraste a los piratas! Van al puerto","#ff3b5c",1.6); } else { puntos+=50; K.tono(220,0.6,"sawtooth",0.04,1); setTimeout(()=>K.tono(330,0.5,"sawtooth",0.035,1),250); K.aviso("⛵ ¡Te vio! Va al puerto +50","#3bff8a",1.2); } } }
+      if(b.salvo){ const aPuerto=PUERTO.clone().sub(b.p); aPuerto.y=0; const dp=aPuerto.length(); b.dir.lerp(aPuerto.normalize(),Math.min(1,dt*1.2)).normalize();
+        if(dp<4){ b.fin=0.01; if(b.pirata) perder("🏴‍☠️ ¡LOS PIRATAS ROBARON EN EL PUERTO!"); else { salvados++; puntos+=100+noche*20; K.fanfarria(); K.aviso("⚓ ¡LLEGÓ AL PUERTO! +"+(100+noche*20),"#ffd12e",1.3); } } }
+      b.p.addScaledVector(b.dir,b.vel*dt*(b.salvo?1.25:1)); const dc=b.p.clone().sub(new V(0,0,10)).length();
+      if(!b.salvo&&dc<COSTA+6){ b.fin=0.01; b.hundido=true; K.explota(escena,b.p.clone().add(new V(0,2,0)),0xff8a2a,24,8);
+        if(b.pirata){ puntos+=75; K.tono(80,0.5,"sawtooth",0.06,0.5); K.aviso("💥 ¡Los piratas chocaron con las rocas! +75","#ffd12e",1.4); } else perder("💥 ¡UN BARCO CHOCÓ CON LAS ROCAS!"); }
+      b.g.position.set(b.p.x,alturaMar(b.p.x,b.p.z,t)+Math.sin(t*1.5+b.fase)*0.2,b.p.z); b.g.rotation.y=Math.atan2(-b.dir.x,-b.dir.z); b.g.rotation.z=Math.sin(t*1.2+b.fase)*0.06;
+      const u=b.g.userData; u.aura.material.opacity=b.salvo?0.55+0.3*Math.sin(t*6):0; u.barra.visible=!b.salvo&&b.luz>0; u.barra.scale.x=Math.max(0.01,b.luz/0.9); u.barra.lookAt(cam.position); });
+    barcos=barcos.filter(b=>!b.quitar);
+    if(faltan<=0&&!barcos.length&&vidas>0){ const bono=200*noche; puntos+=bono; K.aviso("🌅 ¡AMANECIÓ! Noche "+noche+" superada +"+bono,"#ffd12e",2.4); K.fanfarria(); noche++; empezarNoche(); }
+    hud(); }
+  else meta=Math.sin(t*0.5)*0.8;
+  angulo+=(meta-angulo)*Math.min(1,dt*7); haz.rotation.y=-angulo; blanco.position.set(0,-6,-ALCANCE*0.6);
+  const ancho=flashT>0?0.55:ANCHO_LUZ; cono.scale.set(ancho/ANCHO_LUZ,ancho/ANCHO_LUZ,1); foco.angle=ancho*1.4; foco.intensity=flashT>0?5:3.2;
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  cam.position.set(Math.sin(angulo*0.55)*3,34,1); cam.lookAt(Math.sin(angulo*0.6)*80,0,10-Math.cos(angulo*0.6)*90);
+  render.render(escena,cam);
+});
+moverMar(0);
+K.pantallas({titulo:"FARO 3D",texto:"Eres el guardián del <b>faro</b> 🗼. Es de noche y los barcos ⛵ no ven las <b>rocas</b>. Apunta la <b>luz</b> a cada barco hasta que se llene su barrita: así te ve y se va al <b>puerto</b>. Si nadie lo alumbra, ¡choca! Pero ojo: desde la noche 2 vienen <b>barcos piratas</b> 🏴‍☠️ (velas negras). <b>¡A esos NO los alumbres!</b> Que choquen solitos.",
+  teclas:"Mouse o A/D: mover la luz · ESPACIO: destello (luz gigante) · en el celu: arrastra el dedo y ✨",boton:"¡PRENDER EL FARO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
