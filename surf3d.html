@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Surf 3D</title>
+<style>#dolor{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(255,0,40,.5));opacity:0;z-index:2}
+#peligro{position:absolute;left:0;right:0;bottom:0;height:30vh;pointer-events:none;background:linear-gradient(0deg,rgba(255,255,255,.55),transparent);opacity:0;z-index:2}</style></head>
+<body>
+<div id="dolor"></div><div id="peligro"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#2ad8ff");
+const CLAVE="edtu_surf3d_mejor", V=THREE.Vector3, ANCHO=22;
+const {render,escena,cam}=K.escena({fondo:0x8fd4ff,niebla:[70,230],fov:64,lejos:320,suelo:0x1a6a8a,amb:0.7,sol:0.85});
+K.hud(["distT","puntosT","vidasT"],["acento","dorado",""]); K.palanca(); K.barra("remo","#2ad8ff","REMADA"); K.barra("olaB","#ff3b5c","OLA CERCA");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+/* ---- el mar: una malla que sigue al surfista y se mueve con olitas ---- */
+const altura=(x,z,t)=>0.55*Math.sin(x*0.13+t*1.1)+0.45*Math.sin(z*0.18+t*1.6)+0.25*Math.sin((x+z)*0.31+t*2.3);
+const geoMar=new THREE.PlaneGeometry(200,260,50,64); geoMar.rotateX(-Math.PI/2);
+const mar=new THREE.Mesh(geoMar,new THREE.MeshPhongMaterial({color:0x1478b8,flatShading:true,shininess:70,specular:0x9fdcff})); escena.add(mar);
+function moverMar(px,pz,t){ mar.position.set(Math.round(px/4)*4,0,Math.round(pz/4)*4-60); const a=geoMar.attributes.position;
+  for(let i=0;i<a.count;i++) a.setY(i,altura(a.getX(i)+mar.position.x,a.getZ(i)+mar.position.z,t)); a.needsUpdate=true; geoMar.computeVertexNormals(); }
+/* sol e islas lejanas (siempre en el horizonte) */
+const lejos=new THREE.Group(); escena.add(lejos);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(14,20,14),new THREE.MeshBasicMaterial({color:0xfff1a0,fog:false})); sol.position.set(40,48,-290); lejos.add(sol);
+[[-90,-260,30],[70,-250,22],[-20,-275,16]].forEach(([x,z,r])=>{ const is=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),L(0x2f7a3a)); is.scale.y=0.45; is.position.set(x,0,z); lejos.add(is);
+  for(let k=0;k<3;k++){ const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.9,r*0.6,6),L(0x6a4a2a)); tr.position.set(x+(k-1)*r*0.3,r*0.55,z); lejos.add(tr); const ho=new THREE.Mesh(new THREE.ConeGeometry(r*0.25,r*0.15,6),L(0x2fa83a)); ho.position.set(tr.position.x,r*0.85,z); lejos.add(ho); } });
+/* ---- la OLA gigante que te persigue ---- */
+const ola=new THREE.Group(); escena.add(ola);
+const tubo=new THREE.Mesh(new THREE.CylinderGeometry(5.5,5.5,170,30,1,true,-0.35,Math.PI*0.86+0.35),new THREE.MeshPhongMaterial({color:0x0b5f8e,side:THREE.DoubleSide,flatShading:true,shininess:50})); tubo.rotation.z=Math.PI/2; tubo.position.y=0.8; ola.add(tubo);
+const dentro=new THREE.Mesh(new THREE.CylinderGeometry(5.2,5.2,170,30,1,true,-0.35,Math.PI*0.86+0.35),new THREE.MeshLambertMaterial({color:0x0c6f98,side:THREE.BackSide})); dentro.rotation.z=Math.PI/2; dentro.position.y=0.8; ola.add(dentro);
+const espuma=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,170,10),new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x8fa8b8})); espuma.rotation.z=Math.PI/2; espuma.position.set(0,0.8+5.5*Math.sin(Math.PI*0.86),5.5*Math.cos(Math.PI*0.86)); ola.add(espuma);
+const lomo=new THREE.Mesh(new THREE.BoxGeometry(170,4,30),new THREE.MeshPhongMaterial({color:0x0e6c9c,flatShading:true})); lomo.position.set(0,1.2,19); ola.add(lomo);
+const pieEsp=new THREE.Mesh(new THREE.BoxGeometry(170,0.6,4),new THREE.MeshLambertMaterial({color:0xe8f8ff,transparent:true,opacity:0.85})); pieEsp.position.set(0,0.3,-4.6); ola.add(pieEsp);
+const gotas=[]; const geoGota=new THREE.SphereGeometry(0.22,5,4), matGota=new THREE.MeshLambertMaterial({color:0xffffff});
+/* ---- surfista ---- */
+const raiz=new THREE.Group(), giro=new THREE.Group(); raiz.add(giro); escena.add(raiz);
+const tabla=new THREE.Mesh(new THREE.SphereGeometry(1,16,10),L(0xff6a2a)); tabla.scale.set(0.42,0.07,1.45); giro.add(tabla);
+const raya=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.02,2.4),L(0xffffff)); raya.position.y=0.07; giro.add(raya);
+const pj=K.persona({ropa:0xffd12e,pantalon:0x2a5aff}); pj.scale.setScalar(1.25); giro.scale.setScalar(1.15); pj.rotation.y=Math.PI/2; pj.position.y=0.05; giro.add(pj);
+const pu=pj.userData; pu.brazoI.rotation.z=1.2; pu.brazoD.rotation.z=-1.2; pu.piernaI.position.x=-0.25; pu.piernaD.position.x=0.25;
+/* ---- cosas en el mar ---- */
+let cosas=[], frente=0;
+function rocas(){ const g=new THREE.Group(); for(let k=0;k<3;k++){ const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()*0.8,0),L([0x6a6a72,0x55555e,0x7a7480][k])); r.position.set((k-1)*1.1,0.2,(Math.random()-0.5)); r.rotation.set(Math.random(),Math.random(),0); g.add(r); } return g; }
+function boya(){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.9,1.6,12),L(0xe8282a)); b.position.y=0.6; g.add(b); const f=new THREE.Mesh(new THREE.CylinderGeometry(0.72,0.72,0.35,12),L(0xffffff)); f.position.y=0.9; g.add(f); const luz=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),K.neon(0xffd12e,1)); luz.position.y=1.6; g.add(luz); return g; }
+function medusa(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.8,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xff7ad8,transparent:true,opacity:0.75,emissive:0x601040})); g.add(c);
+  for(let k=0;k<6;k++){ const tn=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.02,1,4),L(0xffa8e8)); const a=k/6*Math.PI*2; tn.position.set(Math.cos(a)*0.5,-0.4,Math.sin(a)*0.5); g.add(tn); } return g; }
+function estrella(){ const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.6,0),K.neon(0xffd12e,0.9)); m.position.y=1.4; const g=new THREE.Group(); g.add(m); g.userData.m=m; return g; }
+function rampa(){ const g=new THREE.Group(); const s=new THREE.Shape(); s.moveTo(0,0); s.lineTo(4,0); s.lineTo(4,1.4); s.lineTo(0,0);
+  const geo=new THREE.ExtrudeGeometry(s,{depth:4,bevelEnabled:false}); geo.translate(-2,0,-2); geo.rotateY(Math.PI/2); const m=new THREE.Mesh(geo,L(0x6fe0ff)); m.position.y=-0.2; g.add(m);
+  const e=new THREE.Mesh(new THREE.BoxGeometry(4,0.25,0.5),L(0xffffff)); e.position.set(0,1.25,-1.9); g.add(e); return g; }
+function poner(z,dist){ const r=Math.random(), dif=Math.min(1,dist/2500); const x=(Math.random()*2-1)*(ANCHO-2); let tipo, g;
+  if(r<0.22+dif*0.12){ tipo="roca"; g=rocas(); } else if(r<0.34+dif*0.16){ tipo="boya"; g=boya(); } else if(r<0.46+dif*0.2){ tipo="medusa"; g=medusa(); } else if(r<0.6+dif*0.2){ tipo="rampa"; g=rampa(); }
+  else { tipo="estrella"; for(let k=0;k<5;k++){ const e=estrella(); e.position.set(x+Math.sin(k*0.7)*2,0,z-k*3); escena.add(e); cosas.push({tipo,g:e,x:e.position.x,z:e.position.z,r:1.3}); } return; }
+  g.position.set(x,0,z); escena.add(g); cosas.push({tipo,g,x,z,r:tipo==="roca"?2.2:tipo==="boya"?1.2:tipo==="medusa"?1.1:2.1}); }
+function limpiar(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[]; gotas.forEach(g=>escena.remove(g.m)); gotas.length=0; }
+/* ---- estado ---- */
+let metros=0, estado="menu", x=0, z=0, y=0, vy=0, aire=false, vel=14, olaZ=30, olaV=12, vidas=3, puntos=0, estrellas=0, mejorGiro=0, rot=0, t=0, inv=0, tropiezo=0, remo=1, saltoT=false, lado=0;
+function dist(){ return Math.max(0,Math.round(-z)); }
+function hud(){ K.pon("distT","🌊 "+dist()+" m"); K.pon("puntosT","⭐ "+puntos+" · ✨ "+estrellas); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); K.llenar("remo",remo); }
+function empezar(){ limpiar(); metros=0; x=0; z=0; y=0; vy=0; aire=false; vel=14; olaZ=26; vidas=3; puntos=0; estrellas=0; mejorGiro=0; rot=0; inv=1.5; tropiezo=0; remo=1; frente=-30; estado="jugando"; K.aviso("¡SURFEA! 🏄 Que no te alcance la ola","#2ad8ff",2.2); hud(); }
+function golpe(txt){ if(inv>0) return; vidas--; inv=1.8; tropiezo=0.9; K.$("dolor").style.opacity=1; K.tono(110,0.35,"sawtooth",0.07,0.5); K.aviso(txt,"#ff3b5c",1.4); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"¡NUEVO RÉCORD!":"¡TE REVOLCÓ LA OLA!",dist()+" metros · "+estrellas+" estrellas · mejor giro "+mejorGiro+"° · "+puntos+" puntos · récord "+K.leer(CLAVE)),900); } }
+function saltar(fuerza){ if(aire) return; aire=true; vy=fuerza; rot=0; K.tono(500,0.1,"triangle",0.04,1.6); }
+function aterrizar(){ aire=false; vy=0; const medios=Math.round(Math.abs(rot)/Math.PI), resto=Math.abs(Math.abs(rot)-medios*Math.PI);
+  if(medios>0&&resto<0.7){ const g=medios*180, p=medios*100; puntos+=p; mejorGiro=Math.max(mejorGiro,g); K.aviso("🌀 ¡GIRO DE "+g+"°! +"+p,"#ffd12e",1.3); K.fanfarria(); }
+  else if(medios>0||resto>0.7){ tropiezo=0.6; vel=Math.max(8,vel-4); K.aviso("¡Aterrizaste chueco!","#ff8a2a",1); }
+  rot=medios*Math.PI*Math.sign(rot||1); K.explota(escena,new V(x,y,z),0xffffff,10,4); }
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); saltar(9); } });
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){ inv-=dt; tropiezo-=dt; const e=K.ejes(), d=dist();
+    /* velocidad: W rema (gasta la barra), S frena */
+    const rema=e.y>0.3&&remo>0.02&&!aire; if(rema) remo=Math.max(0,remo-dt*0.45); else remo=Math.min(1,remo+dt*0.18);
+    const meta=tropiezo>0?7:rema?22:e.y<-0.3?10:14; vel+=(meta-vel)*Math.min(1,dt*(rema?2.5:1.5)); z-=vel*dt;
+    if(aire){ rot+=e.x*-9*dt; vy-=20*dt; y+=vy*dt; const suelo=altura(x,z,t); if(y<=suelo&&vy<0){ y=suelo; aterrizar(); } }
+    else { lado+=(e.x-lado)*Math.min(1,dt*6); x+=lado*13*dt; y=altura(x,z,t); if(saltoT) saltar(9); }
+    x=Math.max(-ANCHO,Math.min(ANCHO,x));
+    /* la ola: cada vez más rápida */
+    olaV=Math.min(19,12.8+d/250); olaZ-=olaV*dt; const hueco=(olaZ-4.6)-z;
+    K.$("peligro").style.opacity=Math.max(0,Math.min(0.9,(9-hueco)/9)); K.llenar("olaB",Math.max(0,Math.min(1,1-hueco/32)));
+    if(hueco<0.6){ golpe("🌊 ¡TE ALCANZÓ LA OLA!"); olaZ=z+30; }
+    if(Math.random()<dt*olaV*0.25) K.tono(90+Math.random()*60,0.25,"sine",0.012,0.7);
+    /* poner cosas adelante y sacar las de atrás */
+    while(frente>z-170){ frente-=Math.max(9,17-d/400)+Math.random()*7; poner(frente,d); }
+    cosas=cosas.filter(c=>{ if(c.z>olaZ+6){ escena.remove(c.g); return false; } c.g.position.y=altura(c.x,c.z,t)+(c.tipo==="medusa"?0.2+Math.sin(t*3+c.x)*0.15:0);
+      if(c.tipo==="estrella") c.g.userData.m.rotation.y+=dt*3;
+      if(c.hecho) return true; const dx=x-c.x, dz=z-c.z; if(dx*dx+dz*dz>c.r*c.r) return true;
+      if(c.tipo==="estrella"){ escena.remove(c.g); estrellas++; puntos+=25; K.tono(900+estrellas%6*90,0.07,"triangle",0.05,1.4); return false; }
+      if(c.tipo==="rampa"){ if(!aire){ c.hecho=true; saltar(11); vel=Math.max(vel,17); K.aviso("¡A VOLAR! Gira con A/D","#6fe0ff",1); } return true; }
+      if(aire&&y>c.g.position.y+(c.tipo==="medusa"?0.5:2.2)) return true;
+      c.hecho=true; golpe(c.tipo==="roca"?"¡ROCAS! 🪨":c.tipo==="boya"?"¡CHOCASTE UNA BOYA!":"¡UNA MEDUSA! Salta con ESPACIO 🪼"); return true; });
+    if(d>metros){ puntos+=d-metros; metros=d; } hud(); }
+  if(estado==="menu"){ z-=8*dt; olaZ=z+16; y=altura(x,z,t); x=Math.sin(t*0.6)*8; }
+  /* gotas de espuma de la ola */
+  for(let k=0;k<3;k++) if(Math.random()<dt*35){ const m=new THREE.Mesh(geoGota,matGota); m.position.set(x+(Math.random()-0.5)*50,espuma.position.y+0.5,olaZ+espuma.position.z); escena.add(m); gotas.push({m,v:new V((Math.random()-0.5)*2,2+Math.random()*3,-4-Math.random()*4),t:1.2}); }
+  for(let i=gotas.length-1;i>=0;i--){ const g=gotas[i]; g.t-=dt; g.v.y-=12*dt; g.m.position.addScaledVector(g.v,dt); if(g.t<=0||g.m.position.y<0){ escena.remove(g.m); gotas.splice(i,1); } }
+  moverMar(x,z,t); ola.position.set(x,0,olaZ); lejos.position.set(x*0.6,0,z);
+  raiz.position.set(x,y,z); const pend=(altura(x,z-1,t)-altura(x,z+1,t))/2; raiz.rotation.x=aire?0.15:pend*0.6; raiz.rotation.z=aire?0:-lado*0.35; giro.rotation.y=rot;
+  pj.position.y=0.05+(aire?0.1:Math.sin(t*4)*0.03); pu.piernaI.rotation.z=aire?0.5:0.25; pu.piernaD.rotation.z=aire?-0.5:-0.25; pj.visible=!(inv>0&&Math.floor(t*12)%2===0&&estado==="jugando");
+  K.moverChispas(dt); const dol=K.$("dolor"); dol.style.opacity=Math.max(0,parseFloat(dol.style.opacity||0)-dt*2);
+  const atras=new V(x*0.85,Math.max(y,0)*0.5+8.5,z+12); cam.position.lerp(atras,Math.min(1,dt*5)); cam.lookAt(x*0.92,y*0.5+0.5,z-9);
+  render.render(escena,cam);
+});
+K.botonTactil("⤴",()=>{ saltoT=true; },()=>{ saltoT=false; },24,24);
+moverMar(0,0,0);
+K.pantallas({titulo:"SURF 3D",texto:"¡Una <b>ola gigante</b> 🌊 viene detrás de ti! Surfea sin parar para que no te alcance. Esquiva las <b>rocas</b> 🪨 y las <b>boyas</b>, salta las <b>medusas</b> 🪼 y agarra las <b>estrellas</b> ✨. Pasa por las <b>rampas</b> para volar y <b>gira en el aire</b> para hacer trucos: cada media vuelta da puntos, ¡pero aterriza derecho!",
+  teclas:"A/D: moverte y girar en el aire · W: remar rápido · S: frenar · ESPACIO: saltar · en el celu: palanca y ⤴",boton:"¡A SURFEAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
