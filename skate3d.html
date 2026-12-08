@@ -15,8 +15,9 @@
 <script src="kit3d.js"></script>
 <script>
 K.estilo("#ff5ad8");
-const CLAVE="edtu_skate3d_mejor", V=THREE.Vector3, G=16, MAPA=60, CIUDAD=200, ARRIBA=new V(0,1,0);
-const {render,escena,cam}=K.escena({fondo:0xffa86a,niebla:[70,240],fov:70,lejos:460,suelo:0x6a5a7a,amb:0.85,sol:0.85});
+const MODO_X=/extremo/.test(location.search);
+const CLAVE=MODO_X?"edtu_skate3dx_mejor":"edtu_skate3d_mejor", V=THREE.Vector3, G=16, MAPA=60, CIUDAD=MODO_X?300:200, META=MODO_X?20000:5000, ARRIBA=new V(0,1,0);
+const {render,escena,cam}=K.escena({fondo:0xffa86a,niebla:MODO_X?[100,360]:[70,240],fov:70,lejos:MODO_X?650:460,suelo:0x6a5a7a,amb:0.85,sol:0.85});
 K.hud(["puntosT","comboT","padT"],["dorado","acento",""]); K.palanca();
 const mira=K.mirar({activo:()=>estado==="jugando",max:1.2}); let zoom=6.5;
 addEventListener("wheel",e=>{ zoom=Math.max(3.5,Math.min(16,zoom+Math.sign(e.deltaY)*0.8)); },{passive:true});
@@ -61,9 +62,9 @@ function quarter(cx,cz,a,ancho,R){ const E=ejes(cx,cz,a), u1=R*Math.sin(1.257), 
     for(let q=0;q<7;q++){ x.fillStyle=COL[Math.random()*6|0]; x.beginPath(); x.arc(Math.random()*256,Math.random()*96,10+Math.random()*22,0,7); x.fill(); } x.font="bold 54px sans-serif"; x.lineWidth=6; x.strokeStyle="#111"; x.fillStyle=COL[Math.random()*6|0]; const w=["EDTU","SK8","WOW","GO!","360","FLIP"][Math.random()*6|0]; x.strokeText(w,30,70); x.fillText(w,30,70);
     const m=new THREE.Mesh(new THREE.PlaneGeometry(12,4.5),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(gc)})); const [gx,gz]=E.mundo(u1+deck-0.02,k); m.position.set(gx,top+2.2,gz); m.rotation.y=a; escena.add(m); } }
 /* rampa de salto (kicker): sube en línea recta y termina en un borde */
-function kicker(cx,cz,a,largo,ancho,H){ const E=ejes(cx,cz,a); const alto=(u,w)=>Math.abs(w)<=ancho/2&&u>=-largo/2&&u<=largo/2?H*(u+largo/2)/largo:0;
+function kicker(cx,cz,a,largo,ancho,H,base,mat){ base=base||0; const E=ejes(cx,cz,a); const alto=(u,w)=>Math.abs(w)<=ancho/2&&u>=-largo/2&&u<=largo/2?base+H*(u+largo/2)/largo:0;
   formaE((x,z)=>{ const [u,w]=E.local(x,z); return alto(u,w); },E,-largo/2,largo/2,-ancho/2,ancho/2);
-  malla([-largo/2,largo/2,largo/2+0.002],[-ancho/2-0.002,-ancho/2,ancho/2,ancho/2+0.002],alto,E.mundo,matMadera); }
+  malla([-largo/2,largo/2,largo/2+0.002],[-ancho/2-0.002,-ancho/2,ancho/2,ancho/2+0.002],alto,E.mundo,mat||matMadera); }
 /* funbox: caja con rampas en los 4 lados */
 function funbox(cx,cz,a,b,sl,H){ const alto=(x,z)=>{ const dx=Math.max(0,Math.abs(x-cx)-a), dz=Math.max(0,Math.abs(z-cz)-b), d=Math.max(dx,dz); return d<sl?H*(1-d/sl):0; };
   forma(alto,cx-a-sl,cz-b-sl,cx+a+sl,cz+b+sl); malla([-(a+sl),-a,a,a+sl],[-(b+sl),-b,b,b+sl],(u,w)=>alto(cx+u,cz+w),(u,w)=>[cx+u,cz+w],matCaja);
@@ -85,14 +86,6 @@ const MAPA2D={calles:[],edificios:[],lugares:[],parque:[-61,-61,61,61]};
 malla(lin(-CIUDAD,CIUDAD,2),lin(-CIUDAD,CIUDAD,2),()=>0,(u,w)=>[u,w],matPiso,(u,w)=>[u/5,w/5]);
 /* el skatepark: quarters en los 4 lados, con una entrada al medio de cada lado para salir a la calle */
 function quarterAbierto(cx,cz,a,R){ const E=ejes(cx,cz,a), seg=(2*MAPA-14)/2; for(const sd of [-1,1]){ const [x,z]=E.mundo(0,sd*(7+seg/2)); quarter(x,z,a,seg,R); } }
-quarterAbierto(0,-MAPA+3+6*Math.sin(1.257),0,6);
-quarterAbierto(0,MAPA-3-4.5*Math.sin(1.257),Math.PI,4.5);
-quarterAbierto(MAPA-3-4.5*Math.sin(1.257),0,-Math.PI/2,4.5);
-quarterAbierto(-MAPA+3+4.5*Math.sin(1.257),0,Math.PI/2,4.5);
-funbox(0,0,4,2.5,3.2,1.25); baranda(-3,0,3,0,0.55,1.25);
-kicker(-22,12,0,2.8,3.2,1.3); kicker(24,-8,-Math.PI/2,2.8,3.2,1.3); kicker(-18,-28,Math.PI*0.75,2.6,3,1.1);
-ledge(-26,-14,Math.PI/2,12,0.55); ledge(20,24,0,10,0.5);
-baranda(8,32,28,32,0.85); baranda(-34,30,-14,30,0.85); baranda(30,-30,30,-14,0.85);
 /* ---------- piezas de la ciudad ---------- */
 function cartel(txt,x,y,z,col){ const c=document.createElement("canvas"); c.width=512; c.height=96; const g=c.getContext("2d"); g.font="bold 60px sans-serif"; g.textAlign="center"; g.lineWidth=10; g.strokeStyle="#1a0f24"; g.strokeText(txt,256,70); g.fillStyle=col||"#ffd12e"; g.fillText(txt,256,70);
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true})); sp.position.set(x,y,z); sp.scale.set(14,2.6,1); escena.add(sp); }
@@ -142,16 +135,13 @@ const texAsf=(()=>{ const c=document.createElement("canvas"); c.width=c.height=2
 function calle(x0,z0,x1,z1){ const vert=Math.abs(x1-x0)<Math.abs(z1-z0), L2=vert?Math.abs(z1-z0):Math.abs(x1-x0); const t=texAsf.clone(); t.needsUpdate=true; t.repeat.set(1,L2/12);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(12,L2),new THREE.MeshLambertMaterial({map:t})); m.position.set((x0+x1)/2,vert?0.015:0.02,(z0+z1)/2); m.rotation.set(-Math.PI/2,0,vert?0:Math.PI/2); escena.add(m); MAPA2D.calles.push([x0,z0,x1,z1]); }
 const RUTAS=[-150,-84,84,150];
-for(const c of RUTAS){ calle(c,-CIUDAD,c,CIUDAD); calle(-CIUDAD,c,CIUDAD,c); }
-calle(0,-CIUDAD,0,-60.6); calle(0,60.6,0,CIUDAD); calle(-CIUDAD,0,-60.6,0); calle(60.6,0,CIUDAD,0);
 /* faroles en la vereda del anillo (sin tapar los cruces) */
-for(const c of [-84,84]) for(let q=-180;q<=180;q+=36){ if([0,-150,150,-84,84].some(r=>Math.abs(q-r)<9)) continue; const o=c<0?7.5:-7.5; farol(c+o,q); farol(q,c+o); }
 /* ---------- las manzanas: 6 x 6. Las de afuera son edificios; las del medio tienen lugares para patinar ---------- */
 const TR=[[-200,-156],[-144,-90],[-78,-6],[6,78],[90,144],[156,200]];
 const celda=(i,j)=>[TR[i][0],TR[j][0],TR[i][1],TR[j][1]], centro=(i,j)=>[(TR[i][0]+TR[i][1])/2,(TR[j][0]+TR[j][1])/2];
 function lugar(nom,x,z,col){ MAPA2D.lugares.push([nom,x,z]); cartel(nom,x,11,z,col); }
 const SALTOS=[];
-let ASCENSOR={pad:[1e9,1e9,1e9,1e9],a:[0,0],yaw:0};
+const ASCENSORES=[];
 const LUGARES={
   "1,1":()=>{ /* plaza de las escaleras grandes */ const [cx,cz]=centro(1,1); const r=celda(1,1); piso(r[0]+3,r[1]+3,r[2]-3,r[3]-3);
     escalera(cx,cz+5,0,8,6,0.42,0.7,6,10,true); lugar("ESCALERAS",cx,cz+2,"#ffd12e");
@@ -168,7 +158,7 @@ const LUGARES={
     lugar("GAP",x0+19,cz,"#3bff8a"); ledge(cx,cz+14,Math.PI/2,14,0.5); arbol(cx-18,cz-18); arbol(cx+18,cz-18); },
   "1,2":()=>{ /* MEGA RAMPA con ascensor */ const [cx]=centro(1,2); const r=celda(1,2); piso(cx-7,r[1]+2,cx+7,r[3]);
     caja(cx-3,-16,cx+3,-10,8,L(0x5a4a7a)); kicker(cx,-24,Math.PI,16,6,8); kicker(cx,-41,0,6,6,3); kicker(cx,-59,Math.PI,14,7,2.4);
-    ASCENSOR={pad:[cx-3,-9.5,cx+3,-6.6],a:[cx,-13],yaw:0};
+    ASCENSORES.push({pad:[cx-3,-9.5,cx+3,-6.6],a:[cx,-13],yaw:0,txt:"⬆️ ¡ASCENSOR! Tírate por la mega rampa"});
     const pad=new THREE.Mesh(new THREE.BoxGeometry(6,0.06,2.9),new THREE.MeshBasicMaterial({color:0x3bff8a})); pad.position.set(cx,0.04,-8.05); escena.add(pad);
     cartel("⬆ ASCENSOR",cx,4,-7.5,"#3bff8a"); lugar("MEGA RAMPA",cx,-40,"#ff7a2a");
     SALTOS.push({k:"MEGA",nom:"MEGA SALTO!",pts:800,desde:[cx-4,-47,cx+4,-36],hasta:[cx-4.5,-67,cx+4.5,-50]}); },
@@ -188,14 +178,28 @@ const LUGARES={
     ledge(cx-18,cz-12,0,14,0.5); ledge(cx-18,cz+12,0,14,0.5,matRojo); ledge(cx+18,cz-12,0,14,0.45); ledge(cx+18,cz+12,0,14,0.6,matRojo); ledge(cx,cz,Math.PI/2,10,0.3,matMadera);
     for(const [dx,dz] of [[-24,-22],[24,-22],[-24,22],[24,22]]) arbol(cx+dx,cz+dz); lugar("LEDGES",cx,cz,"#ff5ad8"); }
 };
-for(let i=0;i<6;i++) for(let j=0;j<6;j++){ if(i>=2&&i<=3&&j>=2&&j<=3) continue; const f=LUGARES[i+","+j]; if(f) f(); else { const r=celda(i,j); manzana(r[0],r[1],r[2],r[3]); } }
 /* bordillos rojos en las veredas de las calles que salen del parque */
-for(const [x,z,a] of [[-8.6,-117,0],[8.6,-117,0],[-8.6,117,0],[8.6,117,0],[-117,8.6,Math.PI/2],[117,-8.6,Math.PI/2],[117,8.6,Math.PI/2]]) ledge(x,z,a,16,0.35,matRojo);
 /* afuera del parque, entre el muro y la calle, unos árboles */
+/* ---------- autos que andan por el anillo de calles (¡mira antes de cruzar!) ---------- */
+const AUTOS=[];
+function construirNormal(){
+quarterAbierto(0,-MAPA+3+6*Math.sin(1.257),0,6);
+quarterAbierto(0,MAPA-3-4.5*Math.sin(1.257),Math.PI,4.5);
+quarterAbierto(MAPA-3-4.5*Math.sin(1.257),0,-Math.PI/2,4.5);
+quarterAbierto(-MAPA+3+4.5*Math.sin(1.257),0,Math.PI/2,4.5);
+funbox(0,0,4,2.5,3.2,1.25); baranda(-3,0,3,0,0.55,1.25);
+kicker(-22,12,0,2.8,3.2,1.3); kicker(24,-8,-Math.PI/2,2.8,3.2,1.3); kicker(-18,-28,Math.PI*0.75,2.6,3,1.1);
+ledge(-26,-14,Math.PI/2,12,0.55); ledge(20,24,0,10,0.5);
+baranda(8,32,28,32,0.85); baranda(-34,30,-14,30,0.85); baranda(30,-30,30,-14,0.85);
+for(const c of RUTAS){ calle(c,-CIUDAD,c,CIUDAD); calle(-CIUDAD,c,CIUDAD,c); }
+calle(0,-CIUDAD,0,-60.6); calle(0,60.6,0,CIUDAD); calle(-CIUDAD,0,-60.6,0); calle(60.6,0,CIUDAD,0);
+for(const c of [-84,84]) for(let q=-180;q<=180;q+=36){ if([0,-150,150,-84,84].some(r=>Math.abs(q-r)<9)) continue; const o=c<0?7.5:-7.5; farol(c+o,q); farol(q,c+o); }
+for(let i=0;i<6;i++) for(let j=0;j<6;j++){ if(i>=2&&i<=3&&j>=2&&j<=3) continue; const f=LUGARES[i+","+j]; if(f) f(); else { const r=celda(i,j); manzana(r[0],r[1],r[2],r[3]); } }
+for(const [x,z,a] of [[-8.6,-117,0],[8.6,-117,0],[-8.6,117,0],[8.6,117,0],[-117,8.6,Math.PI/2],[117,-8.6,Math.PI/2],[117,8.6,Math.PI/2]]) ledge(x,z,a,16,0.35,matRojo);
 for(const [x,z] of [[-70,-70],[70,-70],[-70,70],[70,70],[-70,-30],[70,30],[-30,70],[30,-70]]) arbol(x,z);
 lugar("SKATEPARK",0,-20,"#ff5ad8");
-/* ---------- autos que andan por el anillo de calles (¡mira antes de cruzar!) ---------- */
-const AUTOS=[]; for(let k=0;k<6;k++){ const int=k<3; AUTOS.push({m:autoMalla(COL_AUTO[k]),s:k%3*216+(int?0:100),r:int?81:87,dir:int?1:-1,v:8.5,bocina:0}); }
+  for(let k=0;k<6;k++){ const int=k<3; AUTOS.push({m:autoMalla(COL_AUTO[k]),s:k%3*216+(int?0:100),r:int?81:87,dir:int?1:-1,v:8.5,bocina:0}); }
+}
 function posAuto(c){ const P=4*2*c.r, s=((c.s%P)+P)%P, lado=Math.floor(s/(2*c.r)), f=s%(2*c.r)-c.r, R=c.r;
   const pts=[[f,-R,1,0],[R,f,0,1],[-f,R,-1,0],[-R,-f,0,-1]][lado]; return {x:pts[0],z:pts[1],hx:pts[2]*c.dir,hz:pts[3]*c.dir}; }
 function moverAutos(dt){ for(const c of AUTOS){ c.s+=c.v*dt*c.dir; const p=posAuto(c); c.p=p; c.m.position.set(p.x,0,p.z); c.m.rotation.y=Math.atan2(-p.hx,-p.hz); c.bocina-=dt;
@@ -203,6 +207,62 @@ function moverAutos(dt){ for(const c of AUTOS){ c.s+=c.v*dt*c.dir; const p=posAu
     if(al>2.5&&al<11&&Math.abs(la)<2&&c.bocina<=0){ c.bocina=2.5; K.tono(330,0.25,"square",0.05); K.tono(262,0.25,"square",0.05); }
     if(Math.abs(al)<2.4&&Math.abs(la)<1.25&&yo.y<1.6&&yo.caida<=0&&!yo.plant){ const sg=la>=0?1:-1; yo.p.x+=-p.hz*sg*(1.6-Math.abs(la)); yo.p.z+=p.hx*sg*(1.6-Math.abs(la)); caer("¡te chocó un auto! mira antes de cruzar 🚗"); } } }
 /* ---------- minimapa ---------- */
+/* =================== 🔥 CIUDAD EXTREMA: saltos de 30 a 80 metros =================== */
+const LANZADORES=[], TURBOS=[];
+const TEXTO_X="¡Saltos <b>gigantes</b> de <b>30, 45, 60 y 80 metros</b> 🚀! Pasa por los <b>TURBOS 🔥</b> (flechas naranjas) y sube la rampa roja: sales volando justo para caer en la rampa verde. Sube al <b>rascacielos</b> con el ascensor y salta al otro edificio, o tírate al <b>quarter gigante</b> y vuela a más de 30 m de alto. En el aire mantén la palanca para hacer <b>doble y triple kickflip</b>... ¡pero cae con la tabla derecha!<br><a href='skate3d.html' style='color:#3bdcff;font-weight:900'>⬅ Volver a la ciudad normal</a>";
+function cajaE(E,u0,u1,w0,w1){ const p=[E.mundo(u0,w0),E.mundo(u0,w1),E.mundo(u1,w0),E.mundo(u1,w1)], xs=p.map(q=>q[0]), zs=p.map(q=>q[1]); return [Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]; }
+const texTurbo=(()=>{ const c=document.createElement("canvas"); c.width=128; c.height=256; const g=c.getContext("2d"); g.fillStyle="#3a1408"; g.fillRect(0,0,128,256);
+  g.fillStyle="#ff7a2a"; for(let k=0;k<3;k++){ const y=30+k*80; g.beginPath(); g.moveTo(64,y); g.lineTo(118,y+50); g.lineTo(90,y+50); g.lineTo(64,y+24); g.lineTo(38,y+50); g.lineTo(10,y+50); g.closePath(); g.fill(); }
+  return new THREE.CanvasTexture(c); })();
+function turbo(x,z,a,largo,ancho,v,base){ base=base||0; const E=ejes(x,z,a); TURBOS.push({zona:cajaE(E,-largo/2,largo/2,-ancho/2,ancho/2),dir:new V(-Math.sin(a),0,-Math.cos(a)),v,y:base});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(ancho,largo),new THREE.MeshBasicMaterial({map:texTurbo})); m.rotation.set(-Math.PI/2,a,0,"YXZ"); m.position.set(x,base+0.03,z); escena.add(m); }
+const matLanza=new THREE.MeshStandardMaterial({map:textura("#e8484a","#a82a2c",0.12),flatShading:true,roughness:0.8,side:THREE.DoubleSide});
+const matAterriza=new THREE.MeshStandardMaterial({map:textura("#3bcf7a","#2a9a5a",0.12),flatShading:true,roughness:0.8,side:THREE.DoubleSide});
+/* un salto extremo: turbo -> rampa roja (lanzador) -> D metros de vuelo -> rampa verde de bajada.
+   La velocidad de salida se calcula para que caigas justo en la rampa verde */
+function saltoX(nom,k,x,z,a,D,alfa,Hk,hR,base,baseL,obst){ const E=ejes(x,z,a), ta=Math.tan(alfa), Lk=Hk/Math.min(ta,1), yLip=base+Hk;
+  const [kx,kz]=E.mundo(-Lk/2,0); kicker(kx,kz,a,Lk,6,Hk,base,matLanza);
+  /* la rampa verde tiene que ser MENOS empinada que la caída; si no, chocas con su borde de arriba */
+  let tb=0.5, Lr, uTop, yTop, yLand, Vs;
+  for(let it=0;it<8;it++){ Lr=hR/tb; uTop=D-0.35*Lr; yTop=baseL+hR; yLand=yTop-0.35*Lr*tb; Vs=Math.sqrt(G*D*D/(2*Math.cos(alfa)**2*(yLip+D*ta-yLand))); const sD=Math.abs(ta-G*D/(Vs*Vs*Math.cos(alfa)**2)); tb=Math.min(0.75,Math.max(0.2,0.6*sD)); }
+  const tray=u=>yLip+u*ta-G*u*u/(2*Vs*Vs*Math.cos(alfa)**2);
+  const [rx,rz]=E.mundo(uTop+Lr/2,0); kicker(rx,rz,a+Math.PI,Lr,10,hR,baseL,matAterriza);
+  LANZADORES.push({nom,k,zona:cajaE(E,-2.5,0.6,-3.2,3.2),y:yLip,dir:new V(-Math.sin(a),0,-Math.cos(a)),V:Vs,alfa,lip:E.mundo(0,0)});
+  const [tx,tz]=E.mundo(-Lk-6,0); turbo(tx,tz,a,8,6,Math.sqrt(2*G*Hk)+7,base);
+  const [cx,cz]=E.mundo(-Lk-2,0); cartel(nom,cx,yLip+6,cz,"#ff7a2a");
+  if(obst){ let mn=1e9; const u0=5, u1=uTop-5; for(let u=u0;u<=u1;u++) mn=Math.min(mn,tray(u)); const hO=Math.min(obst.max||60,mn-4);
+    if(hO>1.5){ const r=cajaE(E,u0+(u1-u0)*0.2,u1-(u1-u0)*0.2,-obst.ancho/2,obst.ancho/2); edificio(r[0],r[1],r[2],r[3],hO); } }
+  MAPA2D.lugares.push([nom.replace("SALTO ",""),x,z]); return Vs; }
+function construirExtremo(){
+  semilla=23; MAPA2D.parque=[-28,-28,28,28];
+  /* plaza del centro */
+  piso(-28,-28,28,28); funbox(0,-14,4,2.5,3,1.1); baranda(-3,-14,3,-14,0.5,1.1); kicker(-16,8,-Math.PI/2,2.8,3.2,1.2); kicker(16,8,Math.PI/2,2.8,3.2,1.2);
+  for(const [x,z] of [[-24,-24],[24,-24],[-24,24],[24,24]]) arbol(x,z);
+  cartel("⬆ SALTOS 30 y 60 M",0,9,-24,"#ffd12e"); cartel("⬇ SALTOS 45 y 80 M",0,9,24,"#ffd12e"); cartel("RASCACIELOS ➡",24,9,0,"#3bdcff"); cartel("⬅ QUARTER GIGANTE",-24,9,0,"#ff5ad8");
+  /* avenidas (dos pistas cada una) */
+  for(const o of [-6,6]){ calle(o,-CIUDAD,o,-28); calle(o,28,o,CIUDAD); calle(-CIUDAD,o,-28,o); calle(28,o,CIUDAD,o); }
+  /* avenida norte: 30 m y 60 m */
+  saltoX("SALTO 30 M","S30",0,-45,0,30,0.7,3,7,0,0,{ancho:14,max:6});
+  saltoX("SALTO 60 M","S60",0,-140,0,60,0.73,4,12,0,0,{ancho:16});
+  /* avenida sur: 45 m y 80 m */
+  saltoX("SALTO 45 M","S45",0,45,Math.PI,45,0.7,3.5,9,0,0,{ancho:16,max:10});
+  saltoX("SALTO 80 M","S80",0,150,Math.PI,80,0.77,4.5,14,0,0,{ancho:18});
+  /* rascacielos: sube con el ascensor (40 m), salta al otro edificio (25 m) y bájate por la rampa gigante */
+  edificio(60,-40,90,-14,40); edificio(126,-44,180,-12,25);
+  ASCENSORES.push({pad:[54,-30,59.5,-24],a:[64,-27],yaw:-Math.PI/2,txt:"⬆️ ¡ARRIBA DEL RASCACIELOS! (40 m) Sigue el turbo"});
+  const pad=new THREE.Mesh(new THREE.BoxGeometry(5.5,0.06,6),new THREE.MeshBasicMaterial({color:0x3bff8a})); pad.position.set(56.75,0.04,-27); escena.add(pad); cartel("⬆ ASCENSOR",56.75,5,-27,"#3bff8a");
+  saltoX("RASCACIELOS","RASCA",89.5,-27,-Math.PI/2,45,0.52,2,5,40,25,null);
+  kicker(179.8+16.65,-27,Math.PI/2,33.3,8,25,0,matAterriza); cartel("BAJADA GIGANTE",182,31,-27,"#3bff8a");
+  /* quarter gigante al oeste, con turbo */
+  quarter(-110,0,Math.PI/2,24,14); turbo(-84,0,Math.PI/2,10,10,37); cartel("QUARTER GIGANTE",-100,22,0,"#ff5ad8"); MAPA2D.lugares.push(["QUARTER",-115,0]);
+  /* edificios altos en todo lo demás (sin tapar las avenidas ni los saltos) */
+  const libre=[[-17,-CIUDAD,17,CIUDAD],[-CIUDAD,-17,CIUDAD,17],[48,-54,CIUDAD,-8],[-30,-30,30,30]];
+  for(let gx=-CIUDAD+8;gx<CIUDAD-40;gx+=56) for(let gz=-CIUDAD+8;gz<CIUDAD-40;gz+=56){ const r=[gx,gz,gx+44,gz+44];
+    if(libre.some(q=>r[0]<q[2]+3&&r[2]>q[0]-3&&r[1]<q[3]+3&&r[3]>q[1]-3)) continue; edificio(r[0],r[1],r[2],r[3],22+azar()*60); }
+  for(let c=-CIUDAD+58;c<CIUDAD;c+=56){ if(Math.abs(c)<30) continue; calle(c-3,-CIUDAD,c-3,CIUDAD); calle(-CIUDAD,c-3,CIUDAD,c-3); }
+}
+
+if(MODO_X) construirExtremo(); else construirNormal();
 const mapaC=document.getElementById("mapa"), mapaG=mapaC.getContext("2d"), fondoMapa=document.createElement("canvas"); fondoMapa.width=fondoMapa.height=170;
 (()=>{ const g=fondoMapa.getContext("2d"), S=170/(2*CIUDAD), X=x=>(x+CIUDAD)*S; g.fillStyle="#2a2236"; g.fillRect(0,0,170,170);
   g.strokeStyle="#6a6478"; g.lineWidth=12*S; for(const [x0,z0,x1,z1] of MAPA2D.calles){ g.beginPath(); g.moveTo(X(x0),X(z0)); g.lineTo(X(x1),X(z1)); g.stroke(); }
@@ -293,25 +353,31 @@ function revisaPadMenu(){ const P=leePad();
 /* =================== estado =================== */
 let estado="menu", yo=null, puntos=0, t=0, avisoT=0, empujeT=0, chispaT=0, sonT=0;
 const DESAFIOS=[["OLLIE","Haz un ollie"],["KICKFLIP","Haz un kickflip"],["HEELFLIP","Haz un heelflip"],["SHOVE","Haz un pop shove-it"],["GRIND","Grindea una baranda o un ledge"],["ALTO","Salta más de 3 m de alto"],["360","Gira 360° en el aire"],["TRE","Haz un 360 flip"],["COMBO3","Combo de 3 trucos"],["DOBLE","Haz un doble kickflip (mantén la palanca)"],["ESCALERA","Grindea la baranda de una escalera"],["GAP","Salta el gap entre plataformas"],["MEGA","Salta la mega rampa"],["MIL","Junta 5000 puntos"]];
+if(MODO_X) DESAFIOS.splice(0,DESAFIOS.length,["S30","Salta 30 metros"],["S45","Salta 45 metros"],["S60","Salta 60 metros"],["S80","Salta 80 metros"],["RASCA","Salta de rascacielos a rascacielos"],["Q30","Vuela a 30 m de alto en el quarter gigante"],["FLIPSALTO","Haz un flip en un salto extremo"],["DOBLE","Haz un doble kickflip"],["TRIPLE","Haz un triple kickflip"],["360","Gira 360° en el aire"],["MIL","Junta 20000 puntos"]);
 let hechos={};
 function pintaDesafios(){ K.$("desafios").innerHTML="<b>DESAFÍOS "+Object.keys(hechos).length+"/"+DESAFIOS.length+"</b><br>"+DESAFIOS.map(([k,n])=>"<span class='"+(hechos[k]?"ok":"")+"'>"+(hechos[k]?"✅ ":"⬜ ")+n+"</span>").join("<br>"); }
-function logra(k){ if(hechos[k]) return; hechos[k]=1; pintaDesafios(); K.aviso("✅ DESAFÍO: "+DESAFIOS.find(d=>d[0]===k)[1],"#3bff8a",1.8); K.fanfarria(); if(Object.keys(hechos).length===DESAFIOS.length) setTimeout(()=>K.aviso("🏆 ¡ERES UN SKATER PRO! Completaste todo","#ffd12e",3),1900); }
+function logra(k){ if(hechos[k]||!DESAFIOS.some(d=>d[0]===k)) return; hechos[k]=1; pintaDesafios(); K.aviso("✅ DESAFÍO: "+DESAFIOS.find(d=>d[0]===k)[1],"#3bff8a",1.8); K.fanfarria(); if(Object.keys(hechos).length===DESAFIOS.length) setTimeout(()=>K.aviso("🏆 ¡ERES UN SKATER PRO! Completaste todo","#ffd12e",3),1900); }
 function texto(s,c){ const e=K.$("truco"); e.textContent=s; e.style.color=c||"#fff"; avisoT=1.8; }
 function hud(){ const r=Math.max(puntos,K.leer(CLAVE)); K.pon("puntosT","⭐ "+puntos+" · récord "+r); K.pon("comboT",yo&&yo.cadena.length?"COMBO x"+yo.cadena.length:""); K.pon("padT",padNombre);
   if(yo&&yo.cadena.length) K.$("cadena").textContent=yo.cadena.map(c=>c.n).join(" + ")+"  ("+yo.cadPts+" × "+yo.cadena.length+")"; else if(!yo||yo.caida<=0) K.$("cadena").textContent=""; }
-const INICIO=new V(0,0,32);
+const INICIO=MODO_X?new V(0,0,8):new V(0,0,32);
 function nuevoYo(){ yo={plant:null,sinBarra:0,p:INICIO.clone(),y:0,v:0,yaw:0,vh:new V(),vy:0,aire:false,grind:null,truco:null,trucoT:0,giro:0,grabT:0,agarra:"",agarraNom:"",caida:0,yDesp:0,hMax:0,sueloT:0,cadena:[],cadPts:0,up:ARRIBA.clone(),empujando:0}; }
-function empezar(){ nuevoYo(); puntos=0; hechos={}; pintaDesafios(); estado="jugando"; K.aviso("¡A PATINAR! 🛹 Toda la ciudad es tuya","#ff5ad8",1.8); hud(); }
+function empezar(){ nuevoYo(); puntos=0; hechos={}; pintaDesafios(); estado="jugando"; K.aviso(MODO_X?"🔥 CIUDAD EXTREMA: sigue los TURBOS y vuela":"¡A PATINAR! 🛹 Toda la ciudad es tuya","#ff5ad8",1.8); hud(); }
 /* ---- combo ---- */
 function sumar(n,p){ yo.cadena.push({n,p}); yo.cadPts+=p; if(yo.cadena.length>=3) logra("COMBO3"); }
-function cerrarCombo(){ if(!yo.cadena.length) return; const tot=yo.cadPts*yo.cadena.length; puntos+=tot; if(yo.cadena.length>1) texto("COMBO x"+yo.cadena.length+"  +"+tot,"#ffd12e"); yo.cadena=[]; yo.cadPts=0; if(puntos>K.leer(CLAVE)) K.guardar(CLAVE,puntos); if(puntos>=5000) logra("MIL"); }
-function caer(motivo){ yo.caida=1.3; yo.aire=false; yo.grind=null; yo.truco=null; yo.v=0; yo.vh.set(0,0,0); yo.cadena=[]; yo.cadPts=0; texto("¡PORRAZO! 💥","#ff3b5c"); K.$("cadena").textContent=motivo||""; K.tono(90,0.5,"sawtooth",0.08,0.4); K.explota(escena,new V(yo.p.x,yo.y+0.5,yo.p.z),0xffffff,14,6); }
+function cerrarCombo(){ if(!yo.cadena.length) return; const tot=yo.cadPts*yo.cadena.length; puntos+=tot; if(yo.cadena.length>1) texto("COMBO x"+yo.cadena.length+"  +"+tot,"#ffd12e"); yo.cadena=[]; yo.cadPts=0; if(puntos>K.leer(CLAVE)) K.guardar(CLAVE,puntos); if(puntos>=META) logra("MIL"); }
+function caer(motivo){ yo.salto=null; yo.caida=1.3; yo.aire=false; yo.grind=null; yo.truco=null; yo.v=0; yo.vh.set(0,0,0); yo.cadena=[]; yo.cadPts=0; texto("¡PORRAZO! 💥","#ff3b5c"); K.$("cadena").textContent=motivo||""; K.tono(90,0.5,"sawtooth",0.08,0.4); K.explota(escena,new V(yo.p.x,yo.y+0.5,yo.p.z),0xffffff,14,6); }
 /* ---- despegar ---- */
-function despegar(vh,vy,nRampa){ yo.desde={x:yo.p.x,z:yo.p.z}; yo.aire=true; yo.vh.copy(vh); yo.vy=vy; yo.giro=0; yo.grabT=0; yo.agarra=""; yo.yDesp=yo.y; yo.hMax=0;
+function despegar(vh,vy,nRampa){ yo.desde={x:yo.p.x,z:yo.p.z}; yo.salto=null;
+  const f0=adelante(yo.yaw).multiplyScalar(yo.v<0?-1:1), LZ=LANZADORES.find(Lz=>dentro(yo.p,Lz.zona)&&Math.abs(yo.y-Lz.y)<1.5&&f0.dot(Lz.dir)>0.6&&Math.abs(yo.v)>4);
+  if(LZ){ vh=LZ.dir.clone().multiplyScalar(LZ.V*Math.cos(LZ.alfa)); vy=Math.max(vy,LZ.V*Math.sin(LZ.alfa)); nRampa=ARRIBA; yo.salto=LZ; K.aviso("🚀 "+LZ.nom+"!","#ff7a2a",1.4); K.tono(220,0.5,"sawtooth",0.06,3); }
+  yo.aire=true; yo.vh.copy(vh); yo.vy=vy; yo.giro=0; yo.grabT=0; yo.agarra=""; yo.yDesp=yo.y; yo.hMax=0;
   /* en un quarter muy parado sales derecho hacia arriba y vuelves a caer en la misma rampa */
   const n=nRampa||normalEn(yo.p.x,yo.p.z); if(n.y<0.55){ const g=new V(-n.x,0,-n.z).normalize(); yo.vh.addScaledVector(g,-yo.vh.dot(g)); } }
-function hacerTruco(n){ if(!yo||yo.caida>0||yo.aire||estado!=="jugando") return;
-  const T=TRUCOS[n]; yo.truco={n,...T,v:1}; yo.trucoT=0; K.tono(380,0.07,"square",0.05,1.7);
+function hacerTruco(n){ if(!yo||yo.caida>0||estado!=="jugando") return;
+  const T=TRUCOS[n];
+  /* en el aire también puedes hacer flips (sin ollie): ideal en los saltos gigantes */
+  if(yo.aire){ if(yo.truco||yo.grind||yo.plant||!(T.r||T.y)) return; yo.truco={n,...T,v:1}; yo.trucoT=0; K.tono(380,0.07,"square",0.05,1.7); return; } yo.truco={n,...T,v:1}; yo.trucoT=0; K.tono(380,0.07,"square",0.05,1.7);
   if(yo.grind){ const g=yo.grind; yo.grind=null; sumar(g.nom,Math.round(100+g.T*160)); despegar(g.dir.clone().multiplyScalar(g.v),5.5); return; }
   const f=adelante(yo.yaw), s=pendiente(yo.p.x,yo.p.z,f), cs=1/Math.sqrt(1+s*s); despegar(f.multiplyScalar(yo.v*cs),6.2+Math.max(0,yo.v*s*cs)); }
 addEventListener("keydown",e=>{ const k=e.key.toLowerCase(); const m={" ":"OLLIE",j:"KICKFLIP",k:"HEELFLIP",l:"FS POP SHOVE-IT",i:"360 FLIP",u:"VARIAL KICKFLIP",n:"NOLLIE"};
@@ -325,10 +391,11 @@ function aterrizar(h){ const T=yo.truco, f=adelante(yo.yaw), s=pendiente(yo.p.x,
   yo.y=h; if(mal){ caer(mal); return; }
   yo.aire=false; yo.v=v; yo.sueloT=0; K.tono(140,0.08,"square",0.05,0.7);
   const antes=yo.cadena.length;
-  if(T){ const rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); if(T.n==="OLLIE"||T.n==="NOLLIE") logra("OLLIE"); if(T.n.includes("KICKFLIP")) logra("KICKFLIP"); if(T.n.includes("HEELFLIP")) logra("HEELFLIP"); if(T.n.includes("SHOVE")) logra("SHOVE"); if(T.n==="360 FLIP") logra("TRE"); }
+  if(T){ const rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); if(rv>=3&&T.r) logra("TRIPLE"); if(T.r&&yo.salto) logra("FLIPSALTO"); if(T.n==="OLLIE"||T.n==="NOLLIE") logra("OLLIE"); if(T.n.includes("KICKFLIP")) logra("KICKFLIP"); if(T.n.includes("HEELFLIP")) logra("HEELFLIP"); if(T.n.includes("SHOVE")) logra("SHOVE"); if(T.n==="360 FLIP") logra("TRE"); }
   const vueltas=Math.round(Math.abs(yo.giro)/Math.PI); if(vueltas>0){ sumar((yo.giro>0?"FS ":"BS ")+vueltas*180,vueltas*120+(vueltas>=2?150:0)); if(vueltas>=2) logra("360"); }
   if(yo.grabT>0.2) sumar(yo.agarraNom,Math.round(120+yo.grabT*220));
   if(yo.hMax>3) logra("ALTO"); if(yo.hMax>1.2) sumar("AIRE "+yo.hMax.toFixed(1)+" m",Math.round(yo.hMax*25));
+  if(yo.salto){ const d=Math.round(Math.hypot(yo.p.x-yo.salto.lip[0],yo.p.z-yo.salto.lip[1])); sumar("SALTO "+d+" M",d*20); for(const m of [30,45,60,80]) if(d>=m-1) logra("S"+m); if(yo.salto.k) logra(yo.salto.k); yo.salto=null; }
   if(yo.desde) for(const S of SALTOS){ if(dentro(yo.desde,S.desde)&&dentro(yo.p,S.hasta)){ sumar(S.nom,S.pts); logra(S.k); } }
   const nuevos=yo.cadena.slice(antes); if(nuevos.length) texto(nuevos.map(c=>c.n).join(" + ")+"  +"+nuevos.reduce((a,c)=>a+c.p,0)+(v<-2?" · FAKIE":""),"#ffd12e"); else if(v<-2) texto("FAKIE","#3bdcff");
   yo.truco=null; }
@@ -337,13 +404,13 @@ function buscarBarra(){ for(const b of BARRAS){ const ab=b.b.clone().sub(b.a); a
     const q=b.a.clone().lerp(b.b,tt), d=Math.hypot(yo.p.x-q.x,yo.p.z-q.z); if(d<0.6&&yo.y>q.y-0.3&&yo.y<q.y+0.55){ const dir=ab.normalize(); const sg=Math.sign(yo.vh.dot(dir))||1; const ang=Math.acos(Math.min(1,Math.abs(adelante(yo.yaw).dot(dir))));
       if(yo.truco&&!trucoListo(yo.truco,yo.trucoT)){ yo.y=q.y; caer("la tabla no terminó de girar"); return; }
       yo.grind={b,tt,dir:dir.multiplyScalar(sg),v:Math.max(4,Math.abs(yo.vh.dot(dir))),nom:b.tipo==="ledge"?(ang>0.8?"BOARDSLIDE":"50-50"):(ang>0.8?"BOARDSLIDE":"5-0"),T:0,lado:ang>0.8};
-      yo.aire=false; yo.y=q.y; yo.p.set(q.x,0,q.z); if(yo.truco){ const T=yo.truco, rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); yo.truco=null; }
+      yo.aire=false; yo.y=q.y; yo.p.set(q.x,0,q.z); if(yo.truco){ const T=yo.truco, rv=Math.max(1,Math.round(qTruco(T,yo.trucoT))); sumar(nomT(T,rv),ptsT(T,rv)); if(rv>=2&&T.r) logra("DOBLE"); if(rv>=3&&T.r) logra("TRIPLE"); if(T.r&&yo.salto) logra("FLIPSALTO"); yo.truco=null; }
       yo.yaw=Math.atan2(-yo.grind.dir.x,-yo.grind.dir.z); texto(yo.grind.nom,"#3bdcff"); K.tono(900,0.15,"sawtooth",0.03,0.8); logra("GRIND"); if(b.tipo==="escalera") logra("ESCALERA"); return; } } }
 /* =================== un paso de física =================== */
 function paso(dt,e){
   if(yo.caida>0){ yo.caida-=dt; if(yo.caida<=0){ yo.y=altura(yo.p.x,yo.p.z); } return; }
   if(e.reset){ nuevoYo(); return; }
-  if(!yo.aire&&!yo.grind&&dentro(yo.p,ASCENSOR.pad)){ yo.p.set(ASCENSOR.a[0],0,ASCENSOR.a[1]); yo.y=altura(yo.p.x,yo.p.z); yo.v=0; yo.yaw=ASCENSOR.yaw; K.aviso("⬆️ ¡ASCENSOR! Tírate por la mega rampa","#3bff8a",2); K.tono(600,0.3,"triangle",0.06,2); return; }
+  const AS=!yo.aire&&!yo.grind&&ASCENSORES.find(A=>dentro(yo.p,A.pad)); if(AS){ yo.p.set(AS.a[0],0,AS.a[1]); yo.y=altura(yo.p.x,yo.p.z); yo.v=0; yo.yaw=AS.yaw; K.aviso(AS.txt,"#3bff8a",2); K.tono(600,0.3,"triangle",0.06,2); return; }
   yo.trucoT+=dt;
   if(yo.grind){ const g=yo.grind; g.T+=dt; const ab=g.b.b.clone().sub(g.b.a), sl=ab.y/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab)); g.v=Math.max(2,g.v*Math.exp(-0.08*dt)-G*sl/Math.sqrt(1+sl*sl)*dt); g.tt+=g.v*dt/Math.hypot(ab.x,ab.z)*Math.sign(g.dir.dot(ab));
     const q=g.b.a.clone().lerp(g.b.b,Math.max(0,Math.min(1,g.tt))); yo.p.set(q.x,0,q.z); yo.y=q.y;
@@ -354,6 +421,9 @@ function paso(dt,e){
   if(!yo.aire){ yo.sueloT+=dt; if(yo.sueloT>1.1) cerrarCombo();
     const f=adelante(yo.yaw), sg0=yo.v<0?-1:1, s=sg0>0?(yo.y-altura(yo.p.x-f.x*0.15,yo.p.z-f.z*0.15))/0.15:(altura(yo.p.x+f.x*0.15,yo.p.z+f.z*0.15)-yo.y)/0.15, sn=s/Math.sqrt(1+s*s), cs=1/Math.sqrt(1+s*s);
     yo.yaw-=e.lx*2.6*dt/(1+Math.abs(yo.v)*0.04);
+    yo.turboT=(yo.turboT||0)-dt;
+    for(const TB of TURBOS) if(dentro(yo.p,TB.zona)&&Math.abs(yo.y-TB.y)<0.6&&f.dot(TB.dir)>0.5&&yo.v>-0.5&&yo.v<TB.v){ yo.v=TB.v; if(yo.turboT<1.5){ K.aviso("🔥 TURBO","#ff7a2a",0.8); K.tono(160,0.4,"sawtooth",0.06,4); } yo.turboT=2.5; }
+    if(MODO_X&&Math.abs(yo.v)>14&&Math.abs(s)<0.1&&yo.turboT<=0) yo.v*=Math.exp(-0.5*dt);
     yo.v+=-G*sn*dt; yo.v*=Math.exp(-0.05*dt); if(e.frena) yo.v*=Math.exp(-3.2*dt);
     empujeT-=dt; if(e.empuja&&empujeT<=0&&Math.abs(yo.v)<12.5&&Math.abs(s)<0.3){ empujeT=0.5; yo.v+=(yo.v<-0.5?-1:1)*2.8; yo.empujando=0.5; }
     const nx=yo.p.x+f.x*yo.v*cs*dt, nz=yo.p.z+f.z*yo.v*cs*dt, hn=altura(nx,nz);
@@ -372,7 +442,7 @@ function paso(dt,e){
   if(yo.truco&&(yo.truco.r||yo.truco.y)&&e.mantiene&&yo.truco.v<9&&qTruco(yo.truco,yo.trucoT)>=yo.truco.v-0.12){ yo.truco.v++; texto(nomT(yo.truco,yo.truco.v)+"!","#3bdcff"); K.tono(420+yo.truco.v*70,0.06,"square",0.05,1.6); }
   yo.vy-=G*dt; const nx=yo.p.x+yo.vh.x*dt, nz=yo.p.z+yo.vh.z*dt;
   if(altura(nx,nz)>yo.y+0.3&&altura(yo.p.x,yo.p.z)<=yo.y+0.3){ yo.vh.multiplyScalar(-0.3); } else { yo.p.x=nx; yo.p.z=nz; }
-  yo.y+=yo.vy*dt; yo.hMax=Math.max(yo.hMax,yo.y-yo.yDesp);
+  yo.y+=yo.vy*dt; yo.hMax=Math.max(yo.hMax,yo.y-yo.yDesp); if(yo.y>=30&&yo.y-yo.yDesp>=18) logra("Q30");
   const gi=-e.lx*6.5*dt; yo.yaw+=gi; yo.giro+=gi;
   if(e.grabI||e.grabD){ yo.grabT+=dt; yo.agarra=e.grabD?"INDY":"MELON"; yo.agarraNom=yo.agarra; } else yo.agarra="";
   if(yo.sinBarra>0) yo.sinBarra-=dt; else if(yo.vy<0) buscarBarra(); if(!yo.aire) return;
@@ -411,7 +481,7 @@ K.bucle(dt=>{ t+=dt;
 });
 addEventListener("gamepadconnected",e=>{ if(e.gamepad.axes.length>=4) K.aviso("🎮 ¡Mando conectado!","#3bff8a",1.5); });
 nuevoYo(); pintaDesafios();
-K.pantallas({titulo:"SKATE 3D",texto:"¡Una <b>ciudad entera</b> 🏙️ para patinar! Empiezas en el skatepark y puedes salir por las calles: escaleras con barandas, un gap, una mega rampa con ascensor, estacionamiento, plazas con ledges... ¡ojo con los autos! 🚗 Mira el mapa arriba a la izquierda. Los trucos se hacen <b>moviendo la palanca derecha del mando</b>: abajo y luego arriba = <b>ollie</b>, abajo y arriba-derecha = <b>kickflip</b> (si la <b>mantienes</b>, la tabla sigue girando: doble, triple...), abajo y arriba-izquierda = <b>heelflip</b>, abajo y al lado = <b>shove-it</b>. ¡Completa los <b>desafíos</b>!",
+K.pantallas({titulo:MODO_X?"🔥 CIUDAD EXTREMA":"SKATE 3D",texto:MODO_X?TEXTO_X:"¡Una <b>ciudad entera</b> 🏙️ para patinar! Empiezas en el skatepark y puedes salir por las calles: escaleras con barandas, un gap, una mega rampa con ascensor, estacionamiento, plazas con ledges... ¡ojo con los autos! 🚗 Mira el mapa arriba a la izquierda. Los trucos se hacen <b>moviendo la palanca derecha del mando</b>: abajo y luego arriba = <b>ollie</b>, abajo y arriba-derecha = <b>kickflip</b> (si la <b>mantienes</b>, la tabla sigue girando: doble, triple...), abajo y arriba-izquierda = <b>heelflip</b>, abajo y al lado = <b>shove-it</b>. ¡Completa los <b>desafíos</b>!<br><a href='skate3d.html?extremo=1' style='color:#ff7a2a;font-weight:900'>🔥 ¿Te atreves? Ir a la CIUDAD EXTREMA (saltos de 30 a 80 m)</a>",
   teclas:"🎮 MANDO: palanca izq. = doblar y girar en el aire · palanca der. = trucos · X o A = empujar · B = frenar / salir del grind · LT/RT = agarrar la tabla · RB = handplant (arriba de un quarter) · Y = volver al inicio<br>⌨️ TECLADO: W empujar · S frenar · A/D doblar · ESPACIO ollie · J kickflip · K heelflip · L shove-it · I 360 flip · U varial · N nollie · Q/E agarrar · F handplant · R inicio · mouse: cámara · C centrar",boton:"¡A PATINAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
