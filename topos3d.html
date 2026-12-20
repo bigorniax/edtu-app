@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Topos 3D</title>
+</head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb13d");
+const CLAVE="edtu_topos3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x123a1a,niebla:[40,120],fov:55,lejos:200,amb:0.8,sol:0.6,suelo:0x0a2a12});
+K.hud(["puntosT","tiempoT","recordT"],["acento","dorado",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* pasto */
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(80,80),L(0x2a6a2a)); pasto.rotation.x=-Math.PI/2; escena.add(pasto);
+/* nubes */
+for(let i=0;i<6;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2,10,8),new THREE.MeshBasicMaterial({color:0xffffff})); n.position.set((Math.random()-0.5)*40,10+Math.random()*6,-15-Math.random()*20); n.scale.y=0.6; escena.add(n); }
+
+/* ---- hoyos y topos en una cuadrícula 3x3 ---- */
+const FILAS=3, COLS=3, SEP=5;
+const hoyos=[];
+for(let r=0;r<FILAS;r++) for(let c=0;c<COLS;c++){
+  const x=(c-1)*SEP, z=(r-1)*SEP;
+  const borde=new THREE.Mesh(new THREE.CylinderGeometry(2,2.2,0.6,20),L(0x5a3a1a)); borde.position.set(x,0.3,z); escena.add(borde);
+  const hueco=new THREE.Mesh(new THREE.CircleGeometry(1.7,20),L(0x1a0f08)); hueco.rotation.x=-Math.PI/2; hueco.position.set(x,0.62,z); escena.add(hueco);
+  /* topo */
+  const topo=new THREE.Group(); topo.position.set(x,-2,z); escena.add(topo);
+  const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(1.3,16,12),L(0x8a6a4a)); cuerpo.scale.y=1.2; cuerpo.position.y=1.1; topo.add(cuerpo);
+  const hocico=new THREE.Mesh(new THREE.SphereGeometry(0.4,10,8),L(0xffb0b0)); hocico.position.set(0,1.1,1); topo.add(hocico);
+  [-0.45,0.45].forEach(mx=>{ const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.18,8,6),new THREE.MeshBasicMaterial({color:0x111111})); ojo.position.set(mx,1.6,0.9); topo.add(ojo); });
+  topo.userData.cuerpo=cuerpo;
+  hoyos.push({ x, z, topo, estado:"abajo", t:0, bomba:false });
+}
+
+/* ---- martillo (sigue la mira) ---- */
+const martillo=new THREE.Group(); escena.add(martillo);
+{ const mango=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,3,10),L(0x7a4a24)); mango.position.y=1.5; martillo.add(mango);
+  const cabeza=new THREE.Mesh(new THREE.BoxGeometry(1.6,1,1),L(0x8893a8)); cabeza.position.y=3; martillo.add(cabeza); }
+martillo.rotation.z=0.4;
+/* mira en el suelo */
+const mira=new THREE.Mesh(new THREE.RingGeometry(0.9,1.2,24),new THREE.MeshBasicMaterial({color:0xffb13d,side:THREE.DoubleSide})); mira.rotation.x=-Math.PI/2; mira.position.y=0.65; escena.add(mira);
+let mix=0, miz=0, selFila=1, selCol=1;
+
+/* ---- estado ---- */
+let estado="menu", t=0, puntos=0, tiempo=45, sigTopo=0, golpeAnim=0;
+function hud(){ K.pon("puntosT","🔨 "+puntos); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("recordT","🏆 "+K.leer(CLAVE)); }
+function empezar(){ hoyos.forEach(h=>{ h.estado="abajo"; h.t=0; h.topo.position.y=-2; }); puntos=0; tiempo=45; sigTopo=0.6; estado="jugando"; selFila=1; selCol=1; K.aviso("🔨 ¡APLASTA LOS TOPOS!","#ffb13d",1.6); hud(); }
+function fin(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏱️ ¡SE ACABÓ!","Aplastaste topos por "+puntos+" puntos · récord "+K.leer(CLAVE)),800); }
+
+function martillazo(){ if(estado!=="jugando"||golpeAnim>0) return; golpeAnim=0.25;
+  /* ¿hay un topo arriba en la casilla seleccionada? */
+  const h=hoyos[selFila*COLS+selCol];
+  if(h.estado==="arriba"){ if(h.bomba){ K.tono(80,0.5,"sawtooth",0.09,0.4); K.aviso("💣 ¡Era una BOMBA! -20","#ff3b5c",1.2); puntos=Math.max(0,puntos-20); K.explota(escena,new V(h.x,2,h.z),0xff3b5c,18,7); }
+    else { puntos+=10; K.tono(500,0.12,"square",0.05,0.8); K.explota(escena,new V(h.x,2,h.z),0xffb13d,12,5); }
+    h.estado="bajando"; h.t=0; hud(); }
+  else { K.tono(200,0.1,"sine",0.03); }
+}
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); martillazo(); } });
+/* mover la mira con flechas/palanca pasa de casilla; clic apunta donde tocas */
+let pasoT=0;
+addEventListener("pointerdown",e=>{ if(estado!=="jugando") return; const p=K.alPlano(e,cam,new THREE.Plane(new V(0,1,0),-0.65)); if(p){ let mejor=0,md=99; hoyos.forEach((h,i)=>{ const d=Math.hypot(h.x-p.x,h.z-p.z); if(d<md){md=d;mejor=i;} }); if(md<2.5){ selFila=Math.floor(mejor/COLS); selCol=mejor%COLS; martillazo(); } } });
+K.botonTactil("🔨",martillazo,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ fin(); }
+    /* mover selección con palanca/flechas (con un pasito, no continuo) */
+    const e=K.ejes(); pasoT-=dt;
+    if(pasoT<=0){ if(e.x>0.5){ selCol=Math.min(COLS-1,selCol+1); pasoT=0.2; } else if(e.x<-0.5){ selCol=Math.max(0,selCol-1); pasoT=0.2; }
+      if(e.y>0.5){ selFila=Math.max(0,selFila-1); pasoT=0.2; } else if(e.y<-0.5){ selFila=Math.min(FILAS-1,selFila+1); pasoT=0.2; } }
+    if(K.boton(0)) martillazo();
+
+    /* aparecer topos */
+    sigTopo-=dt; if(sigTopo<=0){ const abajo=hoyos.filter(h=>h.estado==="abajo"); if(abajo.length){ const h=abajo[Math.floor(Math.random()*abajo.length)]; h.estado="subiendo"; h.t=0; h.bomba=Math.random()<Math.min(0.3,0.08+puntos*0.002); h.topo.userData.cuerpo.material.color.set(h.bomba?0x333333:0x8a6a4a);
+      if(h.bomba){ const mecha=h.topo.userData.cuerpo; } }
+      sigTopo=Math.max(0.4,1.4-puntos*0.008); }
+
+    /* animar topos */
+    hoyos.forEach(h=>{ const to=h.topo;
+      if(h.estado==="subiendo"){ h.t+=dt*4; to.position.y=-2+h.t*2; if(h.t>=1){ h.estado="arriba"; h.t=0; to.position.y=0; } }
+      else if(h.estado==="arriba"){ h.t+=dt; if(h.t> (h.bomba?2.2:1.6)){ h.estado="bajando"; h.t=0; } }
+      else if(h.estado==="bajando"){ h.t+=dt*4; to.position.y=-h.t*2; if(h.t>=1){ h.estado="abajo"; to.position.y=-2; } }
+      /* bomba parpadea */
+      if(h.estado==="arriba"&&h.bomba){ to.userData.cuerpo.material.color.setHSL(0, Math.sin(t*12)>0?0.9:0, 0.4); }
+    });
+    hud();
+  }
+  /* mira y martillo sobre la casilla elegida */
+  const h=hoyos[selFila*COLS+selCol];
+  mix+=(h.x-mix)*Math.min(1,dt*12); miz+=(h.z-miz)*Math.min(1,dt*12);
+  mira.position.set(mix,0.66,miz); mira.material.opacity=estado==="jugando"?1:0.3;
+  golpeAnim=Math.max(0,golpeAnim-dt);
+  martillo.position.set(mix+1.4,0,miz+1.4);
+  martillo.rotation.z=0.4+ (golpeAnim>0?-1.2*Math.sin(golpeAnim/0.25*Math.PI):0);
+
+  cam.position.set(0,13,13); cam.lookAt(0,0,0);
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+K.pantallas({titulo:"🔨 TOPOS 3D",texto:"¡Los <b>topos</b> 🐹 salen de sus hoyos! Mueve el <b>martillo</b> 🔨 y aplástalos antes de que se escondan. Cada topo son +10 puntos. ¡Pero cuidado con las <b>bombas</b> 💣 (topos negros): si las golpeas, pierdes 20! Tienes 45 segundos.",
+  teclas:"Flechas / palanca: elegir hoyo · ESPACIO o botón A: martillazo · en el celu: toca el hoyo o usa 🔨",boton:"🔨 ¡A APLASTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

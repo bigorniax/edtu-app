@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Meteoros 3D</title>
+<style>#flash{position:absolute;inset:0;pointer-events:none;background:rgba(255,40,60,.5);opacity:0;z-index:2}</style></head>
+<body>
+<div id="flash"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#4db8ff");
+const CLAVE="edtu_meteoros3d_mejor", V=THREE.Vector3, LIMITE=14;
+const {render,escena,cam}=K.escena({fondo:0x03030f,niebla:[40,170],fov:62,lejos:260,amb:0.5,sol:0.5});
+K.hud(["puntosT","escudoT","recordT"],["acento","dorado",""]);
+K.barra("turbo","#4db8ff","TURBO");
+
+/* estrellas que vuelan hacia ti (sensación de velocidad) */
+const NE=600, ep=new Float32Array(NE*3);
+for(let i=0;i<NE;i++){ ep[i*3]=(Math.random()-0.5)*80; ep[i*3+1]=(Math.random()-0.5)*50; ep[i*3+2]=-Math.random()*220; }
+const egeo=new THREE.BufferGeometry(); egeo.setAttribute("position",new THREE.BufferAttribute(ep,3));
+const estrellas=new THREE.Points(egeo,new THREE.PointsMaterial({color:0x9fd0ff,size:0.5,fog:false})); escena.add(estrellas);
+/* planeta de fondo */
+const planeta=new THREE.Mesh(new THREE.SphereGeometry(40,32,24),new THREE.MeshStandardMaterial({color:0x2a4a8a,emissive:0x101a3a,emissiveIntensity:0.4,roughness:1})); planeta.position.set(60,-30,-200); escena.add(planeta);
+
+/* ---- la nave ---- */
+const nave=new THREE.Group(); escena.add(nave);
+{ const cuerpo=new THREE.Mesh(new THREE.ConeGeometry(0.7,2.4,12),new THREE.MeshStandardMaterial({color:0xcfe4ff,metalness:0.6,roughness:0.3})); cuerpo.rotation.x=-Math.PI/2; nave.add(cuerpo);
+  const ala=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,0.9),K.neon(0x4db8ff,0.5)); ala.position.z=0.7; nave.add(ala);
+  const cabina=new THREE.Mesh(new THREE.SphereGeometry(0.4,12,8),new THREE.MeshStandardMaterial({color:0x7afcff,emissive:0x1a6a7a,emissiveIntensity:0.6})); cabina.position.set(0,0.2,0); nave.add(cabina);
+  const fuego=new THREE.Mesh(new THREE.ConeGeometry(0.4,1.2,10),new THREE.MeshBasicMaterial({color:0xffa030,transparent:true,opacity:0.9})); fuego.rotation.x=Math.PI/2; fuego.position.z=1.6; nave.add(fuego); nave.userData.fuego=fuego; }
+
+/* ---- asteroides ---- */
+const geoRoca=new THREE.DodecahedronGeometry(1,0);
+function hacerRoca(){ const s=0.7+Math.random()*1.8; const m=new THREE.Mesh(geoRoca,new THREE.MeshStandardMaterial({color:0x7a6a5a,flatShading:true,roughness:1})); m.scale.setScalar(s); escena.add(m);
+  return { m, r:s, x:(Math.random()-0.5)*LIMITE*2, y:(Math.random()-0.5)*LIMITE*1.4, z:-120-Math.random()*60, giro:new V(Math.random(),Math.random(),Math.random()), vida:2 }; }
+let rocas=[];
+/* ---- disparos ---- */
+const geoBala=new THREE.SphereGeometry(0.18,8,6), matBala=new THREE.MeshBasicMaterial({color:0x6affff});
+let balas=[];
+function disparar(){ if(estado!=="jugando") return; const b=new THREE.Mesh(geoBala,matBala); b.position.copy(nave.position); escena.add(b); balas.push({m:b,z:nave.position.z}); K.tono(900,0.08,"square",0.03,0.6); }
+
+/* ---- estado ---- */
+let estado="menu", t=0, puntos=0, escudo=3, vel=40, turbo=1, nx=0, ny=0, sigRoca=0, dispT=0;
+function hud(){ K.pon("puntosT","⭐ "+puntos); K.pon("escudoT","🛡️ "+"❤️".repeat(Math.max(0,escudo))); K.pon("recordT","🏆 "+K.leer(CLAVE)); K.llenar("turbo",turbo); }
+function empezar(){ rocas.forEach(r=>escena.remove(r.m)); rocas=[]; balas.forEach(b=>escena.remove(b.m)); balas=[]; puntos=0; escudo=3; vel=40; turbo=1; nx=0; ny=0; estado="jugando"; K.aviso("🚀 ¡ESQUIVA Y DISPARA!","#4db8ff",1.8); hud(); }
+function golpe(){ escudo--; K.$("flash").style.opacity=0.8; K.tono(100,0.4,"sawtooth",0.08,0.4); hud();
+  if(escudo<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"💥 NAVE DESTRUIDA","Hiciste "+puntos+" puntos · récord "+K.leer(CLAVE)),900); } }
+
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); disparar(); } });
+K.botonTactil("🔫",disparar,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  /* estrellas acercándose */
+  const pa=egeo.attributes.position; for(let i=0;i<NE;i++){ let z=pa.getZ(i)+vel*turbo*dt; if(z>4){ z=-220; pa.setX(i,(Math.random()-0.5)*80); pa.setY(i,(Math.random()-0.5)*50); } pa.setZ(i,z); } pa.needsUpdate=true;
+  planeta.rotation.y+=dt*0.05;
+  nave.userData.fuego.scale.y=1+Math.sin(t*30)*0.3+ (turbo-1); nave.userData.fuego.material.opacity=0.7+Math.random()*0.3;
+
+  if(estado==="jugando"){
+    const e=K.ejes();
+    nx+=e.x*20*dt; ny+=e.y*16*dt;
+    nx=Math.max(-LIMITE,Math.min(LIMITE,nx)); ny=Math.max(-LIMITE*0.8,Math.min(LIMITE*0.8,ny));
+    nave.position.x+=(nx-nave.position.x)*Math.min(1,dt*6);
+    nave.position.y+=(ny-nave.position.y)*Math.min(1,dt*6);
+    nave.rotation.z=(nave.position.x-nx)*0.05; nave.rotation.x=(ny-nave.position.y)*0.04;
+
+    /* turbo con botón derecho/gatillo (botón 7) o tecla shift */
+    const turboOn=K.tecla.shift||K.apretado(7)||K.apretado(5);
+    turbo+= (turboOn&&turbo>0 ? 1.2 : -0.6)*dt; turbo=Math.max(0,Math.min(1+ (turboOn?0.8:0), turbo)); if(turbo>1&&!turboOn) turbo=1;
+    vel=40+puntos*0.02;
+
+    /* botón A dispara (con pequeño cooldown) */
+    dispT-=dt; if((K.apretado(0))&&dispT<=0){ disparar(); dispT=0.22; }
+
+    /* crear asteroides */
+    sigRoca-=dt; if(sigRoca<=0){ rocas.push(hacerRoca()); sigRoca=Math.max(0.25,0.9-puntos*0.002); }
+
+    /* mover asteroides */
+    rocas.forEach(r=>{ r.z+=vel*turbo*dt; r.m.position.set(r.x,r.y,r.z); r.m.rotation.x+=r.giro.x*dt; r.m.rotation.y+=r.giro.y*dt;
+      const dx=r.x-nave.position.x, dy=r.y-nave.position.y, dz=r.z-nave.position.z;
+      if(Math.abs(dz)<1.6&&Math.hypot(dx,dy)<r.r+0.9&&!r.muerta){ r.muerta=true; K.explota(escena,r.m.position,0xffa030,16,7); golpe(); }
+      if(r.z>6){ if(!r.muerta){ puntos+=5; } r.muerta=true; } });
+
+    /* balas */
+    balas.forEach(b=>{ b.z-=70*dt; b.m.position.z=b.z;
+      rocas.forEach(r=>{ if(r.muerta) return; if(Math.abs(r.z-b.z)<1.4&&Math.hypot(r.x-b.m.position.x,r.y-b.m.position.y)<r.r+0.4){ r.muerta=true; b.muerta=true; puntos+=10; K.explota(escena,r.m.position,0x6affff,14,6); K.tono(300,0.15,"sawtooth",0.04,0.8); } });
+      if(b.z<-140) b.muerta=true; });
+    balas=balas.filter(b=>{ if(b.muerta) escena.remove(b.m); return !b.muerta; });
+    rocas=rocas.filter(r=>{ if(r.muerta){ escena.remove(r.m); return false; } return true; });
+    hud();
+  }
+
+  cam.position.set(nave.position.x*0.4,nave.position.y*0.4+2.5,8);
+  cam.lookAt(nave.position.x*0.6,nave.position.y*0.6,-10);
+  const fl=K.$("flash"); fl.style.opacity=Math.max(0,parseFloat(fl.style.opacity||0)-dt*2.5);
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+K.pantallas({titulo:"🚀 METEOROS 3D",texto:"Pilotea tu <b>nave</b> 🚀 por el espacio y <b>esquiva los asteroides</b> ☄️. Puedes <b>dispararles</b> para romperlos y ganar más puntos. Tienes 3 escudos 🛡️ — si chocas, pierdes uno. ¡Mientras más lejos llegues, más rápido van las rocas!",
+  teclas:"Flechas / palanca: mover · ESPACIO o botón A: disparar · SHIFT o gatillo: turbo · en el celu: palanca y 🔫",boton:"🚀 ¡DESPEGAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

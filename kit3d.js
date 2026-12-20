@@ -72,6 +72,12 @@ canvas.k3d{display:block;touch-action:none}
     (function cuadro() {
       requestAnimationFrame(cuadro);
       const ahora = performance.now(), dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
+      /* arrancar / reintentar con el botón A del mando cuando hay un menú a la vista */
+      if (K._empezarMando && K.boton(0)) {
+        const mv = K._menu && K._menu.style.display !== "none", fv = K._fin && K._fin.style.display === "flex";
+        if (mv || fv) K._empezarMando();
+      }
+      K.pad.antes = K.pad.botones; /* para que K.boton() detecte el próximo apretón */
       fn(dt);
       if (dibujar) dibujar();
       if (avisoT > 0) { avisoT -= dt; const a = K.$("aviso"); if (a) a.style.opacity = Math.min(1, avisoT * 2); }
@@ -105,6 +111,7 @@ canvas.k3d{display:block;touch-action:none}
     const empezar = () => { m.style.display = "none"; f.style.display = "none"; o.alEmpezar(); };
     K.$("empezar").onclick = empezar; K.$("otra").onclick = empezar;
     addEventListener("keydown", e => { if (f.style.display === "flex" && (e.key === " " || e.key === "Enter")) { e.preventDefault(); empezar(); } });
+    K._empezarMando = empezar; K._menu = m; K._fin = f; /* para arrancar con el botón A del mando */
     K.$("kStats").textContent = o.stats ? o.stats() : "";
     K.finJuego = (titulo, texto) => { K.$("finT").textContent = titulo; K.$("finP").textContent = texto; f.style.display = "flex"; };
   };
@@ -118,9 +125,26 @@ canvas.k3d{display:block;touch-action:none}
   K.tecla = {};
   addEventListener("keydown", e => { const k = e.key.toLowerCase(); K.tecla[k] = true; if (k.startsWith("arrow") || k === " ") e.preventDefault(); });
   addEventListener("keyup", e => { K.tecla[e.key.toLowerCase()] = false; });
+  /* ---------- mando (joystick): llega desde juegos.html por postMessage (edtuPad) ---------- */
+  K.pad = { ejes: [0, 0, 0, 0], botones: [], antes: [] };
+  addEventListener("message", e => {
+    const d = e.data;
+    if (!d || !d.edtuPad) return;
+    K.pad.ejes = d.axes || [0, 0, 0, 0];
+    K.pad.botones = d.buttons || [];
+    K.pad.std = !!d.std;
+  });
+  /* ¿se acaba de apretar este botón del mando? (0=A, 1=B, 2=X, 3=Y, en mando estándar) */
+  K.boton = n => !!(K.pad.botones[n] && !K.pad.antes[n]);
+  /* ¿está apretado ahora mismo? */
+  K.apretado = n => !!K.pad.botones[n];
+  const zona = v => Math.abs(v) < 0.18 ? 0 : v; /* zona muerta del joystick */
+
   K.ejes = () => {
-    const x = (K.tecla.arrowright || K.tecla.d ? 1 : 0) - (K.tecla.arrowleft || K.tecla.a ? 1 : 0), y = (K.tecla.arrowup || K.tecla.w ? 1 : 0) - (K.tecla.arrowdown || K.tecla.s ? 1 : 0);
+    let x = (K.tecla.arrowright || K.tecla.d ? 1 : 0) - (K.tecla.arrowleft || K.tecla.a ? 1 : 0);
+    let y = (K.tecla.arrowup || K.tecla.w ? 1 : 0) - (K.tecla.arrowdown || K.tecla.s ? 1 : 0);
     if (!x && !y && K.palancaXY) return { x: K.palancaXY.x, y: K.palancaXY.y };
+    if (!x && !y) { const px = zona(K.pad.ejes[0] || 0), py = zona(K.pad.ejes[1] || 0); if (px || py) return { x: px, y: -py }; }
     return { x, y };
   };
 
