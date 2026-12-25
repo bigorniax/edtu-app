@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Batman Pac-Man 3D</title>
+</head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd12e");
+const CLAVE="edtu_batman3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x05060f,niebla:[40,120],fov:55,lejos:200,amb:0.6,sol:0.5,suelo:0x0a0a18});
+K.hud(["puntosT","vidasT","recordT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* ======= EL LABERINTO =======
+   # = muro · . = puntito · o = bati-señal · espacio = pasillo vacío · B = Batman · - = villanos */
+const MAPA=[
+"###################",
+"#........#........#",
+"#o##.###.#.###.##o#",
+"#.................#",
+"#.##.#.#####.#.##.#",
+"#....#...#...#....#",
+"####.###.#.###.####",
+"...#.#.......#.#...",
+"####.#.##-##.#.####",
+"....... #---# ......",
+"####.#.#####.#.####",
+"...#.#.......#.#...",
+"####.#.#####.#.####",
+"#........#........#",
+"#.##.###.#.###.##.#",
+"#o.#.....B.....#.o#",
+"##.#.#.#####.#.#.##",
+"#....#...#...#....#",
+"###################"];
+const FIL=MAPA.length, COL=MAPA[0].length, T=2; /* tamaño de cada celda */
+const cx0=-(COL-1)*T/2, cz0=-(FIL-1)*T/2;
+const aMundo=(c,f)=>new V(cx0+c*T,0,cz0+f*T);
+const muro=(c,f)=> f<0||f>=FIL||c<0||c>=COL || MAPA[f][c]==="#";
+
+/* dibujar muros */
+const matMuro=new THREE.MeshStandardMaterial({color:0x16306e,emissive:0x0a1840,emissiveIntensity:0.6,roughness:0.5});
+for(let f=0;f<FIL;f++) for(let c=0;c<COL;c++) if(MAPA[f][c]==="#"){ const m=new THREE.Mesh(new THREE.BoxGeometry(T,2.4,T),matMuro); const p=aMundo(c,f); m.position.set(p.x,1.2,p.z); escena.add(m); }
+/* piso */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(COL*T,FIL*T),L(0x0a0a1a)); piso.rotation.x=-Math.PI/2; piso.position.y=0; escena.add(piso);
+
+/* puntitos y bati-señales */
+let puntitos=[], total=0;
+const geoPunto=new THREE.SphereGeometry(0.22,8,6), matPunto=new THREE.MeshBasicMaterial({color:0xffe08a});
+const geoBati=new THREE.SphereGeometry(0.5,12,10), matBati=new THREE.MeshBasicMaterial({color:0xffd12e});
+function ponerPuntitos(){ puntitos.forEach(p=>escena.remove(p.m)); puntitos=[]; total=0;
+  for(let f=0;f<FIL;f++) for(let c=0;c<COL;c++){ const ch=MAPA[f][c];
+    if(ch==="."||ch==="B"){ const m=new THREE.Mesh(geoPunto,matPunto); const p=aMundo(c,f); m.position.set(p.x,0.6,p.z); escena.add(m); puntitos.push({m,c,f,bati:false}); total++; }
+    else if(ch==="o"){ const m=new THREE.Mesh(geoBati,matBati); const p=aMundo(c,f); m.position.set(p.x,0.7,p.z); escena.add(m); puntitos.push({m,c,f,bati:true}); } } }
+
+/* ======= BATMAN ======= */
+const bat=new THREE.Group(); escena.add(bat);
+{ const capa=new THREE.Mesh(new THREE.ConeGeometry(0.9,1.4,4),new THREE.MeshStandardMaterial({color:0x111318,roughness:0.8})); capa.rotation.x=Math.PI; capa.position.y=0.9; capa.rotation.y=Math.PI/4; bat.add(capa);
+  const cuerpo=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.55,1.1,10),L(0x23262e)); cuerpo.position.y=0.9; bat.add(cuerpo);
+  const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.42,14,12),L(0x2a2d36)); cabeza.position.y=1.7; bat.add(cabeza);
+  [-1,1].forEach(s=>{ const or=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.4,4),L(0x15171c)); or.position.set(s*0.2,2.15,0); bat.add(or); });
+  const logo=new THREE.Mesh(new THREE.CircleGeometry(0.3,16),new THREE.MeshBasicMaterial({color:0xffd12e})); logo.position.set(0,1.1,0.56); bat.add(logo);
+  const ojo=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.08,0.02),new THREE.MeshBasicMaterial({color:0x8fd3ff})); ojo.position.set(0,1.78,0.4); bat.add(ojo);
+}
+let bc=9, bf=15; /* celda de batman (de la B del mapa) */
+let bpos=aMundo(bc,bf).clone(), bdir={x:0,y:0}, bquiere={x:0,y:0};
+
+/* ======= VILLANOS ======= */
+const VILL=[{nom:"Guasón",col:0x7a2cff},{nom:"Pingüino",col:0x1b7a3a},{nom:"Acertijo",col:0x2aa0ff},{nom:"Dos Caras",col:0xff8a2a}];
+let villanos=[];
+function hacerVillano(col){ const g=new THREE.Group();
+  const cuerpo=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.6,1.1,12),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.35})); cuerpo.position.y=0.8; g.add(cuerpo);
+  const cupula=new THREE.Mesh(new THREE.SphereGeometry(0.6,14,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.35})); cupula.position.y=1.3; g.add(cupula);
+  [-0.22,0.22].forEach(mx=>{ const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),new THREE.MeshBasicMaterial({color:0xffffff})); ojo.position.set(mx,1.35,0.5); g.add(ojo); const niña=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0x111111})); niña.position.set(mx,1.35,0.6); g.add(niña); });
+  g.userData.cuerpo=cuerpo; g.userData.cupula=cupula; g.userData.col=col; escena.add(g); return g; }
+function soltarVillanos(n){ villanos.forEach(v=>escena.remove(v.g)); villanos=[];
+  /* salen del centro (la "jaula") */
+  const centros=[[9,8],[8,9],[9,9],[10,9]];
+  for(let i=0;i<n;i++){ const info=VILL[i%VILL.length]; const g=hacerVillano(info.col); const [c,f]=centros[i%centros.length];
+    villanos.push({g,nom:info.nom,c,f,pos:aMundo(c,f).clone(),dir:{x:1,y:0},asustado:0,vel:3.4+i*0.15,col:info.col,fuera:i*0.7}); } }
+
+/* ======= ESTADO ======= */
+let estado="menu", t=0, puntos=0, vidas=3, comidos=0, susto=0, nivel=1;
+function hud(){ K.pon("puntosT","🦇 "+puntos); K.pon("vidasT","❤️".repeat(Math.max(0,vidas))); K.pon("recordT","🏆 "+K.leer(CLAVE)); }
+function reiniciarPosiciones(){ bc=9; bf=15; bpos=aMundo(bc,bf).clone(); bdir={x:0,y:0}; bquiere={x:0,y:0}; soltarVillanos(3+nivel); susto=0; }
+function empezarNivel(){ ponerPuntitos(); comidos=0; reiniciarPosiciones(); K.aviso("🦇 GOTHAM · NIVEL "+nivel,"#ffd12e",1.8); hud(); }
+function empezar(){ nivel=1; puntos=0; vidas=3; estado="jugando"; empezarNivel(); }
+function ganarNivel(){ estado="entre"; K.fanfarria(); K.aviso("✨ ¡GOTHAM A SALVO! Nivel "+nivel+" limpio","#ffd12e",2); nivel++; puntos+=200;
+  setTimeout(()=>{ estado="jugando"; empezarNivel(); },1800); }
+function perderVida(txt){ vidas--; K.tono(100,0.5,"sawtooth",0.08,0.4); K.aviso(txt,"#ff3b5c",1.6); hud();
+  if(vidas<=0){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"💀 GOTHAM CAYÓ","Batman hizo "+puntos+" puntos · nivel "+nivel+" · récord "+K.leer(CLAVE)),1000); }
+  else { reiniciarPosiciones(); estado="jugando"; } }
+
+/* celda más cercana a una posición */
+function celda(pos){ return { c:Math.round((pos.x-cx0)/T), f:Math.round((pos.z-cz0)/T) }; }
+/* ¿está centrado en su celda? */
+function centrado(pos,c,f){ const p=aMundo(c,f); return Math.abs(pos.x-p.x)<0.08&&Math.abs(pos.z-p.z)<0.08; }
+
+/* ======= controles ======= */
+function pedir(x,y){ bquiere={x,y}; }
+addEventListener("keydown",e=>{ const k=e.key.toLowerCase();
+  if(k==="arrowleft"||k==="a") pedir(-1,0); else if(k==="arrowright"||k==="d") pedir(1,0);
+  else if(k==="arrowup"||k==="w") pedir(0,-1); else if(k==="arrowdown"||k==="s") pedir(0,1); });
+/* flechas táctiles */
+K.botonTactil("◀",()=>pedir(-1,0),null,100,160); K.botonTactil("▶",()=>pedir(1,0),null,100,24);
+K.botonTactil("▲",()=>pedir(0,-1),null,170,92); K.botonTactil("▼",()=>pedir(0,1),null,30,92);
+
+K.bucle(dt=>{ t+=dt;
+  /* puntitos brillan/giran */
+  puntitos.forEach(p=>{ if(p.bati){ p.m.scale.setScalar(1+Math.sin(t*5)*0.25); } });
+
+  if(estado==="jugando"){
+    /* joystick del mando/celu -> dirección (elige la más fuerte) */
+    const e=K.ejes();
+    if(Math.abs(e.x)>0.4||Math.abs(e.y)>0.4){ if(Math.abs(e.x)>Math.abs(e.y)) pedir(e.x>0?1:-1,0); else pedir(0,e.y>0?-1:1); }
+
+    const VEL=6+nivel*0.3;
+    /* Batman se mueve por el laberinto, solo gira en los cruces (cuando está centrado) */
+    if(centrado(bpos,bc,bf)){
+      bpos.copy(aMundo(bc,bf));
+      /* ¿puede tomar la dirección que pedí? */
+      if((bquiere.x||bquiere.y) && !muro(bc+bquiere.x, bf+bquiere.y)){ bdir={...bquiere}; }
+      /* ¿puede seguir derecho? */
+      if(muro(bc+bdir.x, bf+bdir.y)){ bdir={x:0,y:0}; }
+      /* avanzar a la celda siguiente */
+      if(bdir.x||bdir.y){ bc+=bdir.x; bf+=bdir.y;
+        /* túnel lateral (fila del medio): aparece al otro lado */
+        if(bc<0) bc=COL-1; if(bc>=COL) bc=0; }
+    }
+    /* mover hacia el centro de la celda destino */
+    const meta=aMundo(bc,bf); bpos.x+=Math.sign(meta.x-bpos.x)*Math.min(Math.abs(meta.x-bpos.x),VEL*dt); bpos.z+=Math.sign(meta.z-bpos.z)*Math.min(Math.abs(meta.z-bpos.z),VEL*dt);
+    bat.position.copy(bpos);
+    if(bdir.x||bdir.y) bat.rotation.y=Math.atan2(bdir.x,bdir.y);
+
+    /* comer */
+    const cb=celda(bpos);
+    puntitos.forEach(p=>{ if(!p.comido&&p.c===cb.c&&p.f===cb.f){ p.comido=true; escena.remove(p.m);
+      if(p.bati){ susto=7; puntos+=50; K.tono(400,0.3,"square",0.05,1); K.aviso("🦇 ¡BATI-SEÑAL! Atrapa a los villanos","#ffd12e",1.4); villanos.forEach(v=>v.asustado=susto); }
+      else { puntos+=10; comidos++; K.tono(600+comidos%4*80,0.05,"square",0.03); } } });
+    if(comidos>=total&&total>0&&!puntitos.some(p=>!p.comido&&!p.bati)){ ganarNivel(); }
+
+    /* susto baja */
+    if(susto>0){ susto-=dt; if(susto<=0) villanos.forEach(v=>v.asustado=0); }
+
+    /* villanos */
+    villanos.forEach(v=>{ if(v.fuera>0){ v.fuera-=dt; return; }
+      if(centrado(v.pos,v.c,v.f)){ v.pos.copy(aMundo(v.c,v.f));
+        /* elegir dirección en el cruce: hacia Batman (o huyendo si está asustado), sin devolverse */
+        const ops=[[1,0],[-1,0],[0,1],[0,-1]].filter(([x,y])=>!muro(v.c+x,v.f+y) && !(x===-v.dir.x&&y===-v.dir.y));
+        const lista=ops.length?ops:[[-v.dir.x,-v.dir.y]];
+        let mejor=lista[0], mejorP=v.asustado>0?-1e9:1e9;
+        lista.forEach(([x,y])=>{ const nc=v.c+x,nf=v.f+y; const d=(nc-cb.c)**2+(nf-cb.f)**2;
+          if(v.asustado>0){ if(d>mejorP){mejorP=d;mejor=[x,y];} } else { if(d<mejorP){mejorP=d;mejor=[x,y];} } });
+        if(Math.random()<0.15){ mejor=lista[Math.floor(Math.random()*lista.length)]; } /* un poquito de azar */
+        v.dir={x:mejor[0],y:mejor[1]}; v.c+=v.dir.x; v.f+=v.dir.y;
+        if(v.c<0) v.c=COL-1; if(v.c>=COL) v.c=0;
+      }
+      const m=aMundo(v.c,v.f); const vv=(v.asustado>0?v.vel*0.6:v.vel)*dt;
+      v.pos.x+=Math.sign(m.x-v.pos.x)*Math.min(Math.abs(m.x-v.pos.x),vv); v.pos.z+=Math.sign(m.z-v.pos.z)*Math.min(Math.abs(m.z-v.pos.z),vv);
+      v.g.position.copy(v.pos); v.g.position.y=Math.sin(t*4+v.c)*0.08;
+      /* color según estado */
+      const col = v.asustado>0 ? (v.asustado<2&&Math.sin(t*12)>0?0xffffff:0x2244ff) : v.col;
+      v.g.userData.cuerpo.material.color.setHex(col); v.g.userData.cupula.material.color.setHex(col);
+      v.g.userData.cuerpo.material.emissive.setHex(col); v.g.userData.cupula.material.emissive.setHex(col);
+      /* ¿choca con Batman? */
+      if(v.pos.distanceTo(bpos)<1.1){
+        if(v.asustado>0){ puntos+=200; K.tono(800,0.2,"sine",0.05,1); K.explota(escena,v.pos.clone().add(new V(0,1,0)),v.col,16,6); K.aviso("💥 ¡Atrapaste a "+v.nom+"! +200","#ffd12e",1.2); v.c=9; v.f=9; v.pos=aMundo(9,9).clone(); v.asustado=0; v.fuera=2; }
+        else { perderVida("💀 ¡"+v.nom+" atrapó a Batman!"); }
+      }
+    });
+    hud();
+  }
+
+  /* cámara arriba mirando el laberinto, siguiendo un poco a Batman */
+  cam.position.set(bpos.x*0.25, 34, bpos.z*0.25+16);
+  cam.lookAt(bpos.x*0.25, 0, bpos.z*0.25);
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+ponerPuntitos();
+K.pantallas({titulo:"🦇 BATMAN · PAC-MAN 3D",texto:"¡Eres <b>Batman</b> en Gotham! Recorre el laberinto y <b>cómete todos los puntitos</b> ✨. Te persiguen los villanos: el <b>Guasón</b>, el <b>Pingüino</b>, el <b>Acertijo</b> y <b>Dos Caras</b>. Si te tocan, pierdes una vida. Pero si agarras una <b>Bati-señal</b> 🦇 (la bolita grande), ¡se asustan y puedes atraparlos por +200! Limpia todo el laberinto para pasar de nivel.",
+  teclas:"Flechas / palanca / botones táctiles: mover a Batman",boton:"🦇 ¡A GOTHAM!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
