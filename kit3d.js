@@ -228,6 +228,8 @@ canvas.k3d{display:block;touch-action:none}
     addEventListener("pointerdown", e => { if (e.pointerType !== "touch" || dedo !== null || e.clientX < innerWidth * 0.45 || e.target.tagName === "BUTTON") return; dedo = e.pointerId; px = e.clientX; py = e.clientY; });
     addEventListener("pointermove", e => { if (e.pointerId !== dedo) return; const f = 0.005 * (o.zoom ? o.zoom() : 1); s.yaw -= (e.clientX - px) * f; s.pitch -= (e.clientY - py) * f; tope(); px = e.clientX; py = e.clientY; });
     const suelta = e => { if (e.pointerId === dedo) dedo = null; }; addEventListener("pointerup", suelta); addEventListener("pointercancel", suelta);
+    /* joystick DERECHO del mando gira la cámara (llamar s.mando(dt) en el bucle) */
+    s.mando = (dt) => { const zx = v => Math.abs(v) < 0.2 ? 0 : v; const rx = zx(K.pad.ejes[2] || 0), ry = zx(K.pad.ejes[3] || 0); const vel = 2.6 * (o.zoom ? o.zoom() : 1); if (rx) s.yaw -= rx * vel * dt; if (ry) { s.pitch -= ry * vel * dt; tope(); } };
     s.aplicar = (cam, pos) => { if (pos) cam.position.copy(pos); cam.rotation.set(s.pitch, s.yaw, 0, "YXZ"); };
     s.adelante = () => new THREE.Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
     s.derecha = () => new THREE.Vector3(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
