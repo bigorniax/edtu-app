@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Cazafantasmas 3D</title>
+<style>
+#mira{position:absolute;left:50%;top:50%;width:30px;height:30px;transform:translate(-50%,-50%);pointer-events:none;z-index:3;border:2px solid #7afcff;border-radius:50%;box-shadow:0 0 10px #7afcff}
+#mira.carga{border-color:#ffd12e;box-shadow:0 0 16px #ffd12e}
+#susto{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(120,0,160,.6));opacity:0;z-index:2}
+</style></head>
+<body>
+<div id="susto"></div><div id="mira"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#7afcff");
+const CLAVE="edtu_cazafantasmas3d_mejor", V=THREE.Vector3, SALA=28, ALTO=1.7;
+const {render,escena,cam}=K.escena({fondo:0x0a0618,niebla:[14,55],fov:72,lejos:120,amb:0.3,sol:0.25,suelo:0x160f24});
+K.hud(["tiempoT","vidaT","ptsT"],["acento","",""]);
+K.barra("protones","#7afcff","PROTONES");
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* mansión: piso, muros, columnas y muebles */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(SALA*2,SALA*2),L(0x1e1630)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const techo=new THREE.Mesh(new THREE.PlaneGeometry(SALA*2,SALA*2),L(0x120c20)); techo.rotation.x=Math.PI/2; techo.position.y=7; escena.add(techo);
+const matPared=new THREE.MeshStandardMaterial({color:0x241a3a,roughness:0.9});
+[[0,SALA],[0,-SALA],[SALA,0],[-SALA,0]].forEach(([x,z],i)=>{ const w=i<2?SALA*2:2, d=i<2?2:SALA*2; const m=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),matPared); m.position.set(x,3.5,z); escena.add(m); });
+/* columnas y cuadros brillando */
+for(let i=0;i<8;i++){ const col=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.9,7,10),L(0x2a1f44)); col.position.set((Math.random()-0.5)*SALA*1.4,3.5,(Math.random()-0.5)*SALA*1.4); escena.add(col); }
+/* velas (luces tenues moradas) */
+for(let i=0;i<6;i++){ const luz=new THREE.PointLight(0x9a6aff,0.6,24); luz.position.set((Math.random()-0.5)*SALA*1.5,4,(Math.random()-0.5)*SALA*1.5); escena.add(luz);
+  const lla=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),new THREE.MeshBasicMaterial({color:0xffb0ff})); lla.position.copy(luz.position); escena.add(lla); }
+
+const ver=K.mirar({activo:()=>estado==="jugando",max:1.0});
+let px=0, pz=10;
+
+/* ---- fantasmas ---- */
+function hacerFantasma(){ const g=new THREE.Group(); const tono=[0xaef0ff,0xffc0f0,0xd0ffce][Math.floor(Math.random()*3)];
+  const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.9,16,12),new THREE.MeshStandardMaterial({color:tono,emissive:tono,emissiveIntensity:0.5,transparent:true,opacity:0.8})); cuerpo.scale.y=1.3; cuerpo.position.y=0.4; g.add(cuerpo);
+  const cola=new THREE.Mesh(new THREE.ConeGeometry(0.7,1,10),new THREE.MeshStandardMaterial({color:tono,emissive:tono,emissiveIntensity:0.4,transparent:true,opacity:0.6})); cola.position.y=-0.6; cola.rotation.x=Math.PI; g.add(cola);
+  [-0.3,0.3].forEach(x=>{ const ojo=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,6),new THREE.MeshBasicMaterial({color:0x111111})); ojo.position.set(x,0.6,0.7); g.add(ojo); });
+  const boca=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),new THREE.MeshBasicMaterial({color:0x330033})); boca.position.set(0,0.2,0.78); boca.scale.z=0.4; g.add(boca);
+  escena.add(g); g.userData.cuerpo=cuerpo; return g; }
+let fantasmas=[];
+function soltar(n){ for(let i=0;i<n;i++){ const g=hacerFantasma(); const a=Math.random()*Math.PI*2, r=SALA-5; g.position.set(Math.cos(a)*r,2+Math.random()*3,Math.sin(a)*r);
+  fantasmas.push({g,vida:2,atrapado:0,fase:Math.random()*6,vel:2+Math.random()*2+oleada*0.3,destino:nuevoDestino()}); } }
+function nuevoDestino(){ return new V((Math.random()-0.5)*SALA*1.5,1.5+Math.random()*3.5,(Math.random()-0.5)*SALA*1.5); }
+
+/* ---- el rayo de protones ---- */
+const rayoGeo=new THREE.CylinderGeometry(0.06,0.14,1,8); rayoGeo.translate(0,0.5,0); rayoGeo.rotateX(-Math.PI/2);
+const rayo=new THREE.Mesh(rayoGeo,new THREE.MeshBasicMaterial({color:0x7afcff,transparent:true,opacity:0,blending:THREE.AdditiveBlending})); escena.add(rayo);
+const rayC=new THREE.Raycaster();
+let protones=1, rayoOn=false;
+
+function prender(){ if(estado==="jugando"&&protones>0.08) rayoOn=true; }
+function apagar(){ rayoOn=false; }
+render.domElement.addEventListener("mousedown",e=>{ if(estado==="jugando"&&ver.bloq&&e.button===0) prender(); });
+render.domElement.addEventListener("mouseup",apagar);
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); prender(); } });
+addEventListener("keyup",e=>{ if(e.key===" ") apagar(); });
+K.botonTactil("⚡",prender,apagar,30,30);
+
+/* ---- estado ---- */
+let estado="menu", t=0, tiempo=80, vida=3, puntos=0, oleada=1, entre=0;
+function hud(){ K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("vidaT","❤️".repeat(Math.max(0,vida))); K.pon("ptsT","👻 "+puntos); K.llenar("protones",protones); }
+function empezar(){ fantasmas.forEach(f=>escena.remove(f.g)); fantasmas=[]; tiempo=80; vida=3; puntos=0; protones=1; oleada=1; px=0; pz=10; ver.yaw=Math.PI; ver.pitch=0; estado="jugando"; entre=0.5; ver.bloquear(); hud(); }
+function perderVida(){ vida--; K.$("susto").style.opacity=0.9; K.tono(70,0.5,"sawtooth",0.08,0.4); hud();
+  if(vida<=0){ fin("👻 ¡Los fantasmas te asustaron!"); } }
+function fin(txt){ estado="fin"; rayoOn=false; rayo.material.opacity=0; document.exitPointerLock&&document.exitPointerLock();
+  const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos); setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🔦 FIN DE LA CACERÍA",txt+" Atrapaste fantasmas por "+puntos+" puntos · récord "+K.leer(CLAVE)),900); }
+
+K.bucle(dt=>{ t+=dt;
+  K.$("mira").classList.toggle("carga",rayoOn);
+  if(estado==="jugando"){
+    ver.mando(dt);
+    /* mantener A/gatillo = rayo encendido */
+    if(K.apretado(0)||K.apretado(7)) prender(); else if(!K.tecla[" "]&&K.pad.botones.length) apagar();
+
+    const e=K.ejes(); const ad=ver.adelante(), de=ver.derecha(); const vel=8;
+    px+=(de.x*e.x+ad.x*e.y)*vel*dt; pz+=(de.z*e.x+ad.z*e.y)*vel*dt;
+    px=Math.max(-SALA+2,Math.min(SALA-2,px)); pz=Math.max(-SALA+2,Math.min(SALA-2,pz));
+    ver.aplicar(cam,new V(px,ALTO,pz));
+
+    tiempo-=dt; if(tiempo<=0){ fin("⏱️ ¡Se acabó el tiempo!"); }
+    if(!fantasmas.length){ entre-=dt; if(entre<=0){ oleada++; soltar(2+oleada); K.aviso("👻 ¡Más fantasmas! Ronda "+oleada,"#7afcff",1.4); entre=1; hud(); } }
+
+    /* rayo de protones: apunta al centro de la pantalla */
+    cam.updateMatrixWorld(); const dir=new V(0,0,-1).applyQuaternion(cam.quaternion); rayC.set(cam.position,dir);
+    if(rayoOn&&protones>0){ protones=Math.max(0,protones-dt*0.4); if(protones<=0) rayoOn=false;
+      rayo.material.opacity=0.7+Math.random()*0.3; rayo.position.copy(cam.position); rayo.lookAt(cam.position.clone().add(dir)); rayo.scale.z=30;
+      /* ¿el rayo toca un fantasma? */
+      let blanco=null, md=999; fantasmas.forEach(f=>{ if(f.atrapado) return; const caja=new THREE.Box3().setFromObject(f.g).expandByScalar(0.3); const hit=rayC.ray.intersectBox(caja,new V()); if(hit){ const d=hit.distanceTo(cam.position); if(d<md){md=d;blanco=f;} } });
+      if(blanco){ blanco.vida-=dt*1.4; K.explota(escena,blanco.g.position.clone(),0x7afcff,2,2);
+        if(blanco.vida<=0){ blanco.atrapado=0.01; puntos+=20; K.tono(300,0.3,"sine",0.05,2); K.aviso("✨ ¡ATRAPADO! +20","#7afcff",0.8); } }
+    } else { rayo.material.opacity=Math.max(0,rayo.material.opacity-dt*5); protones=Math.min(1,protones+dt*0.25); }
+
+    /* fantasmas se mueven y a veces te atacan */
+    fantasmas.forEach(f=>{ if(f.atrapado){ f.atrapado+=dt; f.g.position.lerp(new V(px,ALTO,pz),Math.min(1,dt*4)); f.g.scale.multiplyScalar(1-dt*1.5); if(f.atrapado>0.7){ f.quitar=true; escena.remove(f.g); } return; }
+      f.fase+=dt; const d=f.g.position.distanceTo(f.destino); if(d<1.5) f.destino=nuevoDestino();
+      const dir2=f.destino.clone().sub(f.g.position).normalize(); f.g.position.addScaledVector(dir2,f.vel*dt);
+      f.g.position.y+=Math.sin(t*2+f.fase)*0.01; f.g.lookAt(cam.position); f.g.userData.cuerpo.material.opacity=0.6+Math.sin(t*3+f.fase)*0.2;
+      /* si está cerca del jugador, te asusta */
+      const dj=Math.hypot(f.g.position.x-px,f.g.position.z-pz);
+      if(dj<2.2){ f.ataque=(f.ataque||0)-dt; if(f.ataque<=0){ f.ataque=1.5; perderVida(); } }
+    });
+    fantasmas=fantasmas.filter(f=>!f.quitar);
+    hud();
+  } else { cam.position.set(Math.sin(t*0.2)*8,ALTO+1,Math.cos(t*0.2)*8); cam.lookAt(0,2,0); }
+  const su=K.$("susto"); su.style.opacity=Math.max(0,parseFloat(su.style.opacity||0)-dt*2);
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+soltar(3);
+K.pantallas({titulo:"🔦 CAZAFANTASMAS 3D",texto:"¡Entraste a la <b>mansión embrujada</b>! 🏚️ Hay <b>fantasmas</b> 👻 flotando por todas partes. Apúntales con tu <b>rayo de protones</b> ⚡ y mantenlo encima hasta atraparlos (+20 cada uno). Pero cuidado: si un fantasma se te acerca mucho, ¡te asusta y pierdes una vida! Tu rayo gasta protones, así que suéltalo un ratito para recargar. ¿Cuántos atrapas antes de que se acabe el tiempo?",
+  teclas:"Mouse / palanca derecha: mirar · WASD / palanca izq: moverte · clic o botón A (mantener): rayo · en el celu: arrastra para mirar y ⚡",boton:"🔦 ¡A CAZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
