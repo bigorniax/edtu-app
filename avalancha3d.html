@@ -35,7 +35,7 @@ function spawn(z){ const tipo=Math.random(); const g=new THREE.Group(); let r;
 
 let estado="menu", t=0, dist=0, vel=28, ventaja=14, vidas=3, jx=0, spawnZ=-60;
 function hud(){ K.pon("distT","🏔️ "+Math.floor(dist)+" m"); K.pon("ventajaT","❄️ ventaja "+ventaja.toFixed(0)); K.pon("vidasT","❤️ "+vidas); }
-function empezar(){ estado="jugando"; t=0; dist=0; vel=28; ventaja=14; vidas=3; jx=0; obs.forEach(o=>escena.remove(o.g)); obs=[]; ava.position.z=30; for(let z=-40;z>-200;z-=14) spawn(z); spawnZ=-200; hud(); K.aviso("🏃 ¡Baja esquivando! La avalancha te persigue",'#5bd0ff',2.5); }
+function empezar(){ estado="jugando"; t=0; dist=0; vel=28; ventaja=14; vidas=3; jx=0; obs.forEach(o=>escena.remove(o.g)); obs=[]; ava.position.z=30; for(let z=-40;z>-200;z-=26) spawn(z); spawnZ=-200; hud(); K.aviso("🏃 ¡Baja esquivando! La avalancha te persigue",'#5bd0ff',2.5); }
 
 K.bucle(dt=>{ t+=dt;
   if(estado==="jugando"){
@@ -46,15 +46,15 @@ K.bucle(dt=>{ t+=dt;
     /* obstáculos se acercan (aumentamos su z) */
     obs.forEach(o=>{ o.g.position.z+=vel*dt; o.g.rotation.y+=dt; });
     obs=obs.filter(o=>{ if(o.g.position.z>8){ escena.remove(o.g); return false; } return true; });
-    spawnZ+=vel*dt; if(spawnZ>-200){ spawn(spawnZ-200); } /* mantener pista poblada */
-    /* más simple: spawnear por tiempo */
-    if(Math.random()<dt*vel*0.09) spawn(-180-Math.random()*40);
+    /* spawnear por tiempo, pero con menos frecuencia para dejar HUECOS GRANDES donde pasar */
+    if(Math.random()<dt*vel*0.035) spawn(-180-Math.random()*50);
     /* colisión */
     obs.forEach(o=>{ if(o.g.position.z>-2 && o.g.position.z<2 && Math.abs(o.g.position.x-jx)<o.r+0.8 && o.g.visible){ o.g.visible=false; vidas--; ventaja-=4; vel*=0.6; K.tono(150,0.3,"sawtooth",0.07,0.4); K.explota(escena,new V(jx,1,0),0xffffff,12,5); K.aviso("💥 ¡Chocaste! La avalancha se acerca",'#ff5050',1.2); hud(); if(vidas<=0) terminar(); } });
     /* la avalancha gana terreno si frenas, pierde si vas rápido */
     ventaja+=(vel-30)*dt*0.15; ventaja=Math.min(30,ventaja);
-    /* la avalancha va DETRÁS de la cámara (z grande); solo se asoma cuando la ventaja baja */
-    ava.position.z=16+(14-ventaja)*1.2; ava.children.forEach((b,i)=>{ b.position.y=2+Math.abs(Math.sin(t*4+i))*6; });
+    /* la avalancha va SIEMPRE detrás de la cámara (cámara en z=13): nunca pasa de z=15,
+       así no tapa la vista. Cuando la ventaja baja se asoma hacia 15; con ventaja alta se aleja. */
+    ava.position.z=Math.max(15, 15+(ventaja-2)*1.1); ava.children.forEach((b,i)=>{ b.position.y=2+Math.abs(Math.sin(t*4+i))*6; });
     if(ventaja<=0){ terminar(); }
     /* cámara detrás del jugador mirando cuesta abajo */
     cam.position.set(jx*0.35,8,13); cam.lookAt(jx*0.5,1,-22);

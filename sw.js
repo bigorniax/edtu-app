@@ -38,7 +38,9 @@
 //       Geiser, Dóminos, Atrapa la Gallina) y fuera Carrera de Caracoles.
 //       SUBO LA VERSIÓN para que los dispositivos tiren el caché viejo y
 //       bajen los juegos arreglados (antes se quedaban con los de antes).
-const CACHE = "edtu-v209";
+// v210: Boomerang (los tiros ya alcanzan los globos), Teleférico (más rápido
+//       y con más tiempo), Avalancha (ya no tapa la vista y más huecos).
+const CACHE = "edtu-v210";
 const SHELL = ["./", "./index.html", "./starwars.html", "./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"];
 // Estas SIEMPRE se piden a la red primero: son las que cambian con cada mejora.
 const FRESCOS = [".html", "/"];
