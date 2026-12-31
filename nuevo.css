@@ -1,5 +1,7 @@
 /* EDTU nuevo: estilo plateado compartido */
 @font-face{font-family:"AW";src:url("fonts/Audiowide-Regular.ttf") format("truetype");font-display:swap}
+/* variable del fuego: registrada para que la intensificación al hover sea SUAVE */
+@property --f{syntax:"<number>";inherits:false;initial-value:1}
 :root{
   --fondo:#050505; --fondo2:#0b0c0e; --texto:#e4e8ec; --suave:#9aa2ab; --linea:rgba(255,255,255,.12);
   --barra:64px;
@@ -26,6 +28,61 @@ button{font-family:"AW",sans-serif}
 .btn-pl:hover{border-color:var(--acento);color:#fff;box-shadow:0 0 16px rgba(255,184,77,.18)}
 .btn-pl.fuerte{background:linear-gradient(180deg,var(--acento-claro),var(--acento));color:#140d02;border-color:var(--acento)}
 .btn-pl.fuerte:hover{box-shadow:0 0 22px rgba(255,184,77,.45);color:#140d02}
+
+/* ============================================================
+   🔥 EFECTO DE FUEGO EN LOS BOTONES (CSS puro, sin imágenes)
+   Todo botón con la clase .fuego arde siempre; al acercar el
+   mouse se intensifica (variable --f sube de 1 a ~1.9).
+   ============================================================ */
+/* se aplica a TODOS los botones de EDTU (y a cualquiera con la clase .fuego) */
+.fuego,.btn-pl,.gear,.btn-google{position:relative;z-index:0;isolation:isolate;--f:1;
+  transition:--f .35s ease, box-shadow .35s ease, transform .2s ease, border-color .2s ease, color .2s ease}
+/* las llamas van DETRÁS del texto del botón, naciendo del botón y subiendo */
+.fuego::before,.fuego::after,
+.btn-pl::before,.btn-pl::after,
+.gear::before,.gear::after,
+.btn-google::before,.btn-google::after{content:"";position:absolute;left:-8%;right:-8%;bottom:-2px;
+  pointer-events:none;z-index:-1;transform-origin:50% 100%;
+  filter:blur(calc(2.4px * var(--f)));mix-blend-mode:screen}
+/* capa 1: el cuerpo caliente de la llama (sube por ARRIBA del botón, amarillo→naranja→rojo) */
+.fuego::before,.btn-pl::before,.gear::before,.btn-google::before{
+  top:calc(-85% * var(--f));
+  border-radius:50% 50% 14px 14px;
+  background:
+    radial-gradient(60% 85% at 50% 100%, rgba(255,248,210,calc(.95*var(--f))) 0%, rgba(255,196,90,.92) 28%, rgba(255,110,30,.78) 55%, rgba(170,25,8,.3) 78%, transparent 90%);
+  opacity:calc(.5 + .45*var(--f));
+  animation:fuegoSube calc(1.1s / var(--f)) ease-in-out infinite alternate;}
+/* capa 2: lenguas de llama que ondulan (más altas, vivas y rápidas) */
+.fuego::after,.btn-pl::after,.gear::after,.btn-google::after{
+  top:calc(-125% * var(--f));
+  border-radius:50% 50% 40% 40%;
+  background:
+    radial-gradient(26% 75% at 28% 100%, rgba(255,214,120,.95) 0%, rgba(255,120,30,.6) 42%, transparent 66%),
+    radial-gradient(24% 82% at 70% 100%, rgba(255,236,160,.9) 0%, rgba(255,90,20,.55) 46%, transparent 70%),
+    radial-gradient(22% 95% at 50% 100%, rgba(255,255,230,.95) 0%, rgba(255,150,40,.5) 48%, transparent 74%);
+  opacity:calc(.35 + .6*var(--f));
+  animation:fuegoLenguas calc(.7s / var(--f)) ease-in-out infinite alternate;}
+/* brasas: un resplandor que late alrededor del botón */
+.fuego,.btn-pl,.gear,.btn-google{box-shadow:0 0 calc(10px*var(--f)) rgba(255,140,40,calc(.35*var(--f))),
+  0 calc(-6px*var(--f)) calc(18px*var(--f)) rgba(255,90,20,calc(.25*var(--f)))}
+/* al acercar el mouse: el fuego se intensifica */
+.fuego:hover,.btn-pl:hover,.gear:hover,.btn-google:hover{--f:1.9;transform:translateY(-1px)}
+
+@keyframes fuegoSube{
+  0%{transform:scaleX(1) scaleY(.96) translateY(0);}
+  50%{transform:scaleX(.93) scaleY(1.08) translateY(-3px);}
+  100%{transform:scaleX(1.04) scaleY(1.14) translateY(-6px);}
+}
+@keyframes fuegoLenguas{
+  0%{transform:translateX(-4px) scaleX(.9) scaleY(.95) skewX(-5deg);}
+  35%{transform:translateX(3px) scaleX(1.05) scaleY(1.18) skewX(6deg);}
+  65%{transform:translateX(-3px) scaleX(.95) scaleY(1.02) skewX(-4deg);}
+  100%{transform:translateX(4px) scaleX(1.08) scaleY(1.25) skewX(7deg);}
+}
+/* si alguien prefiere menos animación, el fuego se queda quieto (accesibilidad) */
+@media (prefers-reduced-motion: reduce){
+  .fuego::before,.fuego::after{animation:none}
+}
 .saludo{font-size:12px;color:var(--plata);letter-spacing:.08em;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- ventana de cuenta ---------- */

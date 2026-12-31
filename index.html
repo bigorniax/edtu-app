@@ -108,6 +108,7 @@
     <a href="chat.html">CHAT</a>
     <a href="social.html">RÉCORDS Y AMIGOS</a>
   </div>
+  <button id="btnAviso" class="gear" title="Avisos para jugar" aria-label="Activar avisos para jugar" style="margin-left:auto">🔔</button>
   <div class="cuenta" id="cuenta"></div>
 </nav>
 
@@ -325,6 +326,71 @@ document.querySelectorAll("[data-tilt]").forEach(t => {
     const x = (e.clientX / innerWidth - 0.5) * 14, y = (e.clientY / innerHeight - 0.5) * 8;
     t.style.transform = "translate(" + x + "px," + y + "px)";
   }, { passive: true });
+})();
+
+/* 🔔 avisos para jugar: cada 10 min te recuerda venir a jugar (solo con la página abierta) */
+(function () {
+  const btn = document.getElementById("btnAviso");
+  if (!btn) return;
+  const CADA = 10 * 60 * 1000;   /* 10 minutos */
+  const frases = [
+    "¡Tus juegos te esperan en EDTU! 🎮",
+    "¿Un ratito de juego? Entra a EDTU 🔥",
+    "Más de 200 juegos gratis te esperan 🚀",
+    "¡Ven a batir tu récord en EDTU! 🏆",
+    "Hora de jugar algo nuevo en EDTU 😎",
+    "¿Te atreves con un juego 3D? 🕹️"
+  ];
+  let temporizador = null;
+  const activado = () => localStorage.getItem("edtu_avisos") === "si";
+
+  function pinta() {
+    const on = activado() && Notification.permission === "granted";
+    btn.style.opacity = on ? "1" : "0.55";
+    btn.title = on ? "Avisos ACTIVADOS (cada 10 min)" : "Activar avisos para jugar";
+  }
+
+  function lanza() {
+    if (Notification.permission !== "granted") return;
+    const f = frases[Math.floor(Math.random() * frases.length)];
+    try {
+      new Notification("EDTU", { body: f, icon: "/icon-192.png?v=5", tag: "edtu-jugar" });
+    } catch (e) { /* algunos navegadores piden que sea desde el Service Worker */ }
+  }
+
+  function arranca() {
+    if (temporizador) clearInterval(temporizador);
+    if (activado() && Notification.permission === "granted") {
+      temporizador = setInterval(lanza, CADA);
+    }
+  }
+
+  btn.addEventListener("click", async function () {
+    if (!("Notification" in window)) {
+      alert("Tu navegador no permite avisos 😕");
+      return;
+    }
+    if (activado() && Notification.permission === "granted") {
+      /* ya estaban activados: los apago */
+      localStorage.setItem("edtu_avisos", "no");
+      if (temporizador) clearInterval(temporizador);
+      pinta();
+      alert("Avisos apagados 🔕");
+      return;
+    }
+    const permiso = await Notification.requestPermission();
+    if (permiso === "granted") {
+      localStorage.setItem("edtu_avisos", "si");
+      arranca();
+      pinta();
+      lanza();   /* un aviso de muestra al tiro */
+    } else {
+      alert("Para recibir avisos tienes que permitir las notificaciones 🔔");
+    }
+  });
+
+  pinta();
+  arranca();
 })();
 </script>
 </body>
