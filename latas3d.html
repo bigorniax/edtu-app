@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tumba Latas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a5b");
+const CLAVE="edtu_latas3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x2a1a2a,niebla:[30,130],fov:55,lejos:200,amb:0.95,sol:0.95,suelo:0x3a2a3a});
+K.hud(["ptsT","pelotasT","rondaT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* puesto */
+const mesa=new THREE.Mesh(new THREE.BoxGeometry(16,1,8),L(0x7a4a2a)); mesa.position.set(0,2,-12); escena.add(mesa);
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(26,16),L(0x4a2a4a)); pared.position.set(0,6,-16); escena.add(pared);
+for(let i=0;i<12;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),new THREE.MeshBasicMaterial({color:i%2?0xffd24d:0x6aff9b})); l.position.set(-11+i*2,13,-15.5); escena.add(l); }
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(60,60),L(0x3a2a3a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+
+/* pirámide de latas */
+let latas=[];
+function ponLatas(){ latas.forEach(l=>escena.remove(l.m)); latas=[];
+  const base=3, altoMesa=2.5; const cx=0, cz=-12;
+  for(let fila=0;fila<base;fila++){ const n=base-fila; for(let i=0;i<n;i++){ const x=cx-(n-1)*0.9+i*1.8; const y=altoMesa+0.9+fila*1.8; const m=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,1.6,14),L([0xff5050,0x5bd0ff,0xffd24d][fila%3]));
+    /* franja */ const fr=new THREE.Mesh(new THREE.CylinderGeometry(0.82,0.82,0.5,14),L(0xffffff)); m.add(fr);
+    m.position.set(x,y,cz); escena.add(m); latas.push({m,x,y,z:cz,vx:0,vy:0,vz:0,caida:false}); } }
+}
+
+/* pelota */
+const pelota=new THREE.Mesh(new THREE.SphereGeometry(0.6,14,10),L(0xffffff)); escena.add(pelota);
+
+let estado="menu", t=0, pts=0, pelotas=5, ronda=1, enVuelo=false, px=0,py=4,pz=6, pvx=0,pvy=0,pvz=0, apX=0,apY=0;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("pelotasT","⚾ "+pelotas); K.pon("rondaT","Ronda "+ronda); }
+function empezar(){ estado="jugando"; t=0; pts=0; pelotas=5; ronda=1; enVuelo=false; ponLatas(); reset(); hud(); K.aviso("⚾ Apunta con el mouse, mantén para cargar, suelta para lanzar",'#ffd24d',3.5); }
+function reset(){ px=0;py=4;pz=6; pelota.position.set(px,py,pz); enVuelo=false; }
+
+let cargando=false, carga=0;
+render.domElement.addEventListener("mousemove",e=>{ apX=(e.clientX/innerWidth*2-1); apY=-(e.clientY/innerHeight*2-1); });
+render.domElement.addEventListener("mousedown",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0; } });
+render.domElement.addEventListener("mouseup",()=>{ if(cargando) lanzar(); });
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); if(!cargando&&!enVuelo&&estado==="jugando"){ cargando=true; carga=0; } } });
+addEventListener("keyup",e=>{ if(e.key===" "&&cargando) lanzar(); });
+K.botonTactil("⚾",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0.6; } },()=>{ if(cargando) lanzar(); },30,30);
+
+function lanzar(){ cargando=false; if(enVuelo||estado!=="jugando") return; enVuelo=true; pelotas--;
+  const pot=0.6+carga*0.8; pvx=apX*7; pvy=4+apY*4+pot*2; pvz=-(16+pot*14); K.tono(350,0.12,"sine",0.05,1.2); hud(); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(cargando) carga=Math.min(1,carga+dt*1.1);
+    if(enVuelo){ pvy-=16*dt; px+=pvx*dt; py+=pvy*dt; pz+=pvz*dt; pelota.position.set(px,py,pz); pelota.rotation.x+=dt*8;
+      /* chocar latas */
+      latas.forEach(l=>{ if(l.caida) return; const d=Math.hypot(px-l.m.position.x,py-l.m.position.y,pz-l.m.position.z); if(d<1.5){ l.caida=true; l.vx=pvx*0.3+(l.m.position.x-px)*2; l.vy=3+Math.random()*2; l.vz=pvz*0.25; pts+=10; K.tono(500+Math.random()*200,0.1,"square",0.05,1.1); hud();
+        /* propagar a vecinas */ latas.forEach(o=>{ if(!o.caida && Math.hypot(o.m.position.x-l.m.position.x,o.m.position.y-l.m.position.y,o.m.position.z-l.m.position.z)<2){ o.caida=true; o.vx=(o.m.position.x-l.m.position.x)*2.5; o.vy=2+Math.random()*2; o.vz=0.5; pts+=10; } }); } });
+      if(py<-2 || pz<-20){ enVuelo=false; next(); }
+    } else if(!cargando){ pelota.position.set(apX*3,4+apY,6); }
+    else { pelota.position.set(apX*3,4+apY-carga*0.4,6+carga*0.5); }
+    /* física de latas caídas */
+    latas.forEach(l=>{ if(l.caida){ l.vy-=16*dt; l.m.position.x+=l.vx*dt; l.m.position.y+=l.vy*dt; l.m.position.z+=l.vz*dt; l.m.rotation.x+=dt*5; l.m.rotation.z+=l.vx*dt; if(l.m.position.y<0.8){ l.m.position.y=0.8; l.vy*=-0.3; l.vx*=0.7; l.vz*=0.7; } } });
+    cam.position.set(0,5,13); cam.lookAt(0,4,-12);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,6,10+Math.cos(a)*4); cam.lookAt(0,4,-12); pelota.position.set(Math.sin(t*2)*2,4,6); pelota.rotation.x+=dt*2; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function next(){ if(pelotas<=0 || latas.every(l=>l.caida)){
+    if(latas.every(l=>l.caida)){ ronda++; pts+=50; K.fanfarria(); K.aviso("🎉 ¡Todas! Ronda "+ronda+" +50",'#6aff9b',1.5); if(ronda>4){ terminar(); return; } setTimeout(()=>{ pelotas=5; ponLatas(); reset(); hud(); },1200); }
+    else { terminar(); } return; }
+  setTimeout(reset,700); }
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🥫 ¡FIN!", "Hiciste "+pts+" puntos ⭐ · récord "+K.leer(CLAVE)+" · ¡apunta a la base para tumbar más!"),700); }
+
+K.pantallas({titulo:"🥫 TUMBA LATAS 3D",texto:"¡Derriba la <b>pirámide de latas</b> con la pelota! ⚾ Apunta con el <b>mouse</b>, <b>mantén apretado para cargar</b> la fuerza y <b>suelta para lanzar</b>. Cada lata que tumbes vale 10 puntos, ¡y al caer empujan a las de al lado! Si tumbas <b>todas</b> ganas 50 extra y pasas de ronda. Tienes 5 pelotas por ronda, ¡4 rondas!",
+  teclas:"Mouse: apuntar · mantener clic/ESPACIO: cargar · soltar: lanzar · en el celu: mantén ⚾",boton:"🥫 ¡A TUMBAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

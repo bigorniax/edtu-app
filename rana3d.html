@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Rana Saltarina 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#6aff9b");
+const CLAVE="edtu_rana3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a3a2a,niebla:[40,160],fov:60,lejos:300,amb:0.95,sol:1,suelo:0x1a5a3a});
+K.hud(["saltosT","moscasT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* estanque */
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x2a7a5a,transparent:true,opacity:0.9})); agua.rotation.x=-Math.PI/2; escena.add(agua);
+for(let i=0;i<18;i++){ const o=new THREE.Mesh(new THREE.TorusGeometry(2+Math.random()*2,0.15,6,16),new THREE.MeshBasicMaterial({color:0x4a9a7a,transparent:true,opacity:0.4})); o.rotation.x=Math.PI/2; o.position.set((Math.random()-0.5)*80,0.05,(Math.random()-0.5)*80); escena.add(o); }
+
+/* nenúfares (hojas flotantes) */
+let hojas=[];
+function nuevaHoja(x,z,r){ const g=new THREE.Group(); const hoja=new THREE.Mesh(new THREE.CircleGeometry(r,18),L(0x3a9a4a)); hoja.rotation.x=-Math.PI/2; hoja.position.y=0.12; g.add(hoja);
+  if(Math.random()<0.3){ const flor=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),L(0xff8ad0)); flor.position.set(r*0.4,0.3,0); g.add(flor); }
+  g.position.set(x,0,z); escena.add(g); return {g,x,z,r,fase:Math.random()*6}; }
+
+/* la rana */
+const rana=new THREE.Group();
+const cuerpoR=new THREE.Mesh(new THREE.SphereGeometry(0.7,12,8),L(0x4ac040)); cuerpoR.scale.set(1,0.8,1.1); cuerpoR.position.y=0.5; rana.add(cuerpoR);
+[-0.3,0.3].forEach(x=>{ const oj=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),L(0xffffff)); oj.position.set(x,1.1,0.2); rana.add(oj); const p=new THREE.Mesh(new THREE.SphereGeometry(0.11,6,6),L(0x111)); p.position.set(x,1.12,0.38); rana.add(p); });
+[[-0.5,-0.3],[0.5,-0.3]].forEach(p=>{ const pa=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.2,0.6),L(0x3aa030)); pa.position.set(p[0],0.2,p[1]); rana.add(pa); });
+escena.add(rana);
+
+/* moscas */
+let moscas=[];
+
+let estado="menu", t=0, rx=0,rz=0, rh=0, hojaAct=0, saltos=0, moscasCom=0, vidas=3, saltando=false, sx,sz,sy,tiempoSalto=0,durSalto=0, apAng=0, apPot=0, cargandoS=false;
+function hud(){ K.pon("saltosT","🐸 "+saltos); K.pon("moscasT","🪰 "+moscasCom); K.pon("vidasT","❤️ "+vidas); }
+function nuevasHojas(){ hojas.forEach(h=>escena.remove(h.g)); hojas=[]; hojas.push(nuevaHoja(0,0,2)); let lx=0,lz=0; for(let i=0;i<14;i++){ const ang=(Math.random()-0.5)*1.4-Math.PI/2; const dist=5+Math.random()*3; lx+=Math.sin(ang)*dist; lz-=Math.cos(ang)*dist*0; lz-=dist; hojas.push(nuevaHoja(lx,lz,1.3+Math.random()*0.7)); } }
+function empezar(){ estado="jugando"; t=0; saltos=0; moscasCom=0; vidas=3; nuevasHojas(); rx=0;rz=0;rh=0; hojaAct=0; saltando=false;
+  moscas.forEach(m=>escena.remove(m.g)); moscas=[]; for(let i=0;i<8;i++) nuevaMosca();
+  hud(); K.aviso("🐸 Mantén para cargar el salto, apunta con el mouse, suelta para saltar a otra hoja",'#6aff9b',4); }
+function nuevaMosca(){ const g=new THREE.Mesh(new THREE.SphereGeometry(0.15,6,5),L(0x333)); g.position.set((Math.random()-0.5)*40,1+Math.random()*2,-Math.random()*50); escena.add(g); moscas.push({g,fase:Math.random()*6,bx:g.position.x,bz:g.position.z}); }
+
+let cargaS=0, mAng=0;
+render.domElement.addEventListener("mousemove",e=>{ mAng=(e.clientX/innerWidth*2-1); });
+render.domElement.addEventListener("mousedown",()=>{ if(estado==="jugando"&&!saltando){ cargandoS=true; cargaS=0; } });
+render.domElement.addEventListener("mouseup",()=>{ if(cargandoS) saltar(); });
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); if(!cargandoS&&!saltando&&estado==="jugando"){ cargandoS=true; cargaS=0; } } });
+addEventListener("keyup",e=>{ if(e.key===" "&&cargandoS) saltar(); });
+K.botonTactil("🐸",()=>{ if(estado==="jugando"&&!saltando){ cargandoS=true; cargaS=0.6; } },()=>{ if(cargandoS) saltar(); },30,30);
+
+function saltar(){ cargandoS=false; if(saltando||estado!=="jugando") return; saltando=true; saltos++;
+  const dist=3+cargaS*7; const ang=-Math.PI/2 + mAng*1.0;
+  sx=rx; sz=rz; sy=rh; const dx=Math.sin(ang)*dist, dz=-Math.cos(ang)*0+( -dist ); /* principalmente hacia adelante */
+  destX=rx+Math.sin(ang)*dist; destZ=rz-Math.cos(ang)*dist; destZ=rz-dist; destX=rx+ (mAng*dist);
+  durSalto=0.6; tiempoSalto=0; K.tono(300,0.15,"sine",0.05,1.6); hud(); }
+let destX=0,destZ=0;
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(cargandoS) cargaS=Math.min(1,cargaS+dt*1.0);
+    /* hojas flotan suave */
+    hojas.forEach(h=>{ h.g.position.y=Math.sin(t*1.5+h.fase)*0.08; });
+    if(saltando){ tiempoSalto+=dt; const f=Math.min(1,tiempoSalto/durSalto); rx=sx+(destX-sx)*f; rz=sz+(destZ-sz)*f; rh=Math.sin(f*Math.PI)*3;
+      rana.position.set(rx,rh,rz); rana.rotation.x=-Math.cos(f*Math.PI)*0.5;
+      if(f>=1){ saltando=false; rh=0; /* ¿cayó en una hoja? */
+        let sobre=null; hojas.forEach(h=>{ if(Math.hypot(rx-h.x,rz-h.z)<h.r){ sobre=h; } });
+        if(sobre){ rx=sobre.x; rz=sobre.z; K.tono(500,0.1,"sine",0.04,1.2);
+          /* si es la última hoja, generar más adelante */
+          if(hojas.indexOf(sobre)>=hojas.length-4){ let lx=hojas[hojas.length-1].x, lz=hojas[hojas.length-1].z; for(let i=0;i<5;i++){ lz-=5+Math.random()*3; lx+=(Math.random()-0.5)*6; hojas.push(nuevaHoja(lx,lz,1.3+Math.random()*0.7)); } }
+        } else { /* cayó al agua */ vidas--; K.tono(150,0.3,"sine",0.05,0.4); K.explota(escena,new V(rx,0,rz),0x6aa0ff,14,4); K.aviso("💦 ¡Al agua!",'#ff5050',1.2); hud(); if(vidas<=0){ terminar(); } else { /* vuelve a hoja más cercana */ let mejor=hojas[0],dm=1e9; hojas.forEach(h=>{ const d=Math.hypot(rx-h.x,rz-h.z); if(d<dm){dm=d;mejor=h;} }); rx=mejor.x; rz=mejor.z; } }
+        rana.position.set(rx,0,rz);
+      }
+    } else { rana.position.set(rx,Math.sin(t*3)*0.05,rz); if(!cargandoS) rana.rotation.y=mAng*0.8; else { rana.rotation.x=-cargaS*0.4; } }
+    /* moscas revolotean; si pasan cerca de la rana, la lengua las atrapa (automático si cerca) */
+    moscas.forEach(m=>{ m.g.position.x=m.bx+Math.sin(t*3+m.fase)*2; m.g.position.y=1.2+Math.cos(t*4+m.fase)*0.5; m.g.position.z=m.bz+Math.cos(t*2+m.fase)*2;
+      if(m.g.position.distanceTo(rana.position)<2.5 && !m.comida){ m.comida=true; moscasCom++; K.tono(700,0.08,"square",0.04,1.5); K.aviso("🪰 ¡Ñam! +1",'#6aff9b',0.6); escena.remove(m.g); hud(); setTimeout(nuevaMosca,1500); } });
+    moscas=moscas.filter(m=>!m.comida);
+    /* cámara detrás y arriba */
+    cam.position.set(rx,7,rz+10); cam.lookAt(rx,0.5,rz-6);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,7,Math.cos(a)*12); cam.lookAt(0,0.5,-4); rana.position.set(0,Math.abs(Math.sin(t*3))*0.3,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=saltos*5+moscasCom*10; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🐸 ¡FIN!", "Diste "+saltos+" saltos 🐸 y comiste "+moscasCom+" moscas 🪰 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐸 RANA SALTARINA 3D",texto:"¡Sé una <b>rana</b> saltando por el estanque! 🌿 Salta de <b>nenúfar en nenúfar</b> sin caer al agua. <b>Mantén apretado para cargar</b> la fuerza del salto (más fuerza = más lejos) y <b>apunta con el mouse</b> hacia la hoja. ¡Si te acercas a una <b>mosca</b> 🪰 la atrapas con la lengua! No te caigas al agua, tienes 3 vidas.",
+  teclas:"Mouse: apuntar la dirección · mantener clic/ESPACIO: cargar salto · soltar: saltar · en el celu: mantén 🐸",boton:"🐸 ¡A SALTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
