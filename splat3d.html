@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Guerra de Pintura 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5bd0");
+const CLAVE="edtu_splat3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1626,niebla:[50,200],fov:60,lejos:300,amb:1,sol:1,suelo:0x2a2436});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["miT","rivalT","tiempoT"],["acento","rojo",""]);
+
+/* arena de pintura: rejilla de baldosas */
+const N=18, CELDA=2.4, OFF=-(N*CELDA)/2+CELDA/2;
+const GRIS=0x4a4458, MIO=0xff5bd0, RIVAL=0x5bd0ff;
+let baldosas=[];
+const plano=new THREE.PlaneGeometry(CELDA*0.98,CELDA*0.98);
+for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const m=new THREE.Mesh(plano,L(GRIS)); m.rotation.x=-Math.PI/2; m.position.set(OFF+i*CELDA,0,OFF+j*CELDA); escena.add(m); baldosas.push({m,due:0}); } /* due: 0 gris, 1 mío, 2 rival */
+/* muros */
+for(let i=0;i<N;i++){ [[-1,i],[N,i],[i,-1],[i,N]].forEach(([a,b])=>{ const w=new THREE.Mesh(new THREE.BoxGeometry(CELDA,2,CELDA),L(0x332a44)); w.position.set(OFF+a*CELDA,1,OFF+b*CELDA); escena.add(w); }); }
+
+/* jugador y rival */
+function tanque(c){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.8,2),L(c)); b.position.y=0.6; g.add(b); const t=new THREE.Mesh(new THREE.SphereGeometry(0.6,10,8),L(c)); t.position.y=1.2; g.add(t); const can=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,1.4,8).rotateX(Math.PI/2),L(0x222)); can.position.set(0,1.2,1); g.add(can); return g; }
+const yo=tanque(MIO); escena.add(yo); let yx=OFF+2*CELDA, yz=OFF+2*CELDA, ydir=0;
+const riv=tanque(RIVAL); escena.add(riv); let rx=OFF+(N-3)*CELDA, rz=OFF+(N-3)*CELDA, rdir=0, rtgt=0;
+
+let estado="menu", t=0, tiempo=40, mis=0, rivs=0;
+function pinta(x,z,due){ const ci=Math.round((x-OFF)/CELDA), cj=Math.round((z-OFF)/CELDA); for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){ const ii=ci+di,jj=cj+dj; if(ii>=0&&ii<N&&jj>=0&&jj<N){ const b=baldosas[ii*N+jj]; if(b.due!==due){ b.due=due; b.m.material=L(due===1?MIO:RIVAL); } } } }
+function cuenta(){ mis=0; rivs=0; baldosas.forEach(b=>{ if(b.due===1)mis++; else if(b.due===2)rivs++; }); }
+function hud(){ cuenta(); const tot=N*N; K.pon("miT","🩷 "+Math.round(mis/tot*100)+"%"); K.pon("rivalT","🩵 "+Math.round(rivs/tot*100)+"%"); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); }
+function empezar(){ estado="jugando"; t=0; tiempo=40; baldosas.forEach(b=>{ b.due=0; b.m.material=L(GRIS); }); yx=OFF+2*CELDA; yz=OFF+2*CELDA; rx=OFF+(N-3)*CELDA; rz=OFF+(N-3)*CELDA; hud(); K.aviso("🎨 ¡Pinta más piso que el rival antes de que acabe el tiempo!",'#ff5bd0',3); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes(); const lim=(N*CELDA)/2-0.5;
+    yx+=e.x*12*dt; yz-=e.y*12*dt; yx=Math.max(-lim,Math.min(lim,yx)); yz=Math.max(-lim,Math.min(lim,yz));
+    yo.position.set(yx,0,yz); if(Math.abs(e.x)+Math.abs(e.y)>0.1){ ydir=Math.atan2(e.x,-e.y); yo.rotation.y=ydir; }
+    pinta(yx,yz,1);
+    /* IA rival: va hacia baldosas no suyas */
+    if(Math.random()<dt*1.5){ rtgt=Math.random()*Math.PI*2; }
+    rx+=Math.sin(rtgt)*9*dt; rz+=Math.cos(rtgt)*9*dt; if(rx>lim||rx<-lim||rz>lim||rz<-lim){ rtgt+=Math.PI; rx=Math.max(-lim,Math.min(lim,rx)); rz=Math.max(-lim,Math.min(lim,rz)); }
+    riv.position.set(rx,0,rz); riv.rotation.y=rtgt; pinta(rx,rz,2);
+    if(Math.random()<0.5) K.explota(escena,new V(yx,0.3,yz),MIO,1,1);
+    hud();
+    cam.position.set(0,32,22); cam.lookAt(0,0,-2);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*30,28,Math.cos(a)*30); cam.lookAt(0,0,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin"; cuenta();
+  const gano=mis>rivs; const nuevo=mis>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,mis);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡GANASTE LA GUERRA!":(mis===rivs?"🤝 ¡EMPATE!":"🩵 ¡Perdiste!"), "Pintaste "+mis+" baldosas 🩷 vs "+rivs+" del rival 🩵 · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🎨 GUERRA DE PINTURA 3D",texto:"¡Batalla de <b>pintura</b> contra el tanque rival! 🩷 vs 🩵 Muévete por la arena y <b>pinta el piso de tu color rosa</b> por donde pasas. El rival pinta de celeste. Cuando acabe el tiempo, <b>gana quien haya pintado más piso</b>. ¡Cubre todo, roba lo del rival pintando encima, corre sin parar! 40 segundos.",
+  teclas:"WASD o flechas (o joystick): moverte pintando · en el celu: palanca",boton:"🎨 ¡A PINTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" baldosas"});
+</script>
+</body></html>

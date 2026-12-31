@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Avión de Papel 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_aviondepapel3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xdfeeff,niebla:[60,260],fov:65,lejos:500,amb:1,sol:1,suelo:0xcfc0a8});
+K.hud(["estrellasT","tiempoT","distT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* aula/sala: piso de madera y escritorios */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0xd8c098)); piso.rotation.x=-Math.PI/2; piso.position.y=-10; escena.add(piso);
+for(let i=0;i<24;i++){ const esc=new THREE.Mesh(new THREE.BoxGeometry(4,0.4,2.5),L(0xa07a4a)); esc.position.set((i%6)*10-25,-6,-(Math.floor(i/6))*12-10); escena.add(esc); const pat=new THREE.Mesh(new THREE.BoxGeometry(4,3,0.3),L(0x8a6a3a)); pat.position.set(esc.position.x,-8,esc.position.z-1); escena.add(pat); }
+/* ventanas al fondo con luz */
+for(let i=0;i<3;i++){ const w=new THREE.Mesh(new THREE.PlaneGeometry(8,10),new THREE.MeshBasicMaterial({color:0xbfe8ff})); w.position.set(-20+i*20,6,-120); escena.add(w); }
+
+/* corrientes de aire (anillos que empujan) */
+let corrientes=[];
+function ponCorrientes(){ corrientes.forEach(c=>escena.remove(c.g)); corrientes=[]; for(let i=0;i<5;i++){ const g=new THREE.Mesh(new THREE.TorusGeometry(3,0.3,8,20),new THREE.MeshBasicMaterial({color:0x8fd0ff,transparent:true,opacity:0.5})); g.position.set((Math.random()-0.5)*40,(Math.random()-0.5)*16,-30-i*20); escena.add(g); corrientes.push({g,z:g.position.z}); } }
+
+/* estrellas */
+let estrellas=[];
+function ponEstrellas(){ estrellas.forEach(e=>escena.remove(e.g)); estrellas=[]; for(let i=0;i<18;i++){ const g=new THREE.Mesh(new THREE.OctahedronGeometry(0.8),L(0xffd24d)); g.position.set((Math.random()-0.5)*44,(Math.random()-0.5)*20,-10-Math.random()*130); escena.add(g); estrellas.push({g,tomada:false}); } }
+
+/* el avión de papel */
+const avion=new THREE.Group();
+const geo=new THREE.BufferGeometry(); const verts=new Float32Array([0,0,2, -1.2,0,-1, 0,-0.15,-0.6, 0,0,2, 0,-0.15,-0.6, 1.2,0,-1]); geo.setAttribute("position",new THREE.BufferAttribute(verts,3)); geo.computeVertexNormals();
+const ala=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide})); avion.add(ala);
+const quilla=new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position",new THREE.BufferAttribute(new Float32Array([0,0,2, 0,-0.5,-0.8, 0,0,-0.6]),3)),new THREE.MeshLambertMaterial({color:0xe8e8e8,side:THREE.DoubleSide})); avion.add(quilla);
+escena.add(avion);
+
+let estado="menu", t=0, ax=0,ay=0,az=0, vx=0,vy=0,vz=-18, estr=0, tiempo=45, dist=0;
+function hud(){ K.pon("estrellasT","⭐ "+estr); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("distT","✈️ "+Math.floor(dist)+"m"); }
+function empezar(){ estado="jugando"; t=0; ax=0;ay=0;az=5; vx=0;vy=0;vz=-18; estr=0; tiempo=45; dist=0; ponEstrellas(); ponCorrientes(); hud(); K.aviso("✈️ Guíalo con el mouse/flechas. ¡Agarra estrellas y usa las corrientes azules!",'#5bd0ff',4); }
+
+let mx=0,my=0;
+render.domElement.addEventListener("mousemove",e=>{ mx=(e.clientX/innerWidth*2-1); my=-(e.clientY/innerHeight*2-1); });
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes(); let dirX=mx,dirY=my; if(Math.abs(e.x)+Math.abs(e.y)>0.1){ dirX=e.x; dirY=e.y; }
+    /* el avión planea: avanza siempre, el input lo inclina */
+    vx+=dirX*18*dt; vy+=dirY*18*dt; vx*=0.95; vy*=0.95; vy-=4*dt; /* gravedad suave */
+    vz=-18; /* avanza constante */
+    ax+=vx*dt; ay+=vy*dt; az+=vz*dt; dist+=18*dt;
+    ax=Math.max(-24,Math.min(24,ax)); ay=Math.max(-12,Math.min(14,ay));
+    avion.position.set(ax,ay,az); avion.scale.setScalar(1.8); avion.rotation.z=-vx*0.06; avion.rotation.x=vy*0.05; avion.rotation.y=Math.PI-vx*0.02;
+    /* reciclar: cuando pasa el fondo, reaparecen cosas adelante */
+    estrellas.forEach(s=>{ if(!s.tomada){ s.g.rotation.y+=dt*3; if(s.g.position.z>az+3){ s.g.position.z-=150; s.g.position.x=(Math.random()-0.5)*44; s.g.position.y=(Math.random()-0.5)*20; }
+      if(s.g.position.distanceTo(avion.position)<2.5){ s.tomada=true; s.g.visible=false; estr++; K.tono(800,0.1,"square",0.05,1.4); K.explota(escena,s.g.position,0xffd24d,6,3); hud(); setTimeout(()=>{ s.tomada=false; s.g.visible=true; s.g.position.set((Math.random()-0.5)*44,(Math.random()-0.5)*20,az-150); },50); } } });
+    corrientes.forEach(c=>{ if(c.g.position.z>az+3){ c.g.position.z-=120; c.g.position.x=(Math.random()-0.5)*40; c.g.position.y=(Math.random()-0.5)*16; } c.g.rotation.z+=dt;
+      if(c.g.position.distanceTo(avion.position)<4){ vy+=14*dt; vz-=0; K.tono(300+Math.random()*100,0.05,"sine",0.02,1.2); } /* la corriente te eleva */ });
+    cam.position.set(ax*0.4,ay+4,az+15); cam.lookAt(ax*0.5,ay-1,az-16);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*14,4,10); cam.lookAt(0,0,-10); avion.position.set(Math.sin(t)*3,Math.cos(t*1.5)*1.5,0); avion.rotation.set(0,Math.PI,Math.sin(t)*0.3); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=estr*15+Math.floor(dist); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"✈️ ¡ATERRIZÓ!", "Volaste "+Math.floor(dist)+"m y agarraste "+estr+" estrellas ⭐ · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"✈️ AVIÓN DE PAPEL 3D",texto:"¡Lanza tu <b>avión de papel</b> por la sala! 📄 Planea entre los escritorios guiándolo con el <b>mouse</b> (o flechas). <b>Agarra las estrellas</b> ⭐ doradas que flotan en el aire. Los <b>anillos azules</b> son corrientes de aire que te <b>elevan</b> si pasas por ellas, ¡úsalas para no caer! ¿Qué tan lejos y cuántas estrellas en 45 segundos?",
+  teclas:"Mouse o flechas (o joystick): inclinar el avión · avanza solo · en el celu: palanca",boton:"✈️ ¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
