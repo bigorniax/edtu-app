@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Trineo de Regalos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5050");
+const CLAVE="edtu_trineo3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x0a1430,niebla:[50,200],fov:70,lejos:400,amb:0.85,sol:0.9,suelo:0xffffff});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["regalosT","distT","vidasT"],["acento","","rojo"]);
+
+/* nieve bajo las estrellas */
+const nieve=new THREE.Mesh(new THREE.PlaneGeometry(80,2000),L(0xf0f4ff)); nieve.rotation.x=-Math.PI/2; nieve.position.z=-900; escena.add(nieve);
+/* estrellas en el cielo */
+for(let i=0;i<80;i++){ const s=new THREE.Mesh(new THREE.SphereGeometry(0.3,5,4),new THREE.MeshBasicMaterial({color:0xffffff})); s.position.set((Math.random()-0.5)*300,30+Math.random()*60,-Math.random()*400); escena.add(s); }
+/* luna */
+const luna=new THREE.Mesh(new THREE.SphereGeometry(8,16,12),new THREE.MeshBasicMaterial({color:0xfff0c0,fog:false})); luna.position.set(-40,60,-200); escena.add(luna);
+/* copos cayendo */
+let copos=[]; for(let i=0;i<60;i++){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.15,5,4),new THREE.MeshBasicMaterial({color:0xffffff})); c.position.set((Math.random()-0.5)*60,Math.random()*30,-Math.random()*120); escena.add(c); copos.push(c); }
+
+/* el trineo */
+const trineo=new THREE.Group();
+const tabla=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.3,3.5),L(0x8a3a1a)); tabla.position.y=0.6; trineo.add(tabla);
+[-1,1].forEach(x=>{ const patin=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.2,4),L(0xd0d0e0)); patin.position.set(x,0.2,0); trineo.add(patin); const curva=new THREE.Mesh(new THREE.TorusGeometry(0.5,0.1,6,8,Math.PI/2),L(0xd0d0e0)); curva.position.set(x,0.3,2); curva.rotation.y=Math.PI/2; trineo.add(curva); });
+/* personaje con gorro navideño */
+const p=K.persona({ropa:0xff5050,piel:0xf0c080,pantalon:0x2a2a40}); p.position.set(0,0.75,0); p.scale.set(0.8,0.8,0.8); trineo.add(p);
+const gorro=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.7,10),L(0xff2020)); gorro.position.set(0,2.5,0); trineo.add(gorro); const pompon=new THREE.Mesh(new THREE.SphereGeometry(0.15,8,6),L(0xffffff)); pompon.position.set(0,2.85,0); trineo.add(gorro,pompon);
+trineo.position.set(0,0,0); escena.add(trineo);
+
+/* obstáculos y regalos */
+let items=[];
+function spawn(z){ const r=Math.random(); const g=new THREE.Group(); let tipo,rad;
+  if(r<0.45){ /* pino */ const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,1.5,6).translate(0,0.75,0),L(0x6a4a2a)); const h=new THREE.Mesh(new THREE.ConeGeometry(1.4,3.5,8),L(0x1a6a2a)); h.position.y=2.8; const nievep=new THREE.Mesh(new THREE.ConeGeometry(1.0,1.2,8),L(0xffffff)); nievep.position.y=3.8; g.add(tr,h,nievep); tipo="obst"; rad=1.2; }
+  else if(r<0.6){ /* muñeco de nieve */ const b1=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),L(0xffffff)); b1.position.y=1; const b2=new THREE.Mesh(new THREE.SphereGeometry(0.7,10,8),L(0xffffff)); b2.position.y=2.3; g.add(b1,b2); tipo="obst"; rad=1.1; }
+  else { /* regalo */ const caja=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),L([0xff5050,0x5bd0ff,0x6aff9b,0xffd24d][Math.floor(Math.random()*4)])); caja.position.y=0.5; const cinta=new THREE.Mesh(new THREE.BoxGeometry(1.05,1.05,0.2),L(0xffd24d)); cinta.position.y=0.5; g.add(caja,cinta); tipo="regalo"; rad=0.9; g.userData.spin=true; }
+  g.position.set((Math.random()-0.5)*32,0,z); escena.add(g); items.push({g,tipo,rad}); }
+
+let estado="menu", t=0, tx=0, vel=24, regalos=0, dist=0, vidas=3;
+function hud(){ K.pon("regalosT","🎁 "+regalos); K.pon("distT","🛷 "+Math.floor(dist)+"m"); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; tx=0; vel=24; regalos=0; dist=0; vidas=3; items.forEach(o=>escena.remove(o.g)); items=[]; for(let z=-30;z>-220;z-=12) spawn(z); hud(); K.aviso("🛷 ¡Baja esquivando pinos y agarrando regalos! ← →",'#ff5050',3); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    dist+=vel*dt; vel=Math.min(48,vel+dt*0.6);
+    const e=K.ejes(); tx+=e.x*20*dt; tx=Math.max(-16,Math.min(16,tx));
+    trineo.position.set(tx,0,0); trineo.rotation.z=-e.x*0.2; trineo.rotation.y=-e.x*0.2;
+    items.forEach(o=>{ o.g.position.z+=vel*dt; if(o.g.userData.spin) o.g.rotation.y+=dt*3;
+      if(o.g.position.z>-1 && o.g.position.z<2 && Math.abs(o.g.position.x-tx)<o.rad+1 && o.g.visible){
+        if(o.tipo==="regalo"){ o.g.visible=false; regalos++; K.tono(700,0.1,"square",0.05,1.4); K.explota(escena,new V(tx,1,0),0xffd24d,8,4); K.aviso("🎁 +1",'#6aff9b',0.6); hud(); }
+        else { o.g.visible=false; vidas--; vel*=0.6; K.tono(150,0.3,"sawtooth",0.07,0.4); K.explota(escena,new V(tx,1,0),0xffffff,12,5); K.aviso("💥 ¡Choque!",'#ff5050',1); hud(); if(vidas<=0) terminar(); }
+      } });
+    items=items.filter(o=>{ if(o.g.position.z>10){ escena.remove(o.g); return false; } return true; });
+    if(Math.random()<dt*vel*0.1) spawn(-200-Math.random()*30);
+    cam.position.set(tx*0.4,7,13); cam.lookAt(tx*0.5,1,-16);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*14,7,13); cam.lookAt(0,1,-10); trineo.position.y=Math.sin(t*2)*0.1; }
+  copos.forEach(c=>{ c.position.y-=8*dt; c.position.z+= (estado==="jugando"?vel:10)*dt*0.3; if(c.position.y<0||c.position.z>10){ c.position.set((Math.random()-0.5)*60,25,-80-Math.random()*40); } });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=regalos*20+Math.floor(dist); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🛷 ¡FELIZ AÑO!", "Bajaste "+Math.floor(dist)+"m y juntaste "+regalos+" regalos 🎁 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🛷 TRINEO DE REGALOS 3D",texto:"¡Baja la colina nevada en <b>trineo</b> bajo las estrellas! ❄️🎄 Muévete a los lados con <b>← →</b> para <b>agarrar todos los regalos</b> 🎁 de colores y <b>esquivar los pinos y muñecos de nieve</b> ⛄. Cada choque te frena. ¡Mientras más bajas, más rápido vas! Perfecto para esta noche de Año Nuevo 🎆",
+  teclas:"← → o A/D (o joystick): moverte · en el celu: palanca",boton:"🛷 ¡A DESLIZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
