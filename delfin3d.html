@@ -27,7 +27,13 @@ escena.add(delf);
 
 /* aros flotantes para cruzar en el salto */
 let aros=[];
-function ponAros(){ aros.forEach(a=>escena.remove(a.g)); aros=[]; for(let i=0;i<5;i++){ const g=new THREE.Mesh(new THREE.TorusGeometry(2.2,0.25,10,24),L([0xffd24d,0xff5bd0,0x6aff9b][i%3])); const x=(Math.random()-0.5)*20; const y=5+Math.random()*7; const z=-6-i*6; g.position.set(x,y,z); g.rotation.y=Math.random()*0.6-0.3; escena.add(g); aros.push({g,x,y,z,cruzado:false}); } }
+function ponAros(){ aros.forEach(a=>escena.remove(a.g)); aros=[];
+  /* los aros se colocan siguiendo la PARÁBOLA del salto (vy=16,vz=-9,g=18), así TODOS son alcanzables
+     en un solo salto. x casi alineados (poca deriva) para no fallar por los lados. */
+  const vy0=16, vz0=-9, g=18; const baseX=(Math.random()-0.5)*8;
+  for(let i=0;i<5;i++){ const tt=0.35+i*0.33; /* instantes a lo largo del vuelo */
+    const z=tt*vz0; const y=Math.max(3.5, -0.3+vy0*tt-0.5*g*tt*tt); const x=baseX+(Math.random()-0.5)*2.5;
+    const g2=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.28,10,24),L([0xffd24d,0xff5bd0,0x6aff9b][i%3])); g2.position.set(x,y,z); g2.rotation.y=Math.random()*0.4-0.2; escena.add(g2); aros.push({g:g2,x,y,z,cruzado:false}); } }
 
 let estado="menu", t=0, arosCruz=0, tiempo=60, combo=0, dx=0,dy=-1,dz=0, vx=0,vy=0,vz=0, enAgua=true, giro=0, velGiro=0;
 function hud(){ K.pon("arosT","⭕ "+arosCruz); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("comboT",combo>1?("🔥 x"+combo):""); }
@@ -35,7 +41,7 @@ function empezar(){ estado="jugando"; t=0; arosCruz=0; tiempo=60; combo=0; dx=0;
 
 /* al apretar: si está en el agua, salta; da impulso/pirueta */
 function accion(){ if(estado!=="jugando") return;
-  if(enAgua){ enAgua=false; vy=15+Math.random()*2; vz=-8; vx=(Math.random()-0.5)*4; velGiro=7; K.tono(400,0.15,"sine",0.05,1.6); }
+  if(enAgua){ enAgua=false; vy=16; vz=-9; vx=0; velGiro=7; K.tono(400,0.15,"sine",0.05,1.6); }
 }
 render.domElement.addEventListener("mousedown",accion);
 addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); accion(); } });
@@ -53,7 +59,7 @@ K.bucle(dt=>{ t+=dt;
       vy-=18*dt; vx+=e.x*8*dt; dx+=vx*dt; dy+=vy*dt; dz+=vz*dt;
       giro+=velGiro*dt; delf.position.set(dx,dy,dz); delf.rotation.set(giro,0,0);
       /* cruzar aros */
-      aros.forEach(a=>{ if(!a.cruzado){ const d=Math.hypot(dx-a.x,dy-a.y); if(d<1.8 && Math.abs(dz-a.z)<1.2){ a.cruzado=true; arosCruz++; combo++; const pts=combo; K.tono(700+combo*80,0.12,"square",0.05,1.5); K.explota(escena,new V(a.x,a.y,a.z),a.g.material.color.getHex(),10,5); a.g.material=L(0x888); K.aviso("⭕ ¡Aro! "+(combo>1?("x"+combo):""),'#6aff9b',0.9); hud(); } } });
+      aros.forEach(a=>{ if(!a.cruzado){ const d=Math.hypot(dx-a.x,dy-a.y); if(d<2.4 && Math.abs(dz-a.z)<1.6){ a.cruzado=true; arosCruz++; combo++; const pts=combo; K.tono(700+combo*80,0.12,"square",0.05,1.5); K.explota(escena,new V(a.x,a.y,a.z),a.g.material.color.getHex(),10,5); a.g.material=L(0x888); K.aviso("⭕ ¡Aro! "+(combo>1?("x"+combo):""),'#6aff9b',0.9); hud(); } } });
       /* vuelve al agua */
       if(dy<=-0.3 && vy<0){ enAgua=true; vy=0; dz=0; K.explota(escena,new V(dx,0,dz),0x9fd8ff,14,4); K.tono(200,0.2,"sine",0.04,0.5);
         if(combo===0){ /* no cruzó nada */ } else if(aros.every(a=>a.cruzado)){ K.fanfarria(); K.aviso("🎉 ¡Todos los aros! +"+(combo*5),'#6aff9b',1.5); arosCruz+=combo; setTimeout(ponAros,400); }

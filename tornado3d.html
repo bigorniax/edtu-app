@@ -63,8 +63,8 @@ K.bucle(dt=>{ t+=dt;
       if(c.y>14){ escena.remove(c.g); c.quitar=true; } });
     cosas=cosas.filter(c=>!c.quitar);
     if(cosas.filter(c=>!c.vuela).length<6) sembrar2();
-    /* cámara siguiendo */
-    cam.position.set(tx-12,14,tz+16); cam.lookAt(tx,4,tz);
+    /* cámara siguiendo: se ALEJA cuando el tornado crece, para que siempre quepa en pantalla */
+    const zoom=1+(tam-1)*0.8; cam.position.set(tx-12*zoom,14*zoom,tz+16*zoom); cam.lookAt(tx,4*tam*0.6,tz);
     hud();
   } else { const a=t*0.25; cam.position.set(Math.sin(a)*22,14,Math.cos(a)*22); cam.lookAt(0,4,0); }
   render.render(escena,cam);

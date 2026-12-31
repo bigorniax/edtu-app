@@ -40,7 +40,10 @@
 //       bajen los juegos arreglados (antes se quedaban con los de antes).
 // v210: Boomerang (los tiros ya alcanzan los globos), Teleférico (más rápido
 //       y con más tiempo), Avalancha (ya no tapa la vista y más huecos).
-const CACHE = "edtu-v210";
+// v211: Carrera Loca (brazos saltables), Tornado (la cámara se aleja al crecer),
+//       Delfín (los 5 aros alcanzables en un salto), Lanza Hachas (mira que
+//       muestra dónde caerá el hacha + puntería que importa).
+const CACHE = "edtu-v211";
 const SHELL = ["./", "./index.html", "./starwars.html", "./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"];
 // Estas SIEMPRE se piden a la red primero: son las que cambian con cada mejora.
 const FRESCOS = [".html", "/"];

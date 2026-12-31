@@ -26,7 +26,7 @@ function arma(){
   giratorios=[]; pistones=[]; bolas=[];
   for(let z=-25;z>-LARGO+20;z-=30){ const tipo=Math.floor(Math.random()*3);
     if(tipo===0){ /* brazo giratorio que barre */
-      const g=new THREE.Group(); const brazo=new THREE.Mesh(new THREE.BoxGeometry(ancho*1.1,0.8,0.8),L(0xffd24d)); brazo.position.y=1.2; g.add(brazo); const eje=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,2,8),L(0x888)); g.add(eje); g.position.set(0,0.5,z); escena.add(g); giratorios.push({g,vel:(Math.random()<0.5?1:-1)*(1.5+Math.random())}); }
+      const g=new THREE.Group(); const brazo=new THREE.Mesh(new THREE.BoxGeometry(ancho*1.1,0.8,0.8),L(0xffd24d)); brazo.position.y=1.2; g.add(brazo); const eje=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,2,8),L(0x888)); g.add(eje); g.position.set(0,0.5,z); escena.add(g); giratorios.push({g,vel:(Math.random()<0.5?1:-1)*(0.9+Math.random()*0.6)}); }
     else if(tipo===1){ /* pistón que sube y baja bloqueando */
       const p=new THREE.Mesh(new THREE.BoxGeometry(3,3,3),L(0xff8a5b)); const x=(Math.random()<0.5?-1:1)*2.5; p.position.set(x,1.5,z); escena.add(p); pistones.push({g:p,base:z,fase:Math.random()*6,x}); }
     else { /* bola rodante grande */
@@ -41,7 +41,7 @@ let jx=0,jz=2,jy=0,vy=0,enSuelo=true, estado="menu", t=0, vidas=3, tiempo=0, fas
 function empezar(){ estado="jugando"; t=0; tiempo=0; vidas=3; jx=0; jz=2; jy=0; vy=0; mejorZ=2; arma(); hud(); K.aviso("🏃 ¡Llega a la meta verde esquivando todo!",'#ffd24d',2.5); }
 function hud(){ const av=Math.max(0,Math.min(100,((2-jz)/(LARGO-6))*100)); K.pon("avanceT","🏁 "+av.toFixed(0)+"%"); K.pon("tiempoT","⏱️ "+tiempo.toFixed(1)); K.pon("vidasT","❤️ "+vidas); }
 
-function saltar(){ if(estado==="jugando"&&enSuelo){ vy=8; enSuelo=false; K.tono(500,0.1,"square",0.05,1.4); } }
+function saltar(){ if(estado==="jugando"&&enSuelo){ vy=12; enSuelo=false; K.tono(500,0.1,"square",0.05,1.4); } }
 addEventListener("keydown",e=>{ if(e.key===" "||e.key==="ArrowUp"){ e.preventDefault(); saltar(); } });
 render.domElement.addEventListener("mousedown",saltar);
 K.botonTactil("⬆️",saltar,null,30,30);
@@ -64,9 +64,9 @@ K.bucle(dt=>{ t+=dt; fase+=dt;
     /* mover obstáculos */
     giratorios.forEach(o=>{ o.g.rotation.y+=o.vel*dt;
       /* colisión: si el brazo pasa por donde estás y estás en el suelo */
-      const by=o.g.position.y+1.2; if(jy<2.2){ const ca=Math.cos(o.g.rotation.y), sa=Math.sin(o.g.rotation.y); /* brazo a lo largo de X local */
+      const by=o.g.position.y+1.2; if(jy<1.5){ const ca=Math.cos(o.g.rotation.y), sa=Math.sin(o.g.rotation.y); /* brazo a lo largo de X local */
         const rel=new V(jx-o.g.position.x,0,jz-o.g.position.z); const alongX=rel.x*ca+rel.z*sa, alongZ=-rel.x*sa+rel.z*ca;
-        if(Math.abs(alongZ)<0.8 && Math.abs(alongX)<ancho*0.55){ golpe(2); } } });
+        if(Math.abs(alongZ)<0.7 && Math.abs(alongX)<ancho*0.55){ golpe(2); } } });
     pistones.forEach(o=>{ o.g.position.y=1.5+Math.sin(t*2+o.fase)*0; o.g.position.x=o.x+Math.sin(t*2+o.fase)*2.5;
       if(Math.abs(o.g.position.z-jz)<2 && Math.abs(o.g.position.x-jx)<2 && jy<2.5) golpe(2); });
     bolas.forEach(o=>{ o.x+=o.dir*4*dt; if(o.x>ancho/2-1||o.x<-ancho/2+1) o.dir*=-1; o.g.position.x=o.x; o.g.rotation.z-=o.dir*dt*2;

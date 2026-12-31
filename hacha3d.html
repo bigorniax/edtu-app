@@ -30,6 +30,17 @@ function nuevaHacha(){ const g=new THREE.Group();
   return g; }
 let hacha=nuevaHacha(); escena.add(hacha);
 
+/* MIRA: un aro que muestra dónde caerá el hacha según tu apuntado y la fuerza cargada */
+const mira=new THREE.Group();
+const anilloMira=new THREE.Mesh(new THREE.TorusGeometry(0.5,0.07,8,20),new THREE.MeshBasicMaterial({color:0x6aff9b})); mira.add(anilloMira);
+const cruz1=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.06,0.06),new THREE.MeshBasicMaterial({color:0x6aff9b})); mira.add(cruz1);
+const cruz2=new THREE.Mesh(new THREE.BoxGeometry(0.06,1.1,0.06),new THREE.MeshBasicMaterial({color:0x6aff9b})); mira.add(cruz2);
+mira.position.set(0,7,-11.5); escena.add(mira);
+/* calcula dónde caerá el hacha para una potencia y apuntado dados (misma física que lanzar) */
+function predecirImpacto(apx,carga){ const pot=0.5+carga*0.9; const vvx=apx*6, vvy=5+pot*4, vvz=-(16+pot*14), gg=14;
+  const sx=0, sy=5, sz=6; const tt=(sz-(-12))/(-vvz); /* tiempo hasta z=-12 */
+  return {x:sx+vvx*tt, y:sy+vvy*tt-0.5*gg*tt*tt}; }
+
 let estado="menu", t=0, pts=0, hachas=6, ronda=1, enVuelo=false, hx=0,hy=5,hz=6, vx=0,vy=0,vz=0, spin=0, apX=0, apPot=0;
 function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("hachasT","🪓 "+hachas); K.pon("rondaT","Ronda "+ronda); }
 function empezar(){ estado="jugando"; t=0; pts=0; hachas=6; ronda=1; enVuelo=false; resetHacha(); hud(); K.aviso("🎯 Apunta con el mouse y MANTÉN para cargar, suelta para lanzar",'#ffd24d',3.5); }
@@ -66,6 +77,11 @@ K.bucle(dt=>{ t+=dt;
       if(hy<0){ enVuelo=false; K.aviso("❌ ¡Corta!",'#ff5050',1); if(hachas<=0){ ronda++; if(ronda>4) terminar(); else setTimeout(()=>{hachas=6;clavadas.forEach(c=>escena.remove(c));clavadas=[];resetHacha();hud();},1200);} else setTimeout(resetHacha,700); }
     } else if(!cargando){ /* hacha quieta en la mano, apunta con el mouse */ hacha.position.set(apX*3,5,6); hacha.rotation.z=-apX*0.3; }
     else { hacha.position.set(apX*3,5-carga*0.6,6+carga*0.5); hacha.rotation.x=carga*0.5; } /* retrocede al cargar */
+    /* MIRA: visible mientras NO está en vuelo; muestra dónde caerá el hacha ahora mismo */
+    if(!enVuelo){ mira.visible=true; const imp=predecirImpacto(apX,cargando?carga:0.3);
+      mira.position.set(Math.max(-3.8,Math.min(3.8,imp.x)), Math.max(3.4,Math.min(10.6,imp.y)), -11.4);
+      const pulso=1+Math.sin(t*8)*0.12; mira.scale.setScalar(pulso); mira.rotation.z+=dt*1.5;
+    } else mira.visible=false;
     cam.position.set(0,6,13); cam.lookAt(0,6,-12);
   } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,7,10+Math.cos(a)*5); cam.lookAt(0,7,-12); hacha.position.set(Math.sin(t*2)*2,5,6); hacha.rotation.x=t; }
   K.moverChispas(dt);
