@@ -1,7 +1,7 @@
 /* EDTU nuevo: estilo plateado compartido */
 @font-face{font-family:"AW";src:url("fonts/Audiowide-Regular.ttf") format("truetype");font-display:swap}
 /* variable del fuego: registrada para que la intensificación al hover sea SUAVE */
-@property --f{syntax:"<number>";inherits:false;initial-value:0}
+@property --f{syntax:"<number>";inherits:true;initial-value:0}
 :root{
   --fondo:#050505; --fondo2:#0b0c0e; --texto:#e4e8ec; --suave:#9aa2ab; --linea:rgba(255,255,255,.12);
   --barra:64px;
