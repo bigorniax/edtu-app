@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Pesca de Patos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_patos3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a2a44,niebla:[40,160],fov:55,lejos:200,amb:1,sol:0.9,suelo:0x224a6a});
+K.hud(["ptsT","tiempoT","ganchoT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* estanque de feria */
+const agua=new THREE.Mesh(new THREE.CircleGeometry(12,40),new THREE.MeshLambertMaterial({color:0x2a8ad0,transparent:true,opacity:0.9})); agua.rotation.x=-Math.PI/2; escena.add(agua);
+const borde=new THREE.Mesh(new THREE.TorusGeometry(12,0.6,10,40),L(0xff5bd0)); borde.rotation.x=Math.PI/2; borde.position.y=0.3; escena.add(borde);
+/* carpa de feria de fondo */
+for(let i=0;i<16;i++){ const a=i/16*Math.PI*2; const l=new THREE.Mesh(new THREE.SphereGeometry(0.25,8,6),new THREE.MeshBasicMaterial({color:i%2?0xffd24d:0x6aff9b})); l.position.set(Math.cos(a)*14,4+Math.sin(i)*0.5,Math.sin(a)*14); escena.add(l); }
+
+/* patos flotando: valor por color */
+const TIPOS=[{c:0xffe24d,v:1,n:28},{c:0xff5bd0,v:3,n:8},{c:0x6aff9b,v:5,n:4}];
+let patos=[];
+function creaPato(c,v){
+  const g=new THREE.Group();
+  const cu=new THREE.Mesh(new THREE.SphereGeometry(0.5,10,8),L(c)); cu.scale.set(1.2,0.8,1); g.add(cu);
+  const ca=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),L(c)); ca.position.set(0.5,0.4,0); g.add(ca);
+  const pico=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.3,6).rotateZ(-Math.PI/2),L(0xffa020)); pico.position.set(0.85,0.35,0); g.add(pico);
+  const arg=new THREE.Mesh(new THREE.TorusGeometry(0.12,0.03,6,10),L(0xcccccc)); arg.position.set(0,0.55,0); g.add(arg);
+  const ang=Math.random()*Math.PI*2, r=1+Math.random()*10; g.position.set(Math.cos(ang)*r,0.25,Math.sin(ang)*r);
+  escena.add(g);
+  return {g,v,c,ang:Math.atan2(g.position.z,g.position.x),r,vel:0.2+Math.random()*0.4,fase:Math.random()*6,viva:true};
+}
+function poblar(){ patos.forEach(p=>escena.remove(p.g)); patos=[]; TIPOS.forEach(ti=>{ for(let k=0;k<ti.n;k++) patos.push(creaPato(ti.c,ti.v)); }); }
+
+/* la caña con gancho: gira alrededor del estanque; al apretar baja a pescar */
+const cana=new THREE.Group();
+const vara=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.1,7,8),L(0x9a6a3a)); vara.rotation.z=-0.5; vara.position.set(-2,3.5,0); cana.add(vara);
+const hilo=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,3,4),L(0xeeeeee)); cana.add(hilo);
+const gancho=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.05,6,10),L(0xcccccc)); cana.add(gancho);
+escena.add(cana);
+
+let estado="menu", t=0, pts=0, tiempo=45, angGancho=0, bajando=0, gancZ=4; /* radio del gancho sobre el agua */
+let gxh=0,gzh=0,gy=5;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("ganchoT","🪝 ¡pesca!"); }
+function empezar(){ estado="jugando"; t=0; pts=0; tiempo=45; bajando=0; poblar(); hud(); K.aviso("🎯 Mueve el gancho y apreta para bajarlo a pescar",'#ffd24d',3); }
+
+function pescar(){ if(estado!=="jugando"||bajando>0) return; bajando=1; }
+render.domElement.addEventListener("mousedown",pescar);
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); pescar(); } });
+K.botonTactil("🪝",pescar,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    /* mover el gancho en círculo y en radio con los ejes */
+    const e=K.ejes(); angGancho+=e.x*2.2*dt; gancZ+=(-e.y)*6*dt; gancZ=Math.max(0,Math.min(11,gancZ));
+    gxh=Math.cos(angGancho)*gancZ; gzh=Math.sin(angGancho)*gancZ;
+    /* bajar/subir gancho */
+    if(bajando===1){ gy-=10*dt; if(gy<=0.4){ gy=0.4; bajando=2;
+      /* intenta enganchar el pato más cercano */
+      let mejor=null,dm=1.1; patos.forEach(p=>{ if(!p.viva) return; const d=Math.hypot(p.g.position.x-gxh,p.g.position.z-gzh); if(d<dm){dm=d;mejor=p;} });
+      if(mejor){ mejor.viva=false; mejor.pescado=true; pts+=mejor.v; K.tono(600+mejor.v*120,0.12,"square",0.05,1.4); K.explota(escena,new V(gxh,0.5,gzh),mejor.c,6,3); K.aviso("🦆 +"+mejor.v,'#6aff9b',0.8); hud(); }
+      else { K.tono(200,0.1,"sine",0.04,0.6); }
+    } }
+    else if(bajando===2){ gy+=10*dt; if(gy>=5){ gy=5; bajando=0; } }
+    else gy=5;
+    cana.position.set(gxh,gy,gzh); hilo.position.y=-(5-gy)/2-0.5; hilo.scale.y=(5-gy+1)/3+0.3; gancho.position.y=-(5-gy)-0.9;
+    /* pato pescado sube con el gancho */
+    patos.forEach(p=>{ if(p.pescado){ p.g.position.set(gxh,gy-1-(5-gy),gzh); if(gy>=5){ escena.remove(p.g); p.pescado=false; } } else if(p.viva){ p.ang+=p.vel*dt*0.3; const r=p.r+Math.sin(t*0.5+p.fase)*0.5; p.g.position.x=Math.cos(p.ang)*r; p.g.position.z=Math.sin(p.ang)*r; p.g.position.y=0.25+Math.sin(t*2+p.fase)*0.06; p.g.rotation.y=-p.ang+Math.PI; } });
+    if(patos.every(p=>!p.viva)) terminar(true);
+    cam.position.set(0,14,15); cam.lookAt(0,0,0);
+    hud();
+  } else { const a=t*0.25; cam.position.set(Math.sin(a)*18,12,Math.cos(a)*18); cam.lookAt(0,0,0); patos.forEach(p=>{ if(p.viva){ p.g.position.y=0.25+Math.sin(t*2+p.fase)*0.08; } }); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(todos){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(todos?"🏆 ¡PESCASTE TODOS!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN!"), "Conseguiste "+pts+" puntos 🦆 · récord "+K.leer(CLAVE)+" · los rosados valen 3 y los verdes 5",),700); }
+
+K.pantallas({titulo:"🦆 PESCA DE PATOS 3D",texto:"¡El clásico juego de feria! 🎪 Los <b>patitos de goma</b> flotan girando en el estanque. Mueve el <b>gancho</b> alrededor y acércalo al pato que quieras, luego <b>apreta para bajarlo</b> y engancharlo por la argolla. Los <b>amarillos</b> valen 1, los <b>rosados</b> 3 y los <b>verdes</b> 5. ¡Pesca todo lo que puedas en 45 segundos!",
+  teclas:"← → : girar el gancho · ↑ ↓ : acercar/alejar · ESPACIO o clic: bajar a pescar · en el celu: 🪝",boton:"🦆 ¡A PESCAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

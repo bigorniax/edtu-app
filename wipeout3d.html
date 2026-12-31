@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Carrera Loca 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5bd0");
+const CLAVE="edtu_wipeout3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x182a4a,niebla:[60,220],fov:65,lejos:400,amb:0.95,sol:1,suelo:0x224a3a});
+K.hud(["avanceT","tiempoT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* agua debajo (si caes) */
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(200,2000),new THREE.MeshLambertMaterial({color:0x2a7ad0})); agua.rotation.x=-Math.PI/2; agua.position.set(0,-6,-900); escena.add(agua);
+
+/* pista: plataformas a lo largo de -Z con obstáculos */
+const LARGO=360; const ancho=10;
+const pista=new THREE.Mesh(new THREE.BoxGeometry(ancho,1,LARGO),L(0xff5bd0)); pista.position.set(0,0,-LARGO/2); escena.add(pista);
+/* meta */
+const meta=new THREE.Mesh(new THREE.BoxGeometry(ancho,0.2,3),L(0x6aff9b)); meta.position.set(0,0.6,-LARGO+4); escena.add(meta);
+
+/* obstáculos */
+let giratorios=[], pistones=[], bolas=[];
+function arma(){
+  giratorios.forEach(o=>escena.remove(o.g)); pistones.forEach(o=>escena.remove(o.g)); bolas.forEach(o=>escena.remove(o.g));
+  giratorios=[]; pistones=[]; bolas=[];
+  for(let z=-25;z>-LARGO+20;z-=30){ const tipo=Math.floor(Math.random()*3);
+    if(tipo===0){ /* brazo giratorio que barre */
+      const g=new THREE.Group(); const brazo=new THREE.Mesh(new THREE.BoxGeometry(ancho*1.1,0.8,0.8),L(0xffd24d)); brazo.position.y=1.2; g.add(brazo); const eje=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,2,8),L(0x888)); g.add(eje); g.position.set(0,0.5,z); escena.add(g); giratorios.push({g,vel:(Math.random()<0.5?1:-1)*(1.5+Math.random())}); }
+    else if(tipo===1){ /* pistón que sube y baja bloqueando */
+      const p=new THREE.Mesh(new THREE.BoxGeometry(3,3,3),L(0xff8a5b)); const x=(Math.random()<0.5?-1:1)*2.5; p.position.set(x,1.5,z); escena.add(p); pistones.push({g:p,base:z,fase:Math.random()*6,x}); }
+    else { /* bola rodante grande */
+      const b=new THREE.Mesh(new THREE.SphereGeometry(1.6,12,10),L(0x6aff9b)); b.position.set((Math.random()-0.5)*6,1.6,z); escena.add(b); bolas.push({g:b,x:b.position.x,dir:Math.random()<0.5?1:-1,z}); }
+  }
+}
+
+/* jugador */
+const jug=K.persona({ropa:0x5bd0ff,piel:0xf0c080,pantalon:0x2a2a40}); escena.add(jug);
+let jx=0,jz=2,jy=0,vy=0,enSuelo=true, estado="menu", t=0, vidas=3, tiempo=0, fase=0, mejorZ=2;
+
+function empezar(){ estado="jugando"; t=0; tiempo=0; vidas=3; jx=0; jz=2; jy=0; vy=0; mejorZ=2; arma(); hud(); K.aviso("🏃 ¡Llega a la meta verde esquivando todo!",'#ffd24d',2.5); }
+function hud(){ const av=Math.max(0,Math.min(100,((2-jz)/(LARGO-6))*100)); K.pon("avanceT","🏁 "+av.toFixed(0)+"%"); K.pon("tiempoT","⏱️ "+tiempo.toFixed(1)); K.pon("vidasT","❤️ "+vidas); }
+
+function saltar(){ if(estado==="jugando"&&enSuelo){ vy=8; enSuelo=false; K.tono(500,0.1,"square",0.05,1.4); } }
+addEventListener("keydown",e=>{ if(e.key===" "||e.key==="ArrowUp"){ e.preventDefault(); saltar(); } });
+render.domElement.addEventListener("mousedown",saltar);
+K.botonTactil("⬆️",saltar,null,30,30);
+
+function golpe(empuje){ vidas--; vy=6; jz+=empuje; K.tono(140,0.3,"sawtooth",0.07,0.4); K.explota(escena,new V(jx,jy+1,jz),0xff5050,10,5); K.aviso("💥 ¡Golpe!",'#ff5050',1); hud(); if(vidas<=0) terminar(false); }
+
+K.bucle(dt=>{ t+=dt; fase+=dt;
+  if(estado==="jugando"){
+    tiempo+=dt;
+    const e=K.ejes();
+    jx+=e.x*9*dt; jx=Math.max(-ancho/2+0.5,Math.min(ancho/2-0.5,jx));
+    jz-=(e.y>0?e.y:0.0)*0; /* avanzar con ↑? no: avanza solo hacia adelante con joystick Y */
+    jz-= (e.y)*10*dt; /* empujar palanca arriba = avanzar */
+    jz=Math.min(2,jz);
+    /* gravedad */
+    vy-=22*dt; jy+=vy*dt; if(jy<=0){ jy=0; vy=0; enSuelo=true; }
+    jug.position.set(jx,jy,jz); if(Math.abs(e.x)+Math.abs(e.y)>0.1) K.caminar(jug,fase*3,0.6);
+    jug.rotation.y=Math.atan2(e.x, -(e.y<0?-1:-0.5));
+    if(jz<mejorZ) mejorZ=jz;
+    /* mover obstáculos */
+    giratorios.forEach(o=>{ o.g.rotation.y+=o.vel*dt;
+      /* colisión: si el brazo pasa por donde estás y estás en el suelo */
+      const by=o.g.position.y+1.2; if(jy<2.2){ const ca=Math.cos(o.g.rotation.y), sa=Math.sin(o.g.rotation.y); /* brazo a lo largo de X local */
+        const rel=new V(jx-o.g.position.x,0,jz-o.g.position.z); const alongX=rel.x*ca+rel.z*sa, alongZ=-rel.x*sa+rel.z*ca;
+        if(Math.abs(alongZ)<0.8 && Math.abs(alongX)<ancho*0.55){ golpe(2); } } });
+    pistones.forEach(o=>{ o.g.position.y=1.5+Math.sin(t*2+o.fase)*0; o.g.position.x=o.x+Math.sin(t*2+o.fase)*2.5;
+      if(Math.abs(o.g.position.z-jz)<2 && Math.abs(o.g.position.x-jx)<2 && jy<2.5) golpe(2); });
+    bolas.forEach(o=>{ o.x+=o.dir*4*dt; if(o.x>ancho/2-1||o.x<-ancho/2+1) o.dir*=-1; o.g.position.x=o.x; o.g.rotation.z-=o.dir*dt*2;
+      if(Math.abs(o.g.position.z-jz)<1.8 && Math.abs(o.x-jx)<1.8 && jy<2) golpe(2); });
+    /* ¿ganó? */
+    if(jz<=-LARGO+6){ terminar(true); }
+    hud();
+    /* cámara detrás */
+    cam.position.set(jx*0.5,6,jz+11); cam.lookAt(jx*0.5,1.5,jz-6);
+  } else { const a=t*0.2; cam.position.set(Math.sin(a)*18,10,8+Math.cos(a)*6); cam.lookAt(0,1,-20); giratorios.forEach(o=>o.g.rotation.y+=dt); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const av=Math.max(0,Math.min(100,((2-mejorZ)/(LARGO-6))*100));
+  const puntos=gano?Math.max(100,2000-Math.floor(tiempo*20)):Math.floor(av*5); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡LLEGASTE A LA META!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"💦 ¡AL AGUA!"), gano?("¡En "+tiempo.toFixed(1)+"s! "+puntos+" puntos · récord "+K.leer(CLAVE)):("Avanzaste "+av.toFixed(0)+"% · "+puntos+" puntos · récord "+K.leer(CLAVE))),700); }
+
+K.pantallas({titulo:"🏃 CARRERA LOCA 3D",texto:"¡La pista de obstáculos más loca! 🎪 Corre hasta la <b>meta verde</b> del final esquivando <b>brazos giratorios</b> que te barren, <b>pistones</b> que se mueven y <b>bolas gigantes</b> que ruedan. <b>Salta</b> por encima de los brazos y <b>muévete a los lados</b> para esquivar lo demás. ¡Tienes 3 vidas, no caigas!",
+  teclas:"Palanca arriba o ↑ para avanzar · ← → para los lados · ESPACIO/clic: SALTAR · en el celu: ⬆️ y palanca",boton:"🏃 ¡A CORRER!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
