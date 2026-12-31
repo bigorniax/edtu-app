@@ -39,7 +39,7 @@ function empezar(){ estado="jugando"; t=0; tiempo=50; puntos=0; enVuelo=false; f
 /* apuntar con ratón/teclas; soltar lanza con curva */
 let apX=0, apPot=0.7;
 function lanzar(dx,pot,cv){ if(enVuelo||estado!=="jugando") return; enVuelo=true; fT=0; fris.visible=true;
-  fx=BASE.x; fy=BASE.y; fz=BASE.z; const p=22+pot*14; fvx=dx*8; fvy=5; fvz=-p; curva=cv; K.tono(500,0.2,"triangle",0.05,1.2); }
+  fx=BASE.x; fy=BASE.y; fz=BASE.z; const p=22+pot*14; fvx=dx*5; fvy=5; fvz=-p; curva=cv*0.6; K.tono(500,0.2,"triangle",0.05,1.2); }
 render.domElement.addEventListener("mousedown",e=>{ const nx=(e.clientX/innerWidth*2-1); lanzar(nx*1.2,0.7,nx*0.9); });
 addEventListener("keydown",e=>{ if(estado!=="jugando") return; if(e.key==="ArrowLeft") apX=Math.max(-1.2,apX-0.15); if(e.key==="ArrowRight") apX=Math.min(1.2,apX+0.15); if(e.key===" "){ e.preventDefault(); lanzar(apX,apPot,apX*0.9); } });
 K.botonTactil("🥏",()=>lanzar(apX,apPot,apX*0.9),null,30,30);
@@ -50,13 +50,17 @@ K.bucle(dt=>{ t+=dt;
     if(enVuelo){
       fT+=dt; fvy-=9*dt; fvx+=curva*12*dt; /* curva lateral */
       fx+=fvx*dt; fy+=fvy*dt; fz+=fvz*dt; fris.position.set(fx,fy,fz); fris.rotation.y+=dt*20; fris.rotation.x=0.3;
-      /* el perro corre hacia donde caerá el frisbee */
-      const dx=fx-perX, dz=fz-perZ, d=Math.hypot(dx,dz)||1; const vp=11; perX+=dx/d*vp*dt; perZ+=dz/d*vp*dt;
-      perro.position.set(perX,0,perZ); perro.rotation.y=Math.atan2(dx,dz);
-      /* ¿el perro atrapa? (frisbee bajo y cerca del perro) */
-      if(fy<1.8 && Math.hypot(fx-perX,fz-perZ)<1.6){ enVuelo=false; fris.visible=false; puntos+=10; K.tono(900,0.15,"square",0.05,1.4); K.explota(escena,new V(perX,1.5,perZ),0x6aff9b,8,4); K.aviso("🐕 ¡Buen perro! +10",'#6aff9b',1); perro.scale.y=1.2; setTimeout(()=>perro.scale.y=1,200); hud(); }
-      /* cayó al suelo sin que el perro llegue */
-      else if(fy<0.3){ enVuelo=false; fris.visible=false; K.tono(200,0.2,"sawtooth",0.05,0.6); K.aviso("😕 No llegó...",'#ffb020',1); }
+      /* predecir el punto de caída real (a la altura del perro ~1) resolviendo la parábola: 4.5t²-fvy·t+(1-fy)=0 */
+      const hCatch=1; const disc=fvy*fvy+18*(fy-hCatch); const tCaida=disc>0?(fvy+Math.sqrt(disc))/9:0.1;
+      const destX=fx+fvx*tCaida, destZ=fz+fvz*tCaida; /* dónde aterrizará */
+      const dx=destX-perX, dz=destZ-perZ, d=Math.hypot(dx,dz)||1; const vp=26; const paso=Math.min(d,vp*dt); perX+=dx/d*paso; perZ+=dz/d*paso;
+      perro.position.set(perX,0,perZ); if(d>0.1) perro.rotation.y=Math.atan2(dx,dz);
+      const cerca=Math.hypot(fx-perX,fz-perZ);
+      function atrapo(){ enVuelo=false; fris.visible=false; puntos+=10; K.tono(900,0.15,"square",0.05,1.4); K.explota(escena,new V(perX,1.5,perZ),0x6aff9b,8,4); K.aviso("🐕 ¡Buen perro! +10",'#6aff9b',1); perro.scale.y=1.2; setTimeout(()=>perro.scale.y=1,200); hud(); }
+      /* ¿el perro atrapa? ventana más generosa: disco bajo-medio y perro cerca */
+      if(fy<2.4 && cerca<2.4){ atrapo(); }
+      /* el disco toca el suelo: si el perro está cerca, cuenta como atrapada; si no, falló */
+      else if(fy<0.3){ if(cerca<3.2){ atrapo(); } else { enVuelo=false; fris.visible=false; K.tono(200,0.2,"sawtooth",0.05,0.6); K.aviso("😕 No llegó...",'#ffb020',1); } }
     } else {
       /* el perro vuelve al centro trotando */
       const dx=0-perX, dz=-18-perZ, d=Math.hypot(dx,dz); if(d>0.5){ perX+=dx/d*5*dt; perZ+=dz/d*5*dt; perro.position.set(perX,0,perZ); perro.rotation.y=Math.atan2(dx,dz); }

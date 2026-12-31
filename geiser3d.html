@@ -51,12 +51,14 @@ K.bucle(dt=>{ t+=dt;
     /* chocar con las paredes rebota un poco */
     if(Math.abs(bx)>=PARED-1.2){ vx*=-0.5; }
     chorro.visible=sube; chorro.scale.y=0.6+Math.random()*0.8;
-    /* subir el mundo para seguir a la bola */
-    const obj=by-4; if(obj>mundo){ const s=obj-mundo; mundo=obj;
+    /* mantener la bola a una altura fija en pantalla (~8) y desplazar TODO el mundo hacia abajo
+       la misma cantidad que sube. Así la bola nunca se escapa por encima de las paredes. */
+    const ALT_BOLA=8;
+    if(by>ALT_BOLA){ const s=by-ALT_BOLA; by=ALT_BOLA; mundo+=s;
       rocas.forEach(r=>{ r.position.y-=s; });
-      /* reciclar rocas que salieron por abajo al tope real de la columna (while por si el salto fue grande) */
+      /* reciclar rocas que salieron por abajo al tope real de su columna (while por si el salto fue grande) */
       rocas.forEach(r=>{ while(r.position.y<-12){ let tope=-1e9; rocas.forEach(o=>{ if(o!==r && o.position.x===r.position.x && o.position.y>tope) tope=o.position.y; }); r.position.y = tope + 6; } });
-      cosas.forEach(c=>{ c.y-=s; c.g.position.y=c.y; }); by-=s; }
+      cosas.forEach(c=>{ c.y-=s; c.g.position.y=c.y; }); }
     maxAlt=Math.max(maxAlt,mundo+by);
     /* generar más arriba y reciclar: usar -Infinity como inicial para que SIEMPRE haya una "más alta" real */
     let masAlta=-Infinity; cosas.forEach(c=>{ if(c.y>masAlta) masAlta=c.y; });

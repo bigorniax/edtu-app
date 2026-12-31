@@ -31,7 +31,7 @@ let px=0;
 /* tostadas voladoras */
 let tostadas=[];
 function lanzar(x){ const quemada=Math.random()<0.25; const g=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.3,1.2),L(quemada?0x3a2a1a:0xd8a050));
-  g.position.set(x,1.5,-1.5); escena.add(g); tostadas.push({g,x,y:1.5,z:-1.5,vy:7+Math.random()*2,vz:2.2,quemada,viva:true}); K.tono(500,0.1,"triangle",0.04,1.3); }
+  g.position.set(x,1.5,-1.5); escena.add(g); tostadas.push({g,x,y:1.5,z:-1.5,vy:10+Math.random()*1.5,vz:1.8,quemada,viva:true}); K.tono(500,0.1,"triangle",0.04,1.3); }
 
 /* estado */
 let estado="menu", t=0, tiempo=50, vida=3, puntos=0;
@@ -44,9 +44,9 @@ K.bucle(dt=>{ t+=dt;
     tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
     const e=K.ejes(); px+=e.x*14*dt; px=Math.max(-9,Math.min(9,px)); plato.position.x=px;
     /* tostadoras disparan */
-    tostadoras.forEach(td=>{ td.prox-=dt; if(td.prox<=0){ lanzar(td.x); td.prox=1+Math.random()*2.2-Math.min(1,puntos*0.01); } });
-    /* mover tostadas (parábola) */
-    tostadas.forEach(to=>{ if(!to.viva) return; to.vy-=16*dt; to.y+=to.vy*dt; to.z+=to.vz*dt; to.g.position.set(to.x,to.y,to.z); to.g.rotation.x+=dt*4;
+    tostadoras.forEach(td=>{ td.prox-=dt; if(td.prox<=0){ lanzar(td.x); td.prox=Math.max(1.1, 2.2+Math.random()*1.8-Math.min(1.1,puntos*0.006)); } });
+    /* mover tostadas (parábola) — gravedad más suave para que suban alto y den tiempo de atrapar */
+    tostadas.forEach(to=>{ if(!to.viva) return; to.vy-=11*dt; to.y+=to.vy*dt; to.z+=to.vz*dt; to.g.position.set(to.x,to.y,to.z); to.g.rotation.x+=dt*4;
       /* ¿cae en el plato? (plato en z≈2, y≈0.5) */
       if(to.y<0.6 && to.vy<0){
         if(Math.abs(to.x-px)<1.3 && to.z>0.8){ to.viva=false; escena.remove(to.g);

@@ -33,18 +33,33 @@ function nuevaFicha(x,z,angY){
 }
 
 /* crea una fila/curva de fichas segun el nivel */
-let nivel=1, derribadas=0, meta=0, estado="menu", t=0, empujada=false;
+let nivel=1, derribadas=0, meta=0, estado="menu", t=0, empujada=false, quieto=0;
 function arma(){
-  fichas.forEach(f=>escena.remove(f.pivote)); fichas=[]; colIdx=0; derribadas=0; empujada=false;
+  fichas.forEach(f=>escena.remove(f.pivote)); fichas=[]; colIdx=0; derribadas=0; empujada=false; quieto=0;
   const n=8+nivel*4;
+  const SEP=1.3; /* separación fija entre fichas para que la cadena nunca se corte */
+  /* 1) trazar la CURVA de la forma con muchos puntos finos, luego muestrear a distancia SEP */
+  const fina=[];
   if(nivel%3===1){ /* fila recta */
-    for(let i=0;i<n;i++) nuevaFicha(-((n-1)*1.3)/2 + i*1.3, 0, 0);
-  } else if(nivel%3===2){ /* curva en S */
-    for(let i=0;i<n;i++){ const tt=i/(n-1); const x=(tt-0.5)*n*1.1; const z=Math.sin(tt*Math.PI*2)*6; const a=Math.atan2(Math.cos(tt*Math.PI*2)*6*(Math.PI*2)/n, n*1.1/n); nuevaFicha(x, z, -a+Math.PI/2); }
+    for(let i=0;i<=400;i++){ const tt=i/400; fina.push([(tt-0.5)*n*SEP, 0]); }
+  } else if(nivel%3===2){ /* curva en S suave (amplitud baja para que la cadena no se corte) */
+    for(let i=0;i<=400;i++){ const tt=i/400; fina.push([(tt-0.5)*n*1.0, Math.sin(tt*Math.PI*2)*3]); }
   } else { /* espiral */
-    let r=3, a=0; for(let i=0;i<n;i++){ const x=Math.cos(a)*r, z=Math.sin(a)*r; nuevaFicha(x, z, a); a+=0.55; r+=0.45; }
+    for(let i=0;i<=600;i++){ const tt=i/600; const a=tt*n*0.55, r=3+tt*n*0.45; fina.push([Math.cos(a)*r, Math.sin(a)*r]); }
   }
-  meta=Math.ceil(n*0.8);
+  /* 2) recorrer la curva fina colocando una ficha cada vez que avanzamos SEP */
+  const pos=[fina[0]]; let acc=0;
+  for(let i=1;i<fina.length;i++){ const d=Math.hypot(fina[i][0]-fina[i-1][0], fina[i][1]-fina[i-1][1]); acc+=d;
+    if(acc>=SEP){ pos.push(fina[i]); acc=0; } }
+  /* 2) crear cada ficha orientada HACIA LA SIGUIENTE (así la caída empuja a su vecina) */
+  for(let i=0;i<pos.length;i++){
+    const [x,z]=pos[i];
+    const dx = pos[i+1] ? pos[i+1][0]-x : x-pos[i-1][0];
+    const dz = pos[i+1] ? pos[i+1][1]-z : z-pos[i-1][1];
+    const angY = Math.atan2(dx,dz); /* sin(angY)=dx/|..|, cos(angY)=dz/|..| → cae hacia la siguiente */
+    nuevaFicha(x, z, angY);
+  }
+  meta=Math.ceil(fichas.length*0.8);
 }
 function empezar(){ estado="jugando"; nivel=1; t=0; arma(); hud(); K.aviso("👆 Clic en la PRIMERA ficha para empujarla",'#ffd24d',2.5); }
 function hud(){ K.pon("fichasT","🁢 "+derribadas+" / "+fichas.length); K.pon("metaT","🎯 meta "+meta); K.pon("nivelT","Nivel "+nivel); }
@@ -70,7 +85,7 @@ K.bucle(dt=>{ t+=dt;
           /* al caer empuja a las fichas vecinas en la dirección de caída */
           const dirX=Math.sin(f.angY), dirZ=Math.cos(f.angY);
           const px=f.x+dirX*AL*0.6, pz=f.z+dirZ*AL*0.6;
-          fichas.forEach(o=>{ if(!o.cayendo){ const d=Math.hypot(o.x-px,o.z-pz); if(d<1.6){ o.cayendo=true; o.vel=1.5; } } });
+          fichas.forEach(o=>{ if(!o.cayendo){ const d=Math.hypot(o.x-px,o.z-pz); if(d<2.0){ o.cayendo=true; o.vel=1.5; } } });
           hud();
         }
         f.pivote.rotation.x=f.ang; /* cae hacia adelante (eje local) */
@@ -79,10 +94,14 @@ K.bucle(dt=>{ t+=dt;
     /* cámara orbita lenta mirando el centro de las fichas */
     let cx=0,cz=0; fichas.forEach(f=>{cx+=f.x;cz+=f.z;}); cx/=fichas.length; cz/=fichas.length;
     const a=t*0.2; cam.position.set(cx+Math.sin(a)*18, 14, cz+Math.cos(a)*18); cam.lookAt(cx,2,cz);
-    /* fin de ronda: ya nadie cae y hubo empuje */
-    if(empujada && activas===0){
-      if(derribadas>=meta){ nivel++; if(nivel>6){ terminar(true); } else { K.aviso("🎉 ¡Nivel "+nivel+"!",'#6aff9b',1.5); K.fanfarria(); setTimeout(()=>{arma();hud();K.aviso("👆 Empuja la primera ficha",'#ffd24d',2);},1200); empujada=true; /* evita re-entrar */ setTimeout(()=>empujada=false,1300); } }
-      else { terminar(false); }
+    /* fin de ronda: esperar a que NADIE caiga durante ~1.2s seguidos (la cadena tiene micro-pausas
+       entre ficha y ficha; no declarar fin en el primer frame tranquilo o se corta sola) */
+    if(empujada){
+      if(activas>0) quieto=0; else quieto+=dt;
+      if(quieto>1.2){ quieto=0;
+        if(derribadas>=meta){ nivel++; if(nivel>6){ terminar(true); } else { K.aviso("🎉 ¡Nivel "+nivel+"!",'#6aff9b',1.5); K.fanfarria(); setTimeout(()=>{arma();hud();K.aviso("👆 Empuja la primera ficha",'#ffd24d',2);},1200); empujada=true; /* evita re-entrar */ setTimeout(()=>empujada=false,1300); } }
+        else { terminar(false); }
+      }
     }
   } else { const a=t*0.3; cam.position.set(Math.sin(a)*20,12,Math.cos(a)*20); cam.lookAt(0,2,0); }
   K.moverChispas(dt);

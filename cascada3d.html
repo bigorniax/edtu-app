@@ -16,8 +16,8 @@ function curvaX(z){ return Math.sin(z*0.02)*6; }
 const matAgua=new THREE.MeshStandardMaterial({color:0x3aa8d8,roughness:0.2,transparent:true,opacity:0.92});
 const tramos=[];
 for(let i=0;i<40;i++){ const z=-i*8; const x=curvaX(z);
-  const agua=new THREE.Mesh(new THREE.BoxGeometry(RIO*2,0.3,8),matAgua); agua.position.set(x,0,z); escena.add(agua);
-  [-1,1].forEach(s=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(8,1.5,8),L(0x4a8a3a)); o.position.set(x+s*(RIO+4),0.4,z); escena.add(o); tramos.push(o); });
+  const agua=new THREE.Mesh(new THREE.BoxGeometry(RIO*2,0.3,8),matAgua); agua.position.set(x,0,z); agua.userData.lado=0; escena.add(agua);
+  [-1,1].forEach(s=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(8,1.5,8),L(0x4a8a3a)); o.position.set(x+s*(RIO+4),0.4,z); o.userData.lado=s; escena.add(o); tramos.push(o); });
   tramos.push(agua); }
 const sol=new THREE.Mesh(new THREE.SphereGeometry(7,16,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-30,40,-80); escena.add(sol);
 
@@ -49,8 +49,8 @@ K.bucle(dt=>{ t+=dt;
     vel=Math.min(30,vel+dt*0.5); const dz=velReal*dt; dist+=velReal*dt;
     const e=K.ejes(); kx+=e.x*10*dt;
     const cx=curvaX(0); const lim=RIO-0.8; kx=Math.max(cx-lim,Math.min(cx+lim,kx));
-    /* mover mundo */
-    tramos.forEach(tr=>{ tr.position.z+=dz; if(tr.position.z>10){ tr.position.z-=40*8; tr.position.x=curvaX(tr.position.z)+(tr.geometry.parameters.width>10?0:0); } });
+    /* mover mundo: cada tramo sigue el cauce (x = curva de SU z) cada frame, no solo al reciclar */
+    tramos.forEach(tr=>{ tr.position.z+=dz; if(tr.position.z>10){ tr.position.z-=40*8; } tr.position.x=curvaX(tr.position.z)+tr.userData.lado*(RIO+4); });
     cosas.forEach(c=>{ c.z+=dz; c.g.position.z=c.z; if(c.tipo==="oro") c.g.rotation.y+=dt*3; if(c.tipo==="remolino") c.g.rotation.z+=dt*4; });
     cosas=cosas.filter(c=>{ if(c.z>10){ escena.remove(c.g); return false; } return true; });
     if(cosas.length<16) nueva(-200-Math.random()*20);

@@ -44,8 +44,10 @@ function empezar(){ estado="jugando"; t=0; atrapadas=0; tiempo=50; vidas=3; gall
 K.bucle(dt=>{ t+=dt; fase+=dt;
   if(estado==="jugando"){
     tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
-    /* mover granjero */
-    const e=K.ejes(); yoX+=e.x*9*dt; yoZ-=e.y*9*dt;
+    /* mover granjero: control directo respecto a la PANTALLA (cámara fija).
+       x+ = derecha, y+ (arriba/W) = hacia el fondo (-z). El granjero mira hacia donde camina
+       pero la CÁMARA NO gira con él (eso mareaba). */
+    const e=K.ejes(); yoX+=e.x*11*dt; yoZ-=e.y*11*dt;
     const d0=Math.hypot(yoX,yoZ); if(d0>R){ yoX=yoX/d0*R; yoZ=yoZ/d0*R; }
     yo.position.set(yoX,0,yoZ); if(Math.abs(e.x)+Math.abs(e.y)>0.1){ yo.rotation.y=Math.atan2(e.x,-e.y); K.caminar(g,fase*2,0.5); }
     /* mover gallinas: huyen del granjero y zigzaguean */
@@ -58,12 +60,12 @@ K.bucle(dt=>{ t+=dt; fase+=dt;
       const nd=Math.hypot(nx,nz); if(nd>R-1){ h.dir+=Math.PI; nx=h.g.position.x; nz=h.g.position.z; }
       h.g.position.x=nx; h.g.position.z=nz; h.g.rotation.y=-h.dir+Math.PI/2; h.fase+=dt*10;
       h.g.position.y=Math.abs(Math.sin(h.fase))*0.15; /* trotecito */
-      /* ¿atrapada? red está delante del granjero */
-      const rx=yoX+Math.sin(yo.rotation.y)*1.5, rz=yoZ-Math.cos(yo.rotation.y)*1.5;
-      if(Math.hypot(h.g.position.x-rx,h.g.position.z-rz)<1.4){ h.viva=false; escena.remove(h.g); atrapadas++; K.tono(800,0.12,"square",0.05,1.4); K.explota(escena,new V(h.g.position.x,1,h.g.position.z),0xffffff,8,4); K.aviso("🎉 ¡Atrapada! 🐔",'#6aff9b',1); gallinas.push(creaGallina()); if(atrapadas>=meta){ terminar(true); } hud(); }
+      /* ¿atrapada? con solo acercarte lo suficiente a la gallina la cazas con la red (sin botón) */
+      if(Math.hypot(h.g.position.x-yoX,h.g.position.z-yoZ)<1.8){ h.viva=false; escena.remove(h.g); atrapadas++; K.tono(800,0.12,"square",0.05,1.4); K.explota(escena,new V(h.g.position.x,1,h.g.position.z),0xffffff,8,4); K.aviso("🎉 ¡Atrapada! 🐔",'#6aff9b',1); gallinas.push(creaGallina()); if(atrapadas>=meta){ terminar(true); } hud(); }
     });
-    /* cámara detrás del granjero */
-    cam.position.set(yoX-Math.sin(yo.rotation.y)*12, 11, yoZ+Math.cos(yo.rotation.y)*12); cam.lookAt(yoX,1,yoZ);
+    /* cámara FIJA en orientación (no gira con el granjero): siempre mira hacia -z desde arriba-atrás,
+       siguiendo al granjero solo en posición. Así "arriba" es siempre el fondo y no marea. */
+    cam.position.set(yoX*0.5, 15, yoZ*0.5+16); cam.lookAt(yoX*0.5,1,yoZ*0.5-2);
   } else { const a=t*0.3; cam.position.set(Math.sin(a)*26,16,Math.cos(a)*26); cam.lookAt(0,1,0); gallinas.forEach(h=>{ h.g.position.y=Math.abs(Math.sin(t*4+h.fase))*0.15; }); }
   K.moverChispas(dt);
   render.render(escena,cam);
@@ -74,6 +76,6 @@ function terminar(gano){ if(estado==="fin") return; estado="fin";
   setTimeout(()=>K.finJuego(gano?"🏆 ¡TODAS ATRAPADAS!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN!"), "Atrapaste "+atrapadas+" gallinas 🐔 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
 
 K.pantallas({titulo:"🐔 ATRAPA LA GALLINA 3D",texto:"¡Las gallinas se escaparon del corral! 🏃 Muévete por el corral con tu <b>red</b> y <b>acorrálalas</b>. Son rápidas y <b>zigzaguean</b> para huir de ti, así que tienes que ser astuto: arrincónalas contra la cerca. ¡Atrapa "+8+" antes de que se acabe el tiempo!",
-  teclas:"WASD o flechas (o joystick): moverte · la red va delante de ti · en el celu: palanca",boton:"🐔 ¡A PERSEGUIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+  teclas:"WASD o flechas (o joystick): moverte · acércate a una gallina para atraparla con la red · en el celu: palanca",boton:"🐔 ¡A PERSEGUIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
 </script>
 </body></html>
