@@ -34,7 +34,11 @@
 // v78: Monedas Rush, un corredor nuevo (monedas.html).
 // v79: Monedas Rush completo: 4 mundos, power-ups, combos y pausa.
 //      ahora vuelve al menu del paquete en vez de cerrar todo de golpe.
-const CACHE = "edtu-v208";
+// v209: 50 juegos 3D nuevos + arreglos de bugs (Frisbee, Rápidos, Tostadora,
+//       Geiser, Dóminos, Atrapa la Gallina) y fuera Carrera de Caracoles.
+//       SUBO LA VERSIÓN para que los dispositivos tiren el caché viejo y
+//       bajen los juegos arreglados (antes se quedaban con los de antes).
+const CACHE = "edtu-v209";
 const SHELL = ["./", "./index.html", "./starwars.html", "./wally-kb.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-192.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.ico"];
 // Estas SIEMPRE se piden a la red primero: son las que cambian con cada mejora.
 const FRESCOS = [".html", "/"];
