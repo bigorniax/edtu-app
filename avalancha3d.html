@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Avalancha 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_avalancha3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xdfefff,niebla:[40,150],fov:70,lejos:300,amb:1,sol:1,suelo:0xffffff});
+K.hud(["distT","ventajaT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* la ladera: un plano largo inclinado; nos movemos en Z (hacia -Z = cuesta abajo) */
+const nieve=new THREE.Mesh(new THREE.PlaneGeometry(60,2000),L(0xffffff)); nieve.rotation.x=-Math.PI/2; nieve.position.z=-900; escena.add(nieve);
+/* brillos de nieve */
+for(let i=0;i<60;i++){ const s=new THREE.Mesh(new THREE.CircleGeometry(0.3,6),new THREE.MeshBasicMaterial({color:0xcfe4ff})); s.rotation.x=-Math.PI/2; s.position.set((Math.random()-0.5)*50,0.02,-Math.random()*400); escena.add(s); }
+
+/* el jugador en snowboard */
+const jug=new THREE.Group();
+const cuerpo=K.persona({ropa:0xff5bd0,piel:0xf0c080,pantalon:0x2a2a40}); cuerpo.scale.set(0.9,0.9,0.9); jug.add(cuerpo);
+const tabla=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.1,2.6),L(0x6aff9b)); tabla.position.y=0.05; jug.add(tabla);
+jug.position.set(0,0,0); escena.add(jug);
+
+/* la avalancha: una gran pared de nieve detrás */
+const ava=new THREE.Group();
+for(let i=0;i<40;i++){ const b=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*3,8,6),L(i%4?0xffffff:0xe0ecff)); b.position.set((Math.random()-0.5)*60,Math.random()*12,(Math.random()-0.5)*6); ava.add(b); }
+ava.position.z=30; escena.add(ava);
+
+/* obstáculos (árboles, rocas) que vienen hacia nosotros */
+let obs=[];
+function spawn(z){ const tipo=Math.random(); const g=new THREE.Group(); let r;
+  if(tipo<0.6){ const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,2,6).translate(0,1,0),L(0x7a4a2a)); const h=new THREE.Mesh(new THREE.ConeGeometry(1.4,3,7),L(0x2a7a3a)); h.position.y=3; g.add(tr,h); r=1.2; }
+  else { const roca=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()),L(0x9a9aa0)); roca.position.y=0.8; g.add(roca); r=1.3; }
+  g.position.set((Math.random()-0.5)*48,0,z); escena.add(g); obs.push({g,r}); }
+
+let estado="menu", t=0, dist=0, vel=28, ventaja=14, vidas=3, jx=0, spawnZ=-60;
+function hud(){ K.pon("distT","🏔️ "+Math.floor(dist)+" m"); K.pon("ventajaT","❄️ ventaja "+ventaja.toFixed(0)); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; dist=0; vel=28; ventaja=14; vidas=3; jx=0; obs.forEach(o=>escena.remove(o.g)); obs=[]; ava.position.z=30; for(let z=-40;z>-200;z-=14) spawn(z); spawnZ=-200; hud(); K.aviso("🏃 ¡Baja esquivando! La avalancha te persigue",'#5bd0ff',2.5); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    dist+=vel*dt; vel=Math.min(55,vel+dt*0.8); /* acelera */
+    /* mover jugador lateral */
+    const e=K.ejes(); jx+=e.x*22*dt; jx=Math.max(-24,Math.min(24,jx));
+    jug.position.x=jx; jug.rotation.z=-e.x*0.4; jug.rotation.y=-e.x*0.3; jug.position.y=Math.abs(Math.sin(t*20))*0.08;
+    /* obstáculos se acercan (aumentamos su z) */
+    obs.forEach(o=>{ o.g.position.z+=vel*dt; o.g.rotation.y+=dt; });
+    obs=obs.filter(o=>{ if(o.g.position.z>8){ escena.remove(o.g); return false; } return true; });
+    spawnZ+=vel*dt; if(spawnZ>-200){ spawn(spawnZ-200); } /* mantener pista poblada */
+    /* más simple: spawnear por tiempo */
+    if(Math.random()<dt*vel*0.09) spawn(-180-Math.random()*40);
+    /* colisión */
+    obs.forEach(o=>{ if(o.g.position.z>-2 && o.g.position.z<2 && Math.abs(o.g.position.x-jx)<o.r+0.8 && o.g.visible){ o.g.visible=false; vidas--; ventaja-=4; vel*=0.6; K.tono(150,0.3,"sawtooth",0.07,0.4); K.explota(escena,new V(jx,1,0),0xffffff,12,5); K.aviso("💥 ¡Chocaste! La avalancha se acerca",'#ff5050',1.2); hud(); if(vidas<=0) terminar(); } });
+    /* la avalancha gana terreno si frenas, pierde si vas rápido */
+    ventaja+=(vel-30)*dt*0.15; ventaja=Math.min(30,ventaja);
+    /* la avalancha va DETRÁS de la cámara (z grande); solo se asoma cuando la ventaja baja */
+    ava.position.z=16+(14-ventaja)*1.2; ava.children.forEach((b,i)=>{ b.position.y=2+Math.abs(Math.sin(t*4+i))*6; });
+    if(ventaja<=0){ terminar(); }
+    /* cámara detrás del jugador mirando cuesta abajo */
+    cam.position.set(jx*0.35,8,13); cam.lookAt(jx*0.5,1,-22);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*16,8,14); cam.lookAt(0,1,-10); jug.position.y=Math.abs(Math.sin(t*3))*0.1; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=Math.floor(dist); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"❄️ ¡TE ALCANZÓ!", "Bajaste "+puntos+" metros 🏔️ · récord "+K.leer(CLAVE)+" m"),700); }
+
+K.pantallas({titulo:"🏂 AVALANCHA 3D",texto:"¡Baja la montaña en <b>snowboard</b> escapando de una <b>avalancha</b> de nieve que te persigue! ❄️ Muévete a los lados para <b>esquivar árboles y rocas</b>. Cada choque te frena y deja que la avalancha se acerque. ¡Mientras más rápido bajes, más ventaja le sacas! ¿Cuántos metros aguantas?",
+  teclas:"← → o A/D (o joystick): moverte a los lados · en el celu: palanca",boton:"🏂 ¡A ESCAPAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>

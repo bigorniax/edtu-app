@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Teleférico 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_teleferico3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xbfe8ff,niebla:[120,500],fov:60,lejos:800,amb:0.95,sol:1,suelo:0x6fae55});
+K.hud(["pasajT","metaT","tiempoT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* montañas */
+const valle=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),L(0x5a9a45)); valle.rotation.x=-Math.PI/2; valle.position.y=-20; escena.add(valle);
+function montana(x,z,h,c){ const m=new THREE.Mesh(new THREE.ConeGeometry(h*0.9,h,6),L(c)); m.position.set(x,h/2-20,z); escena.add(m); const nieve=new THREE.Mesh(new THREE.ConeGeometry(h*0.35,h*0.35,6),L(0xffffff)); nieve.position.set(x,h-20-h*0.17,z); escena.add(nieve); }
+for(let i=0;i<14;i++){ montana((Math.random()-0.5)*600,-80-Math.random()*300,50+Math.random()*90,[0x6a8a4a,0x7a7a5a,0x5a7a4a][i%3]); }
+
+/* el cable: va de estación en estación, en línea; el teleférico avanza por él */
+const ESTACIONES=[]; const nEst=6, sep=60;
+for(let i=0;i<nEst;i++){ const x=i*sep, y=Math.sin(i*0.9)*8+6; ESTACIONES.push(new V(x,y,0));
+  /* torre/poste */
+  const torre=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.9,y+22,8),L(0x888)); torre.position.set(x,(y+22)/2-20,0); escena.add(torre);
+  /* plataforma estación */
+  const pl=new THREE.Mesh(new THREE.BoxGeometry(6,1,6),L(0xc08040)); pl.position.set(x,y-2.5,0); escena.add(pl);
+}
+/* dibujar el cable como líneas */
+for(let i=0;i<nEst-1;i++){ const a=ESTACIONES[i], b=ESTACIONES[i+1]; const geo=new THREE.BufferGeometry().setFromPoints([a.clone().add(new V(0,1.5,0)),b.clone().add(new V(0,1.5,0))]); const ln=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x333333})); escena.add(ln); }
+
+/* la cabina */
+const cabina=new THREE.Group();
+const caja=new THREE.Mesh(new THREE.BoxGeometry(3,2.6,3),new THREE.MeshLambertMaterial({color:0xff5bd0})); caja.position.y=-1.5; cabina.add(caja);
+const techo=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.4,3.4),L(0xffd24d)); techo.position.y=0; cabina.add(techo);
+const gancho=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1.5,6),L(0x555)); gancho.position.y=0.7; cabina.add(gancho);
+const ventana=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.3,0.1),new THREE.MeshLambertMaterial({color:0xbfeaff})); ventana.position.set(0,-1.3,1.51); cabina.add(ventana);
+escena.add(cabina);
+
+let estado="menu", t=0, seg=0, prog=0, vel=0, balanceo=0, velBal=0, pasaj=0, meta=10, tiempo=70, enEstacion=true, estIdx=0;
+function hud(){ K.pon("pasajT","🧍 "+pasaj+" / "+meta); K.pon("metaT","🚠 estación "+(estIdx+1)+"/"+nEst); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); }
+function empezar(){ estado="jugando"; t=0; seg=0; prog=0; vel=0; balanceo=0; velBal=0; pasaj=0; tiempo=70; enEstacion=true; estIdx=0; hud(); K.aviso("🧍 ¡Recoge pasajeros! Avanza con ↑, frena con ↓",'#ffd24d',3); }
+
+/* pasajeros esperando en cada estación (muñequitos) */
+let gente=[];
+function ponerGente(){ gente.forEach(x=>escena.remove(x.g)); gente=[]; ESTACIONES.forEach((e,i)=>{ const n=1+Math.floor(Math.random()*3); for(let k=0;k<n;k++){ const p=K.persona({ropa:[0x5bd0ff,0x6aff9b,0xffd24d,0xff8a5b][k%4]}); p.scale.set(0.7,0.7,0.7); p.position.set(e.x-2+k*1.2,e.y-2,2.5); escena.add(p); gente.push({g:p,est:i}); } }); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    if(gente.length===0) ponerGente();
+    const e=K.ejes();
+    /* acelerar/frenar a lo largo del cable */
+    vel+=e.y*6*dt; vel*=0.96; vel=Math.max(-3,Math.min(10,vel));
+    seg+=vel*dt;
+    /* convertir seg (distancia) en posición entre estaciones */
+    const total=(nEst-1)*sep; seg=Math.max(0,Math.min(total,seg));
+    const fseg=seg/sep; estIdx=Math.max(0,Math.min(nEst-1,Math.round(fseg)));
+    const i0=Math.floor(fseg), i1=Math.min(nEst-1,i0+1), f=fseg-i0;
+    const a=ESTACIONES[i0], b=ESTACIONES[i1]; const px=a.x+(b.x-a.x)*f, py=a.y+(b.y-a.y)*f;
+    /* balanceo por el movimiento (más vel = más balanceo) */
+    velBal+=(-balanceo*8 - velBal*2 + Math.abs(vel)*0.5*(Math.random()-0.5))*dt*6; balanceo+=velBal*dt;
+    balanceo=Math.max(-0.5,Math.min(0.5,balanceo));
+    cabina.position.set(px,py+1.5+Math.sin(balanceo)*0.2,0); cabina.rotation.z=balanceo;
+    /* ¿detenido en una estación? recoge pasajeros */
+    const cerca=Math.abs(fseg-estIdx)<0.12 && Math.abs(vel)<1.2;
+    if(cerca){ gente.filter(x=>x.est===estIdx).forEach(x=>{ escena.remove(x.g); x.est=-1; pasaj++; K.tono(700,0.1,"sine",0.05,1.3); K.explota(escena,new V(px,py,0),0x6aff9b,5,3); }); gente=gente.filter(x=>x.est!==-1); if(pasaj>=meta){ terminar(true); } hud(); }
+    hud();
+    /* cámara lateral siguiendo la cabina */
+    cam.position.set(px-6,py+8,22); cam.lookAt(px,py,0);
+  } else { const a=t*0.2; cam.position.set(120+Math.sin(a)*40,30,60); cam.lookAt(120,10,0); cabina.position.set(ESTACIONES[0].x,ESTACIONES[0].y+1.5+Math.sin(t)*0.3,0); cabina.rotation.z=Math.sin(t*0.8)*0.2; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const puntos=pasaj*15+Math.ceil(tiempo)*2; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡RUTA COMPLETA!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN!"), "Llevaste "+pasaj+" pasajeros 🧍 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🚠 TELEFÉRICO 3D",texto:"¡Conduce el <b>teleférico</b> por la montaña nevada! 🏔️ Avanza por el cable de <b>estación en estación</b> y <b>detente suavemente</b> en cada una para recoger a los pasajeros 🧍 que esperan. Si vas muy rápido la cabina se <b>balancea</b> y cuesta parar. ¡Recoge "+10+" pasajeros antes de que acabe el tiempo!",
+  teclas:"↑ / W: acelerar · ↓ / S: frenar (o joystick) · para suave en la estación",boton:"🚠 ¡EN MARCHA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
