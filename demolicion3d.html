@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Demolición 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb020");
+const CLAVE="edtu_demolicion3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x87b7e8,niebla:[40,150],fov:60,lejos:300,amb:0.85,sol:0.9,suelo:0x5a7a3a});
+K.hud(["nivelT","bolasT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* suelo */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(200,200),L(0x6a9a4a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(8,18,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-40,60,-80); escena.add(sol);
+
+/* la grúa con la bola de demolición */
+const grua=new THREE.Group(); escena.add(grua);
+const poste=new THREE.Mesh(new THREE.BoxGeometry(1,16,1),L(0xd4a017)); poste.position.set(-14,8,6); grua.add(poste);
+const brazo=new THREE.Mesh(new THREE.BoxGeometry(14,0.8,0.8),L(0xffc93a)); brazo.position.set(-7,15.5,6); grua.add(brazo);
+const pivote=new THREE.Vector3(0,15.5,6);   /* de donde cuelga la bola */
+const cadena=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1,8),L(0x777777)); escena.add(cadena);
+const bola=new THREE.Mesh(new THREE.SphereGeometry(1.4,20,16),new THREE.MeshStandardMaterial({color:0x33363f,metalness:0.6,roughness:0.4})); escena.add(bola);
+
+/* péndulo de la bola: ángulo que oscila */
+let ang=0, angVel=0, soltada=false, bx=0,by=0,bz=0, bvx=0,bvy=0,bvz=0;
+const LARGO_CAD=9;
+
+/* bloques de las torres */
+let bloques=[];
+function L_mat(c){ return L(c); }
+function torre(cx,cz,filas,ancho){ const cols=[0xe85c4a,0x4a9de8,0xf0c020,0x7ad45c,0xc06ae8];
+  for(let f=0;f<filas;f++) for(let i=0;i<ancho;i++){ const s=1.6;
+    const b=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),L(cols[(f+i)%cols.length]));
+    const x=cx+(i-(ancho-1)/2)*s, y=s/2+f*s, z=cz;
+    b.position.set(x,y,z); escena.add(b);
+    bloques.push({g:b,x,y,z,vx:0,vy:0,vz:0,s,caido:false}); }
+}
+function montar(nivel){ bloques.forEach(b=>escena.remove(b.g)); bloques=[];
+  const t=2+nivel;
+  for(let i=0;i<t;i++){ torre(2+i*4.5+Math.random()*2, -4-i*3+Math.random()*4, 3+Math.floor(Math.random()*3), 2+Math.floor(Math.random()*2)); }
+}
+
+/* estado */
+let estado="menu", t=0, nivel=1, bolas=3, puntos=0, restantes=0;
+function cuentaDpie(){ return bloques.filter(b=>!b.caido).length; }
+function hud(){ K.pon("nivelT","🏗️ Nivel "+nivel); K.pon("bolasT","💣".repeat(Math.max(0,bolas))); K.pon("ptsT","⭐ "+puntos); }
+
+function empezar(){ nivel=1; bolas=3; puntos=0; estado="jugando"; nuevaRonda(); }
+function nuevaRonda(){ montar(nivel); restantes=cuentaDpie(); ang=0.9; angVel=0; soltada=false; bolas=Math.max(bolas,0); hud(); }
+
+function soltar(){ if(soltada||estado!=="jugando"||bolas<=0) return; soltada=true; bolas--;
+  /* posición actual de la bola según el ángulo */
+  bx=pivote.x+Math.sin(ang)*LARGO_CAD; by=pivote.y-Math.cos(ang)*LARGO_CAD; bz=pivote.z;
+  /* velocidad tangencial */
+  const v=angVel*LARGO_CAD*1.1+8; bvx=Math.cos(ang)*v; bvy=Math.sin(ang)*v*0.3; bvz=-10;
+  K.tono(200,0.3,"sawtooth",0.07,0.4); hud();
+}
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); soltar(); } });
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===0) soltar(); });
+K.botonTactil("💥",soltar,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(!soltada){
+      /* la bola oscila sola; con izq/der le das impulso para balancearla más */
+      const e=K.ejes(); angVel+=e.x*2.2*dt; angVel-=Math.sin(ang)*2.0*dt; angVel*=0.995; ang+=angVel*dt;
+      bx=pivote.x+Math.sin(ang)*LARGO_CAD; by=pivote.y-Math.cos(ang)*LARGO_CAD; bz=pivote.z;
+    } else {
+      /* la bola vuela con gravedad */
+      bvy-=22*dt; bx+=bvx*dt; by+=bvy*dt; bz+=bvz*dt;
+      /* chocar con bloques */
+      bloques.forEach(b=>{ if(b.caido) return; const d=Math.hypot(b.x-bx,b.y-by,b.z-bz); if(d<2.2){ b.caido=true;
+        b.vx=(b.x-bx)*1.8+bvx*0.2; b.vy=Math.abs(bvy)*0.3+4; b.vz=(b.z-bz)*1.8+bvz*0.2;
+        puntos+=10; K.explota(escena,new V(b.x,b.y,b.z),0xffc020,6,4); K.tono(300+Math.random()*200,0.1,"square",0.04); } });
+      /* la bola rebota en el suelo y se frena */
+      if(by<1.4){ by=1.4; bvy*=-0.4; bvx*=0.7; bvz*=0.7; if(Math.abs(bvy)<2&&Math.abs(bvx)<2){ finRonda(); } }
+      if(bx>60||bx<-60||bz<-120){ finRonda(); }
+    }
+    /* bloques que caen */
+    bloques.forEach(b=>{ if(!b.caido) return; b.vy-=22*dt; b.x+=b.vx*dt; b.y+=b.vy*dt; b.z+=b.vz*dt;
+      b.vx*=0.99; b.vz*=0.99; if(b.y<b.s/2){ b.y=b.s/2; b.vy*=-0.3; b.vx*=0.8; b.vz*=0.8; }
+      b.g.position.set(b.x,b.y,b.z); b.g.rotation.x+=b.vx*dt*0.3; b.g.rotation.z+=b.vz*dt*0.3; });
+    /* dibujar bola y cadena */
+    bola.position.set(bx,by,bz);
+    cadena.position.set((pivote.x+bx)/2,(pivote.y+by)/2,(pivote.z+bz)/2);
+    cadena.scale.y=Math.hypot(pivote.x-bx,pivote.y-by,pivote.z-bz);
+    cadena.lookAt(bx,by,bz); cadena.rotateX(Math.PI/2);
+    cadena.visible=!soltada;
+    /* cámara */
+    cam.position.set(-24,16,32); cam.lookAt(6,4,-6);
+    hud();
+  } else { const a=t*0.3; cam.position.set(-24+Math.sin(a)*6,14,30); cam.lookAt(4,4,-4); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function finRonda(){ if(estado!=="jugando") return;
+  const quedan=cuentaDpie(), tumbados=restantes-quedan;
+  if(quedan===0){ /* nivel superado */ puntos+=50; nivel++; bolas++; K.aviso("🎉 ¡NIVEL "+(nivel-1)+" DESTRUIDO! +bola",'#7ad45c',1.8); K.fanfarria();
+    setTimeout(()=>{ if(estado==="jugando") nuevaRonda(); },1600);
+  } else if(bolas<=0){ terminar(); }
+  else { ang=0.9; angVel=0; soltada=false; K.aviso("Quedan "+quedan+" bloques · "+bolas+" 💣",'#ffb020',1.5); hud(); }
+}
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🏗️ ¡SE ACABARON LAS BOLAS!","Llegaste al nivel "+nivel+" · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🏗️ DEMOLICIÓN 3D",texto:"¡Maneja la <b>bola de demolición</b> y tumba todas las torres de bloques! 💥 La bola se balancea colgando de la grúa: dale impulso con izquierda/derecha y <b>suéltala</b> en el momento justo para que vuele contra las torres. Destruye <b>TODOS los bloques</b> para pasar de nivel. ¡Tienes 3 bolas 💣!",
+  teclas:"A/D o flechas o palanca: balancear la bola · ESPACIO, clic o botón A: soltar · en el celu: palanca + 💥",boton:"🏗️ ¡A DEMOLER!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

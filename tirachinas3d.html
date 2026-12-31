@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tirachinas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5c3c");
+const CLAVE="edtu_tirachinas3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9fd8ff,niebla:[60,220],fov:55,lejos:400,amb:0.9,sol:0.9,suelo:0x6abf4a});
+K.hud(["nivelT","avesT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* suelo y sol */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0x74c452)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(9,18,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-50,70,-120); escena.add(sol);
+for(let i=0;i<6;i++){ const n=new THREE.Mesh(new THREE.SphereGeometry(3+Math.random()*2,10,8),new THREE.MeshBasicMaterial({color:0xffffff,fog:false})); n.position.set(-60+i*25,30+Math.random()*10,-90); n.scale.y=0.6; escena.add(n); }
+
+/* la resortera (horquilla en x=-14) */
+const BASE=new V(-14,0,0);
+const horq=new THREE.Group(); horq.position.copy(BASE); escena.add(horq);
+const palo=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,4,10),L(0x8a5a2a)); palo.position.y=2; horq.add(palo);
+[-0.9,0.9].forEach(x=>{ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.22,2,8),L(0x8a5a2a)); b.position.set(x,4.6,0); b.rotation.z=x<0?0.4:-0.4; horq.add(b); });
+
+/* el pájaro */
+let ave=null;
+function nuevaAve(){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.7,16,12),L(0xff3b3b)); g.add(c);
+  const pico=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.5,8),L(0xffb020)); pico.rotation.z=-Math.PI/2; pico.position.set(0.7,0,0); g.add(pico);
+  [-0.2,0.2].forEach(z=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,6),new THREE.MeshBasicMaterial({color:0xfff})); o.position.set(0.45,0.25,z); g.add(o); const p=new THREE.Mesh(new THREE.SphereGeometry(0.06,6,5),new THREE.MeshBasicMaterial({color:0x111})); p.position.set(0.55,0.25,z); g.add(p); });
+  g.position.set(BASE.x,5,0); escena.add(g); return {g,x:BASE.x,y:5,z:0,vx:0,vy:0,vz:0,vuela:false}; }
+
+/* estructuras: cajas de madera/hielo y cerditos */
+let piezas=[], cerdos=[];
+function caja(x,y,z,c){ const s=1.4; const b=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),L(c)); b.position.set(x,y,z); escena.add(b); piezas.push({g:b,x,y,z,s,vx:0,vy:0,vz:0,caido:false}); }
+function cerdo(x,y,z){ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.SphereGeometry(0.6,14,10),L(0x7ad45c)); g.add(c);
+  const h=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.1,10),L(0x5aa83c)); h.rotation.x=Math.PI/2; h.position.set(0,0,0.55); g.add(h);
+  [-0.22,0.22].forEach(o=>{ const oj=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshBasicMaterial({color:0xfff})); oj.position.set(o,0.2,0.5); g.add(oj); });
+  g.position.set(x,y,z); escena.add(g); cerdos.push({g,x,y,z,vivo:true,vx:0,vy:0,vz:0}); }
+
+function montar(nivel){ piezas.forEach(p=>escena.remove(p.g)); cerdos.forEach(c=>escena.remove(c.g)); piezas=[]; cerdos=[];
+  const bx=10+nivel*1.5;
+  for(let col=0;col<2+Math.floor(nivel/2);col++){ const x=bx+col*3.2;
+    for(let f=0;f<3;f++) caja(x,0.7+f*1.4,-2,[0xc98a3a,0x8ad4ff][(f)%2]);
+    for(let f=0;f<3;f++) caja(x,0.7+f*1.4,2,[0xc98a3a,0x8ad4ff][(f)%2]); }
+  /* cerditos arriba o entre cajas */
+  const nc=1+Math.floor(nivel/2);
+  for(let i=0;i<nc;i++) cerdo(bx+i*3.2+1.6,0.7,0);
+}
+
+/* estado */
+let estado="menu", t=0, nivel=1, aves=3, puntos=0;
+let tensando=false, tx=0, ty=0;   /* desplazamiento del estirado */
+function cerdosVivos(){ return cerdos.filter(c=>c.vivo).length; }
+function hud(){ K.pon("nivelT","🏰 Nivel "+nivel); K.pon("avesT","🐦".repeat(Math.max(0,aves))); K.pon("ptsT","⭐ "+puntos); }
+function empezar(){ nivel=1; aves=3; puntos=0; estado="jugando"; nuevaRonda(); }
+function nuevaRonda(){ montar(nivel); if(ave)escena.remove(ave.g); ave=nuevaAve(); tensando=false; tx=0; ty=0; hud(); }
+
+/* control: mantener para tensar (apunta), soltar para lanzar.
+   Con teclado: flechas ajustan ángulo/fuerza, ESPACIO lanza. */
+let fuerza=0.5, anguloY=0.6;
+function lanzar(){ if(!ave||ave.vuela||estado!=="jugando") return;
+  const pot=18+fuerza*22; ave.vx=Math.cos(anguloY)*pot; ave.vy=Math.sin(anguloY)*pot; ave.vz=tx*8; ave.vuela=true;
+  aves--; K.tono(300,0.2,"square",0.05,1.4); hud(); }
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; const k=e.key;
+  if(k==="ArrowUp") anguloY=Math.min(1.3,anguloY+0.08);
+  if(k==="ArrowDown") anguloY=Math.max(0.1,anguloY-0.08);
+  if(k==="ArrowRight") fuerza=Math.min(1,fuerza+0.08);
+  if(k==="ArrowLeft") fuerza=Math.max(0.1,fuerza-0.08);
+  if(k===" "){ e.preventDefault(); lanzar(); } });
+/* ratón/táctil: arrastrar desde el pájaro hacia atrás y soltar */
+const plano=new THREE.Plane(new THREE.Vector3(0,0,1),0);
+render.domElement.addEventListener("mousedown",e=>{ if(ave&&!ave.vuela) tensando=true; });
+addEventListener("mousemove",e=>{ if(!tensando) return; const p=K.alPlano(e,cam,plano); if(p){ const dx=p.x-BASE.x, dy=p.y-5; fuerza=Math.min(1,Math.max(0.1,-dx/8)); anguloY=Math.min(1.3,Math.max(0.1,0.6-dy/8)); } });
+addEventListener("mouseup",()=>{ if(tensando){ tensando=false; lanzar(); } });
+K.botonTactil("🚀",lanzar,null,30,30);
+K.botonTactil("⬆️",()=>anguloY=Math.min(1.3,anguloY+0.12),null,30,120);
+K.botonTactil("⬇️",()=>anguloY=Math.max(0.1,anguloY-0.12),null,30,210);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(ave){
+      if(!ave.vuela){ /* en la horquilla, mostrando la fuerza */ ave.g.position.set(BASE.x-fuerza*2,5+Math.sin(anguloY)*0+anguloY*0,0); ave.x=ave.g.position.x; ave.y=5; }
+      else { ave.vy-=20*dt; ave.x+=ave.vx*dt; ave.y+=ave.vy*dt; ave.z+=ave.vz*dt; ave.g.position.set(ave.x,ave.y,ave.z); ave.g.rotation.z=Math.atan2(ave.vy,ave.vx);
+        /* chocar con cajas */
+        piezas.forEach(p=>{ if(p.caido) return; if(Math.hypot(p.x-ave.x,p.y-ave.y,p.z-ave.z)<1.6){ p.caido=true; p.vx=ave.vx*0.3; p.vy=Math.abs(ave.vy)*0.2+3; p.vz=ave.vz*0.3+(p.z-ave.z); puntos+=5; K.tono(260,0.1,"square",0.04); ave.vx*=0.6; ave.vy*=0.6; } });
+        /* golpear cerdos */
+        cerdos.forEach(c=>{ if(!c.vivo) return; if(Math.hypot(c.x-ave.x,c.y-ave.y,c.z-ave.z)<1.5){ c.vivo=false; c.vx=ave.vx*0.3; c.vy=5; escena.remove(c.g); puntos+=25; K.explota(escena,new V(c.x,c.y,c.z),0x7ad45c,10,5); K.tono(700,0.15,"square",0.05,1.4); hud(); } });
+        if(ave.y<0.5||ave.x>60){ /* aterrizó */ setTimeout(()=>{ if(estado==="jugando") revisar(); },300); ave.vuela=false; ave.aterrizo=true; }
+      }
+    }
+    /* física de cajas y cerdos caídos */
+    piezas.forEach(p=>{ if(!p.caido) return; p.vy-=20*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; if(p.y<p.s/2){ p.y=p.s/2; p.vy*=-0.3; p.vx*=0.8; } p.g.position.set(p.x,p.y,p.z); p.g.rotation.z+=p.vx*dt*0.2; });
+    cerdos.forEach(c=>{ if(c.vivo) c.g.rotation.y=Math.sin(t*2)*0.1; });
+    /* cámara sigue al pájaro cuando vuela */
+    if(ave&&ave.vuela){ cam.position.set(ave.x-16,ave.y+6,20); cam.lookAt(ave.x+4,ave.y,0); }
+    else { cam.position.set(-24,9,22); cam.lookAt(6,3,0); }
+    hud();
+  } else { const a=t*0.3; cam.position.set(-20+Math.sin(a)*6,8,22); cam.lookAt(6,3,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function revisar(){ if(estado!=="jugando") return;
+  if(cerdosVivos()===0){ puntos+=50+aves*20; nivel++; aves++; K.aviso("🎉 ¡NIVEL "+(nivel-1)+" LIMPIO! +🐦",'#7ad45c',1.8); K.fanfarria(); setTimeout(()=>{ if(estado==="jugando") nuevaRonda(); },1600); }
+  else if(aves<=0){ terminar(); }
+  else { if(ave)escena.remove(ave.g); ave=nuevaAve(); fuerza=0.5; anguloY=0.6; K.aviso("Quedan "+cerdosVivos()+" 🐷 · "+aves+"🐦",'#ff5c3c',1.4); hud(); }
+}
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🐦 ¡SE ACABARON LAS AVES!","Llegaste al nivel "+nivel+" · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐦 TIRACHINAS 3D",texto:"¡Lanza los <b>pájaros</b> con la resortera y derriba a los <b>cerditos verdes</b> 🐷! Ajusta el <b>ángulo</b> y la <b>fuerza</b>, y lanza para tumbar las torres de cajas 📦 y reventar a los cerdos. Elimina a <b>todos los cerdos</b> para pasar de nivel. ¡Tienes 3 pájaros 🐦!",
+  teclas:"↑/↓: ángulo · ←/→: fuerza · ESPACIO: lanzar · o arrastra el ratón hacia atrás y suelta · en el celu: ⬆️⬇️ ángulo y 🚀 lanzar",boton:"🐦 ¡A LANZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

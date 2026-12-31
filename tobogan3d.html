@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tobogán de Agua 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#2ee6ff");
+const CLAVE="edtu_tobogan3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9fe8ff,niebla:[40,160],fov:68,lejos:400,amb:0.85,sol:0.8,suelo:0x3390c0});
+K.hud(["distT","vidaT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* sol */
+const sol=new THREE.Mesh(new THREE.SphereGeometry(10,20,14),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-60,80,-200); escena.add(sol);
+
+/* El tobogán es un canal (U) largo que serpentea. Lo generamos por segmentos a lo largo de z (hacia -z). */
+const CANAL=4;            /* medio ancho del canal */
+const LARGO=2000;         /* largo total */
+const matCanal=new THREE.MeshStandardMaterial({color:0x27c2e0,roughness:0.3,metalness:0.1,side:THREE.DoubleSide});
+const matBorde=K.neon(0x2ee6ff,0.3);
+
+/* curva del tobogán: función x(z) suave. z va de 0 hacia -LARGO (hacia adelante). */
+function curvaX(z){ return Math.sin(z*0.012)*7 + Math.sin(z*0.031)*3; }
+function alturaY(z){ return z*0.05; }   /* baja al avanzar: z negativo => y negativo */
+
+/* construir el canal con cajas simples (suelo inclinado + 2 paredes) cada tramo */
+const PASO=6;
+for(let i=0;i<LARGO/PASO;i++){
+  const zc=-(i+0.5)*PASO;              /* centro del tramo */
+  const xc=curvaX(zc), yc=alturaY(zc);
+  const g=new THREE.Group(); g.position.set(xc,yc,zc);
+  /* girar el tramo para que siga la curva */
+  const dz=-PASO, dx=curvaX(zc-PASO)-curvaX(zc); g.rotation.y=Math.atan2(dx,dz);
+  /* suelo */
+  const piso=new THREE.Mesh(new THREE.BoxGeometry(CANAL*2,0.4,PASO*1.15),matCanal); piso.position.y=0; g.add(piso);
+  /* paredes laterales */
+  [-1,1].forEach(s=>{ const par=new THREE.Mesh(new THREE.BoxGeometry(0.35,2.2,PASO*1.15),matBorde); par.position.set(s*CANAL,1,0); g.add(par); });
+  escena.add(g);
+}
+
+/* agua brillante en el canal (una tira semitransparente) */
+/* flotador del jugador */
+const flota=new THREE.Group();
+const anillo=new THREE.Mesh(new THREE.TorusGeometry(0.9,0.38,12,20),L(0xffe14d)); anillo.rotation.x=Math.PI/2; flota.add(anillo);
+const nino=K.persona({ropa:0xff5c7c,piel:0xf0c8a0,pantalon:0x2255cc}); nino.scale.set(0.6,0.6,0.6); nino.position.y=0.1; nino.rotation.y=Math.PI; flota.add(nino);
+escena.add(flota);
+
+/* obstáculos y monedas a lo largo */
+let cosas=[];
+function sembrarCosas(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[];
+  for(let z=-30;z>-LARGO+40;z-=14){
+    const cx=curvaX(z), cy=alturaY(z);
+    const carril=(Math.random()-0.5)*(CANAL*1.4);
+    if(Math.random()<0.45){ /* obstáculo (boya) */
+      const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.SphereGeometry(0.6,12,10),L(0xff3b3b)); g.add(b);
+      const ar=new THREE.Mesh(new THREE.TorusGeometry(0.7,0.14,8,16),L(0xffffff)); ar.rotation.x=Math.PI/2; g.add(ar);
+      g.position.set(cx+carril,cy+0.6,z); escena.add(g); cosas.push({g,x:cx+carril,z,tipo:"obs",r:0.8,vivo:true});
+    } else { /* moneda */
+      const m=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.1,16),K.neon(0xffd12e,0.6)); m.rotation.x=Math.PI/2;
+      m.position.set(cx+carril,cy+0.8,z); escena.add(m); cosas.push({g:m,x:cx+carril,z,tipo:"oro",r:0.6,vivo:true});
+    }
+  }
+}
+
+/* estado */
+let estado="menu", t=0, z=0, vx=0, px=0, vel=16, vida=3, puntos=0, parpadeo=0;
+function hud(){ K.pon("distT","🏁 "+Math.floor(-z)+" m"); K.pon("vidaT","❤️".repeat(Math.max(0,vida))); K.pon("ptsT","🪙 "+puntos); }
+function empezar(){ sembrarCosas(); estado="jugando"; t=0; z=0; vx=0; px=0; vel=16; vida=3; puntos=0; parpadeo=0; hud(); }
+
+function golpe(){ vida--; parpadeo=1; K.tono(120,0.3,"sawtooth",0.07,0.5); hud(); if(vida<=0) terminar(); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    /* avanzar bajando el tobogán */
+    vel=Math.min(34,vel+dt*0.8); z-=vel*dt;
+    if(z<=-LARGO+30){ terminar(); }
+    /* mover de lado dentro del canal */
+    const e=K.ejes(); px+=e.x*9*dt; const lim=CANAL-0.9; px=Math.max(-lim,Math.min(lim,px));
+    const cx=curvaX(z), cy=alturaY(z);
+    flota.position.set(cx+px,cy+0.4+Math.sin(t*6)*0.08,z);
+    flota.rotation.z=-e.x*0.3; flota.rotation.y=Math.PI + (curvaX(z-4)-cx)*0.04;
+    /* cámara detrás y arriba, mirando hacia adelante/abajo del tobogán */
+    const cz=z+10, ccx=curvaX(cz), ccy=alturaY(cz);
+    cam.position.set(ccx+px*0.4,ccy+4.5,cz); cam.lookAt(curvaX(z-8)+px*0.5,cy-0.5,z-8);
+    /* chequear cosas cerca */
+    cosas.forEach(c=>{ if(!c.vivo) return; if(Math.abs(c.z-z)<1.2){ const d=Math.hypot(c.x-(cx+px),0); if(d<c.r+0.9){
+      if(c.tipo==="oro"){ c.vivo=false; escena.remove(c.g); puntos+=5; K.tono(900,0.1,"square",0.05,1.3); hud(); }
+      else { c.vivo=false; escena.remove(c.g); golpe(); }
+    } } });
+    cosas.forEach(c=>{ if(c.tipo==="oro"&&c.vivo) c.g.rotation.z+=dt*4; });
+    if(parpadeo>0){ parpadeo-=dt; flota.visible=Math.floor(t*20)%2===0; } else flota.visible=true;
+    hud();
+  } else {
+    const a=t*0.3; cam.position.set(Math.sin(a)*14,6,10+Math.cos(a)*6); cam.lookAt(0,1,-8);
+  }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; flota.visible=true; const llego=z<=-LARGO+30; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(llego?"🏊 ¡LLEGASTE AL FINAL!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"💦 ¡TE CAÍSTE!"),"Bajaste "+Math.floor(-z)+" m 🏁 · "+puntos+" monedas 🪙 · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🛝 TOBOGÁN DE AGUA 3D",texto:"¡Bájate por el <b>tobogán de agua</b> gigante en tu flotador! 🛟 Muévete de lado para <b>recoger monedas</b> 🪙 y <b>esquivar las boyas rojas</b> 🔴. ¡Cada vez bajas más rápido! Tienes 3 vidas ❤️. ¿Llegas hasta el final?",
+  teclas:"A/D o flechas o palanca: moverte de lado · en el celu: palanca o arrastra",boton:"🛝 ¡A DESLIZARSE!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" monedas"});
+</script>
+</body></html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Grúa de Peluches 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8fd0");
+const CLAVE="edtu_grua3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a0d1f,niebla:[22,70],fov:55,amb:0.7,sol:0.6,suelo:0x2a1830});
+K.hud(["tiempoT","peluchesT","ptsT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+const Ln=(c,b)=>K.neon(c,b);
+
+/* ---- la máquina: caja de cristal con fondo ---- */
+const CAJA=7;               /* medio ancho de la zona de peluches */
+const pisoM=new THREE.Mesh(new THREE.BoxGeometry(CAJA*2,0.4,CAJA*2),L(0x3a2340)); pisoM.position.y=-0.2; escena.add(pisoM);
+/* paredes de cristal (casi transparentes) */
+const vidrio=new THREE.MeshStandardMaterial({color:0xaad4ff,transparent:true,opacity:0.12,roughness:0.1});
+[[0,CAJA],[0,-CAJA],[CAJA,0],[-CAJA,0]].forEach(([x,z],i)=>{ const w=i<2?CAJA*2:0.2,d=i<2?0.2:CAJA*2; const m=new THREE.Mesh(new THREE.BoxGeometry(w,7,d),vidrio); m.position.set(x,3.3,z); escena.add(m); });
+/* marco de neón arriba */
+const marco=new THREE.Mesh(new THREE.BoxGeometry(CAJA*2+0.6,0.4,CAJA*2+0.6),Ln(0xff8fd0,0.6)); marco.position.y=7; escena.add(marco);
+/* tobogán de salida (esquina) */
+const hueco=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,0.5,24),L(0x120816)); hueco.position.set(-CAJA+1.6,0.05,-CAJA+1.6); escena.add(hueco);
+const aroHueco=new THREE.Mesh(new THREE.TorusGeometry(1.35,0.12,10,28),Ln(0x7fffd0,0.7)); aroHueco.position.copy(hueco.position); aroHueco.position.y=0.1; aroHueco.rotation.x=Math.PI/2; escena.add(aroHueco);
+const HX=-CAJA+1.6, HZ=-CAJA+1.6;   /* centro del hueco */
+
+/* ---- peluches ---- */
+const colores=[0xff5c7c,0xffd12e,0x7fd0ff,0x9fff7f,0xffa94d,0xc89bff,0xff8fd0];
+let peluches=[];
+function hacerPeluche(x,z){
+  const g=new THREE.Group(); const c=colores[Math.floor(Math.random()*colores.length)];
+  const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.62,16,12),L(c)); cuerpo.scale.y=0.9; g.add(cuerpo);
+  const cabeza=new THREE.Mesh(new THREE.SphereGeometry(0.42,16,12),L(c)); cabeza.position.y=0.7; g.add(cabeza);
+  [-0.3,0.3].forEach(o=>{ const or=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),L(c)); or.position.set(o,1.0,0); g.add(or); });
+  [-0.15,0.15].forEach(o=>{ const oj=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0x111111})); oj.position.set(o,0.72,0.38); g.add(oj); });
+  const nz=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshBasicMaterial({color:0x331111})); nz.position.set(0,0.6,0.42); g.add(nz);
+  g.position.set(x,0.6,z); g.rotation.y=Math.random()*6; escena.add(g);
+  const p={g,r:0.7,x,z,y:0.6,agarrado:false,cayendo:false}; peluches.push(p); return p;
+}
+function sembrar(){ peluches.forEach(p=>escena.remove(p.g)); peluches=[];
+  for(let i=0;i<16;i++){ let x,z,ok,intento=0; do{ x=(Math.random()-0.5)*(CAJA*2-2.4); z=(Math.random()-0.5)*(CAJA*2-2.4); ok=Math.hypot(x-HX,z-HZ)>2.6 && peluches.every(q=>Math.hypot(q.x-x,q.z-z)>1.5); }while(!ok&&++intento<40); hacerPeluche(x,z); } }
+
+/* ---- la garra ---- */
+const grua=new THREE.Group(); escena.add(grua);
+const riel=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,CAJA*2),Ln(0x888fff,0.3)); riel.position.y=7.2; grua.add(riel);
+const carro=new THREE.Group(); grua.add(carro);
+const cuerda=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,1,8),L(0x999999)); carro.add(cuerda);
+const garra=new THREE.Group(); carro.add(garra);
+const base=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.22,0.3,12),Ln(0xffd12e,0.4)); garra.add(base);
+const dedos=[];
+for(let i=0;i<3;i++){ const piv=new THREE.Group(); piv.rotation.y=i*Math.PI*2/3;
+  const d=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.9,0.12),L(0xffd12e)); d.position.set(0.22,-0.45,0); piv.add(d); garra.add(piv); dedos.push(piv); }
+
+let gx=0, gz=0, gy=6.2;          /* posición de la garra */
+let fase="mover", bajarT=0, abre=0.4, llevando=null;
+/* fase: "mover" (controlas X/Z) → "bajar" → "subir" → "entregar" */
+
+function abrirGarra(f){ dedos.forEach((p,i)=>{ p.rotation.z=-f*1.1; }); abre=f; }
+
+/* ---- estado ---- */
+let estado="menu", t=0, tiempo=60, puntos=0, cuantos=0;
+function hud(){ K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("peluchesT","🧸 "+cuantos); K.pon("ptsT","⭐ "+puntos); }
+
+function empezar(){ sembrar(); estado="jugando"; t=0; tiempo=60; puntos=0; cuantos=0; gx=0; gz=0; gy=6.2; fase="mover"; llevando=null; abrirGarra(0.4); hud(); }
+
+function soltarGarra(){ if(fase!=="mover"||estado!=="jugando") return; fase="bajar"; K.tono(200,0.2,"sawtooth",0.05,0.6); }
+
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); soltarGarra(); } });
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===0) soltarGarra(); });
+K.botonTactil("⬇️",soltarGarra,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+
+    if(fase==="mover"){
+      const e=K.ejes();
+      gx+=e.x*6*dt; gz-=e.y*6*dt;
+      gx=Math.max(-CAJA+1,Math.min(CAJA-1,gx)); gz=Math.max(-CAJA+1,Math.min(CAJA-1,gz));
+      gy=6.2; abrirGarra(0.45+Math.sin(t*3)*0.05);
+    } else if(fase==="bajar"){
+      gy-=5*dt;
+      if(gy<=1.0){ gy=1.0; fase="agarrar"; bajarT=0.35; }
+    } else if(fase==="agarrar"){
+      bajarT-=dt; abrirGarra(Math.max(0.05,0.45-(0.35-bajarT)));
+      if(bajarT<=0){
+        /* ¿hay un peluche cerca de la garra? */
+        let mejor=null,md=1.1;
+        peluches.forEach(p=>{ if(p.agarrado) return; const d=Math.hypot(p.x-gx,p.z-gz); if(d<md){ md=d; mejor=p; } });
+        /* probabilidad de agarre: más cerca = más chance (como las de verdad, no siempre pega) */
+        if(mejor && Math.random()<0.78-md*0.4){ llevando=mejor; mejor.agarrado=true; K.tono(600,0.15,"square",0.06,1.2); }
+        else { K.tono(160,0.2,"sawtooth",0.05,0.5); }
+        fase="subir";
+      }
+    } else if(fase==="subir"){
+      gy+=4*dt;
+      if(llevando){ llevando.x=gx; llevando.z=gz; llevando.y=gy-1.0; llevando.g.position.set(gx,gy-1.0,gz); }
+      if(gy>=6.2){ gy=6.2; if(llevando){ fase="entregar"; } else { fase="mover"; } }
+    } else if(fase==="entregar"){
+      /* mover la garra hacia el hueco */
+      const dx=HX-gx, dz=HZ-gz, d=Math.hypot(dx,dz);
+      if(d>0.15){ gx+=dx/d*7*dt; gz+=dz/d*7*dt; }
+      else {
+        /* soltar: cae por el hueco */
+        abrirGarra(0.9);
+        if(llevando){ llevando.agarrado=false; llevando.cayendo=true; puntos+=10; cuantos++;
+          K.explota(escena,new V(HX,0.5,HZ),0x7fffd0,12,5); K.fanfarria();
+          K.aviso("🧸 +10",'#7fffd0',0.9);
+          /* reponer uno nuevo para que no se acabe */
+          setTimeout(()=>{ if(estado==="jugando"){ let x,z,ok,it=0; do{ x=(Math.random()-0.5)*(CAJA*2-2.4); z=(Math.random()-0.5)*(CAJA*2-2.4); ok=Math.hypot(x-HX,z-HZ)>2.6; }while(!ok&&++it<30); hacerPeluche(x,z); } },400);
+          llevando=null;
+        }
+        fase="mover"; hud();
+      }
+      if(llevando){ llevando.x=gx; llevando.z=gz; llevando.g.position.set(gx,gy-1.0,gz); }
+    }
+
+    /* peluches que caen por el hueco */
+    peluches.forEach(p=>{ if(p.cayendo){ p.y-=8*dt; p.g.position.y=p.y; p.g.rotation.x+=dt*5; if(p.y<-3){ escena.remove(p.g); } } });
+    peluches=peluches.filter(p=>!(p.cayendo&&p.y<-3));
+
+    /* colocar la grúa */
+    carro.position.set(gx,0,gz);
+    cuerda.position.y=(7.2+gy)/2; cuerda.scale.y=(7.2-gy);
+    garra.position.y=gy;
+    hud();
+  } else {
+    /* menú: cámara girando sobre la máquina */
+    const a=t*0.3; cam.position.set(Math.sin(a)*16,9,Math.cos(a)*16); cam.lookAt(0,3,0);
+  }
+  if(estado==="jugando"){ cam.position.set(Math.sin(t*0.15)*15,11,14); cam.lookAt(0,3,-1); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡SE ACABÓ EL TIEMPO!","Atrapaste "+cuantos+" peluches 🧸 · "+puntos+" puntos · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🧸 GRÚA DE PELUCHES 3D",texto:"¡Maneja la <b>garra</b> de la máquina de peluches! 🕹️ Mueve la garra sobre el peluche que quieras y <b>bájala</b> para atraparlo. Si lo agarras, la garra lo lleva solita al hueco y ganas <b>+10 puntos</b> ⭐. ¡Pero ojo, como en las de verdad, a veces la garra se resbala! Atrapa todos los que puedas en <b>60 segundos</b>.",
+  teclas:"WASD / flechas / palanca: mover la garra · ESPACIO, clic o botón A: bajar la garra · en el celu: palanca para mover, ⬇️ para bajar",boton:"🧸 ¡A ATRAPAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

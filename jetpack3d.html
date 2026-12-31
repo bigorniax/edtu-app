@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Jetpack 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff7a3c");
+const CLAVE="edtu_jetpack3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a0e22,niebla:[18,70],fov:66,lejos:200,amb:0.5,sol:0.5,suelo:0x241530});
+K.hud(["distT","ptsT",""],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* techo y suelo de la cueva (tiras largas hacia -z que reciclamos) */
+const matRoca=new THREE.MeshStandardMaterial({color:0x4a3550,roughness:1});
+const ALTO=11;                /* separación techo-suelo */
+/* el jugador va fijo en x=0; el mundo avanza hacia +z pasando por la cámara */
+
+/* jugador con jetpack */
+const jug=new THREE.Group();
+const cuerpo=K.persona({ropa:0xff7a3c,piel:0xf0c8a0,pantalon:0x334}); cuerpo.scale.set(0.7,0.7,0.7); cuerpo.rotation.y=Math.PI/2; jug.add(cuerpo);
+const tanque=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.9,0.3),L(0x888)); tanque.position.set(-0.2,0.9,0); jug.add(tanque);
+const fuego=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.8,8),new THREE.MeshBasicMaterial({color:0xff9a2c})); fuego.position.set(-0.2,0.2,0); fuego.rotation.x=Math.PI; jug.add(fuego);
+escena.add(jug);
+let py=ALTO/2, vy=0;
+
+/* estalactitas/estalagmitas (obstáculos) y gemas */
+let cosas=[];
+const geoEsta=new THREE.ConeGeometry(0.9,4,8);
+function nuevaCosa(z){ if(Math.random()<0.6){ /* pincho */
+    const arriba=Math.random()<0.5; const m=new THREE.Mesh(geoEsta,matRoca);
+    m.position.set(0,arriba?ALTO-2:2,z); m.rotation.x=arriba?Math.PI:0; escena.add(m);
+    cosas.push({g:m,z,tipo:"obs",yTop:arriba?ALTO:4,yBot:arriba?ALTO-4:0,arriba,vivo:true});
+  } else { /* gema */
+    const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.5),K.neon(0x2ee6ff,0.6));
+    const y=2+Math.random()*(ALTO-4); m.position.set(0,y,z); escena.add(m);
+    cosas.push({g:m,z,tipo:"oro",y,vivo:true}); }
+}
+/* rayos láser (barrera que sube/baja) para variar */
+function laser(z){ const g=new THREE.Group(); const hueco=2.8+Math.random()*2; const yh=2+Math.random()*(ALTO-4-hueco);
+  [[0,yh/2+1,yh],[ALTO,ALTO-(ALTO-yh-hueco)/2-1,ALTO-yh-hueco]].forEach(()=>{});
+  /* dos barras: abajo (0..yh) y arriba (yh+hueco..ALTO) */
+  const b1=new THREE.Mesh(new THREE.BoxGeometry(0.3,yh,0.3),L(0x3a2a44)); b1.position.set(0,yh/2,0); g.add(b1);
+  const a2=ALTO-(yh+hueco); const b2=new THREE.Mesh(new THREE.BoxGeometry(0.3,a2,0.3),L(0x3a2a44)); b2.position.set(0,ALTO-a2/2,0); g.add(b2);
+  const r=new THREE.Mesh(new THREE.BoxGeometry(0.12,hueco,0.12),K.neon(0xff3b5c,0.8)); r.position.set(0,yh+hueco/2,0); g.add(r);
+  g.position.z=z; escena.add(g); cosas.push({g,z,tipo:"laser",yAbajo:yh,yArriba:yh+hueco,vivo:true}); }
+
+/* paredes decorativas (techo y suelo) en tramos */
+const paredes=[];
+for(let i=0;i<40;i++){ const z=-i*6;
+  const su=new THREE.Mesh(new THREE.BoxGeometry(6,0.8,6),matRoca); su.position.set(0,0,z); escena.add(su);
+  const te=new THREE.Mesh(new THREE.BoxGeometry(6,0.8,6),matRoca); te.position.set(0,ALTO,z); escena.add(te);
+  paredes.push(su,te); }
+
+/* estado */
+let estado="menu", t=0, dist=0, puntos=0, vel=12, propo=0, sigZ=-40;
+function hud(){ K.pon("distT","🏁 "+Math.floor(dist)+" m"); K.pon("ptsT","💎 "+puntos); }
+function limpiar(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[]; }
+function empezar(){ limpiar(); estado="jugando"; t=0; dist=0; puntos=0; vel=12; py=ALTO/2; vy=0; propo=0; sigZ=-40;
+  for(let z=-40;z>-120;z-=10) poblar(z); hud(); }
+function poblar(z){ const r=Math.random(); if(r<0.25) laser(z); else nuevaCosa(z); }
+
+let propulsando=false;
+function prende(){ propulsando=true; } function apaga(){ propulsando=false; }
+addEventListener("keydown",e=>{ if((e.key===" "||e.key==="ArrowUp"||e.key==="w")&&estado==="jugando"){ e.preventDefault(); prende(); } });
+addEventListener("keyup",e=>{ if(e.key===" "||e.key==="ArrowUp"||e.key==="w") apaga(); });
+render.domElement.addEventListener("mousedown",()=>prende()); render.domElement.addEventListener("mouseup",()=>apaga());
+const btn=K.botonTactil("🚀",prende,apaga,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    vel=Math.min(26,vel+dt*0.5); dist+=vel*dt;
+    /* subir/bajar como jetpack */
+    const subir = propulsando || K.apretado(0) || K.ejes().y>0.3;
+    vy += (subir?26:-20)*dt; vy=Math.max(-18,Math.min(18,vy)); py+=vy*dt;
+    fuego.visible=subir; fuego.scale.y=0.7+Math.random()*0.6*(subir?1:0.2);
+    if(py<1.2){ py=1.2; vy=0; } if(py>ALTO-1.2){ py=ALTO-1.2; vy=0; }
+    jug.position.set(0,py,0);
+    jug.rotation.z=-vy*0.02;
+    /* mover el mundo hacia la cámara */
+    const dz=vel*dt;
+    cosas.forEach(c=>{ c.z+=dz; c.g.position.z=c.z; if(c.tipo==="oro"&&c.vivo) c.g.rotation.y+=dt*3; });
+    paredes.forEach(p=>{ p.position.z+=dz; if(p.position.z>8) p.position.z-=40*6; });
+    /* reciclar cosas que pasaron y crear nuevas adelante */
+    cosas=cosas.filter(c=>{ if(c.z>6){ escena.remove(c.g); return false; } return true; });
+    sigZ+=dz; if(sigZ> -90){ /* cuando falta poco adelante, poblar más lejos */ }
+    if(cosas.length<12){ poblar(-120-Math.random()*20); }
+    /* colisiones (jugador en x=0, z=0) */
+    cosas.forEach(c=>{ if(!c.vivo) return; if(Math.abs(c.z)<1.0){
+      if(c.tipo==="oro"){ if(Math.abs(c.y-py)<1.1){ c.vivo=false; escena.remove(c.g); puntos+=5; K.tono(1000,0.08,"square",0.05,1.3); hud(); } }
+      else if(c.tipo==="obs"){ if(py<c.yTop && py>c.yBot){ chocar(); } }
+      else if(c.tipo==="laser"){ if(py<c.yAbajo+0.5 || py>c.yArriba-0.5){ chocar(); } }
+    } });
+    /* cámara al lado */
+    cam.position.set(9,ALTO/2+1,9); cam.lookAt(0,ALTO/2,-4);
+    hud();
+  } else { const a=t*0.3; cam.position.set(8,ALTO/2,8); cam.lookAt(0,ALTO/2,-6); fuego.visible=Math.floor(t*4)%2===0; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function chocar(){ if(estado!=="jugando") return; estado="fin"; K.explota(escena,new V(0,py,0),0xff7a3c,16,6); K.tono(90,0.5,"sawtooth",0.08,0.4);
+  const nuevo=Math.floor(dist)>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,Math.floor(dist));
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"💥 ¡CHOCASTE!","Volaste "+Math.floor(dist)+" m 🏁 · "+puntos+" gemas 💎 · récord "+K.leer(CLAVE)+" m"),700); }
+
+K.pantallas({titulo:"🚀 JETPACK 3D",texto:"¡Vuela con tu <b>jetpack</b> por la cueva! 🦇 <b>Mantén apretado</b> para subir, suelta para bajar. Esquiva las <b>rocas puntiagudas</b> 🪨 y los <b>láseres rojos</b> 🔴, y recoge las <b>gemas azules</b> 💎. ¡Cada vez vas más rápido! ¿Hasta dónde llegas?",
+  teclas:"ESPACIO / W / ↑ / clic / botón A: propulsar (mantener) · en el celu: mantén 🚀",boton:"🚀 ¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>

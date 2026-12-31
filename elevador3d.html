@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Elevador 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5cff9b");
+const CLAVE="edtu_elevador3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x0b1020,niebla:[30,120],fov:58,lejos:300,amb:0.7,sol:0.7,suelo:0x202838});
+K.hud(["pisoT","tiempoT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* edificio: N pisos, cada uno una plataforma a su altura */
+const PISOS=16, ALTOP=4, ANCHO=10;
+const piso=new THREE.Mesh(new THREE.BoxGeometry(ANCHO+6,0.5,8),L(0x2a3344)); piso.position.y=-0.3; escena.add(piso);
+/* fachada de fondo con ventanitas */
+const fondo=new THREE.Mesh(new THREE.BoxGeometry(ANCHO+8,PISOS*ALTOP+6,1),L(0x161d2e)); fondo.position.set(0,PISOS*ALTOP/2,-4); escena.add(fondo);
+for(let f=0;f<PISOS;f++) for(let c=0;c<6;c++){ const v=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.4,0.2),K.neon(Math.random()<0.5?0xffe08a:0x2a3550,Math.random()<0.5?0.5:0.1)); v.position.set(-5+c*2,f*ALTOP+2,-3.4); escena.add(v); }
+/* carriles guía del elevador */
+[-2.2,2.2].forEach(x=>{ const g=new THREE.Mesh(new THREE.BoxGeometry(0.2,PISOS*ALTOP+2,0.2),L(0x3a4558)); g.position.set(x,PISOS*ALTOP/2,-1); escena.add(g); });
+
+/* la cabina del elevador */
+const cabina=new THREE.Group();
+const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(3.4,3.4,2.6),new THREE.MeshStandardMaterial({color:0x5cff9b,metalness:0.3,roughness:0.5})); cabina.add(cuerpo);
+const puertaL=new THREE.Mesh(new THREE.BoxGeometry(0.1,3,2.4),L(0xdfffe8)); puertaL.position.set(-0.85,0,0.1); cabina.add(puertaL);
+const puertaR=new THREE.Mesh(new THREE.BoxGeometry(0.1,3,2.4),L(0xdfffe8)); puertaR.position.set(0.85,0,0.1); cabina.add(puertaR);
+const techo=new THREE.Mesh(new THREE.BoxGeometry(3.6,0.3,2.8),K.neon(0x5cff9b,0.5)); techo.position.y=1.85; cabina.add(techo);
+escena.add(cabina);
+let ey=2, evel=0;
+
+/* pasajeros esperando en los pisos (verde = recoger) y bombas (rojo = esquivar) */
+let items=[];
+function nuevoItem(){ const f=Math.floor(Math.random()*PISOS); const y=f*ALTOP+2; const lado=Math.random()<0.5?-1:1; const x=lado*5.2;
+  const bomba=Math.random()<0.3;
+  const g=new THREE.Group();
+  if(bomba){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.7,14,10),L(0x222)); g.add(b); const m=new THREE.Mesh(new THREE.ConeGeometry(0.15,0.4,8),K.neon(0xff3b3b,0.7)); m.position.y=0.8; g.add(m); }
+  else { const p=K.persona({ropa:[0xff9a3c,0x3c9aff,0xd43c9a][Math.floor(Math.random()*3)]}); p.scale.set(0.6,0.6,0.6); p.rotation.y=lado<0?Math.PI/2:-Math.PI/2; g.add(p);
+    const fl=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.5,4),K.neon(0x5cff9b,0.7)); fl.position.y=2.4; g.add(fl); }
+  g.position.set(x,bomba?y+0.3:y-0.4,0.3); escena.add(g);
+  items.push({g,x,y,lado,bomba,vivo:true,vx:-lado*(2.5+Math.random()*2)}); /* caminan hacia el centro */
+}
+
+/* estado */
+let estado="menu", t=0, tiempo=50, puntos=0, recogidos=0, gen=0;
+function pisoActual(){ return Math.round((ey-2)/ALTOP); }
+function hud(){ K.pon("pisoT","🏢 Piso "+(pisoActual()+1)+"/"+PISOS); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("ptsT","🧍 "+recogidos+" · ⭐"+puntos); }
+function limpiar(){ items.forEach(i=>escena.remove(i.g)); items=[]; }
+function empezar(){ limpiar(); estado="jugando"; t=0; tiempo=50; puntos=0; recogidos=0; ey=2; evel=0; gen=0; for(let k=0;k<4;k++) nuevoItem(); hud(); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    /* subir/bajar el elevador */
+    const e=K.ejes(); evel=e.y*10; ey+=evel*dt;
+    ey=Math.max(2,Math.min((PISOS-1)*ALTOP+2,ey));
+    cabina.position.set(0,ey,0.3);
+    /* animar puertas: abiertas si estás quieto en un piso */
+    const quieto=Math.abs(evel)<0.5; const ab=quieto?0.9:0;
+    cabina.children[1].position.x=-0.85-ab; cabina.children[2].position.x=0.85+ab;
+    /* mover items (pasajeros caminan hacia el centro) */
+    gen-=dt; if(gen<=0 && items.length<10){ nuevoItem(); gen=0.8+Math.random(); }
+    items.forEach(it=>{ if(!it.vivo) return; it.x+=it.vx*dt; it.g.position.x=it.x;
+      /* recoger si la cabina está a su altura y puertas abiertas y cerca del centro */
+      if(Math.abs(it.y-ey)<1.8 && Math.abs(it.x)<2.0){
+        it.vivo=false; escena.remove(it.g);
+        if(it.bomba){ puntos=Math.max(0,puntos-5); tiempo=Math.max(0,tiempo-3); K.tono(90,0.3,"sawtooth",0.07,0.4); K.aviso("💣 -3s",'#ff3b5c',1); }
+        else { recogidos++; puntos+=10; if(quieto) puntos+=5; K.tono(900,0.1,"square",0.05,1.3); K.aviso("🧍 +"+(quieto?15:10),'#5cff9b',0.8); K.explota(escena,new V(0,ey,0.5),0x5cff9b,6,3); }
+        hud();
+      }
+      if(Math.abs(it.x)<0.3 || it.x*it.lado>0){ } /* siguió de largo */
+    });
+    items=items.filter(it=>{ if(!it.vivo) return false; if(Math.abs(it.x)>7){ escena.remove(it.g); return false; } return true; });
+    /* cámara */
+    cam.position.set(0,ey,13); cam.lookAt(0,ey,-1);
+    hud();
+  } else { cam.position.set(0,PISOS*ALTOP*0.4+Math.sin(t*0.4)*4+8,15); cam.lookAt(0,PISOS*ALTOP*0.4,-1); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN DEL TURNO!","Subiste "+recogidos+" pasajeros 🧍 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🏢 ELEVADOR 3D",texto:"¡Eres el <b>elevador</b> del rascacielos! 🛗 Sube y baja para <b>recoger a los pasajeros</b> 🧍 cuando llegan al centro. Si paras justo (quieto) ganas <b>bonus</b> ⭐. ¡Pero cuidado con las <b>bombas</b> 💣: te quitan tiempo! Lleva a todos los que puedas en 50 segundos.",
+  teclas:"W/S o ↑/↓ o palanca: subir y bajar el elevador · en el celu: palanca",boton:"🏢 ¡A TRABAJAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
