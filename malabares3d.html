@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Malabares 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a5b");
+const CLAVE="edtu_malabares3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x2a1838,niebla:[30,120],fov:55,lejos:200,amb:0.9,sol:0.9,suelo:0x3a2448});
+K.hud(["agarresT","nivelT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* escenario de circo */
+const piso=new THREE.Mesh(new THREE.CircleGeometry(14,32),L(0x5a3a6a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+for(let i=0;i<24;i++){ const a=i/24*Math.PI*2; const l=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),new THREE.MeshBasicMaterial({color:i%2?0xffd24d:0xff5bd0})); l.position.set(Math.cos(a)*13,0.3,Math.sin(a)*13); escena.add(l); }
+
+/* el malabarista: 2 manos */
+const base=new THREE.Group(); escena.add(base);
+const cuerpo=K.persona({ropa:0xff5bd0,piel:0xf0c080,pantalon:0x5b2d6a}); cuerpo.scale.set(1.3,1.3,1.3); base.add(cuerpo);
+const manoI=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6),L(0xf0c080)); const manoD=manoI.clone();
+manoI.position.set(-1.1,2.2,0.5); manoD.position.set(1.1,2.2,0.5); base.add(manoI,manoD);
+const ALTO_MANO=2.2;
+
+/* pelotas */
+const COL=[0xffd24d,0x6aff9b,0x5bd0ff,0xff5bd0,0xff8a5b];
+let pelotas=[];
+function nueva(x){ const m=new THREE.Mesh(new THREE.SphereGeometry(0.35,12,10),L(COL[pelotas.length%COL.length])); m.position.set(x,ALTO_MANO,0.5); escena.add(m); pelotas.push({m,x,y:ALTO_MANO,z:0.5,vy:0,vx:0,enMano:true,lado:x<0?-1:1}); }
+
+let estado="menu", t=0, agarres=0, nivel=1, vidas=3, G=14, ladoActivo=1;
+function hud(){ K.pon("agarresT","🤹 "+agarres); K.pon("nivelT","Nivel "+nivel+" · "+pelotas.length+" pelotas"); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; agarres=0; nivel=1; vidas=3; G=14; pelotas.forEach(p=>escena.remove(p.m)); pelotas=[];
+  nueva(-1.1); nueva(1.1); nueva(-1.1);
+  /* lanza la primera enseguida */
+  setTimeout(()=>lanzar(pelotas[0]),400);
+  hud(); K.aviso("👆 ¡Clic/ESPACIO cuando la pelota caiga a la mano!",'#ffd24d',3);
+}
+function lanzar(p){ if(!p.enMano) return; p.enMano=false; p.vy=9+nivel*0.4; p.vx=(p.lado>0?-1:1)*(2.2); p.lado*=-1; K.tono(500,0.08,"sine",0.04,1.4); }
+
+/* el jugador atrapa haciendo clic/espacio cuando una pelota está bajando cerca de una mano */
+function intentarAgarrar(){ if(estado!=="jugando") return;
+  let mejor=null, dm=1.3;
+  pelotas.forEach(p=>{ if(p.enMano) return; if(p.vy>0) return; /* solo si va bajando */
+    const manoX=p.lado>0?1.1:-1.1; const d=Math.hypot(p.x-manoX,p.y-ALTO_MANO);
+    if(p.y<ALTO_MANO+1.5 && d<dm){ dm=d; mejor=p; } });
+  if(mejor){ mejor.enMano=true; mejor.x=mejor.lado>0?1.1:-1.1; mejor.y=ALTO_MANO; mejor.vy=0; mejor.vx=0; agarres++;
+    K.tono(800,0.1,"square",0.05,1.3); const perfecto=dm<0.5; if(perfecto){ K.aviso("✨ ¡PERFECTO!",'#6aff9b',0.8); agarres++; } else K.aviso("👏 ¡Bien!",'#ffd24d',0.6);
+    /* re-lanza rápido */
+    setTimeout(()=>lanzar(mejor),250);
+    /* subir de nivel cada 15 agarres → más pelotas */
+    if(agarres>=nivel*15 && pelotas.length<5){ nivel++; nueva(nivel%2?-1.1:1.1); setTimeout(()=>lanzar(pelotas[pelotas.length-1]),500); K.fanfarria(); K.aviso("🎉 ¡Nivel "+nivel+"! +1 pelota",'#6aff9b',1.5); }
+    hud();
+  } else { K.tono(160,0.1,"sine",0.04,0.6); }
+}
+render.domElement.addEventListener("mousedown",intentarAgarrar);
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); intentarAgarrar(); } });
+K.botonTactil("🙌",intentarAgarrar,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    pelotas.forEach(p=>{ if(p.enMano){ p.y=ALTO_MANO; } else { p.vy-=G*dt; p.y+=p.vy*dt; p.x+=p.vx*dt;
+      if(p.y<0.4){ /* se cayó al piso → pierde vida */ p.enMano=true; p.y=ALTO_MANO; p.x=p.lado>0?1.1:-1.1; p.vy=0; p.vx=0; vidas--; K.tono(120,0.3,"sawtooth",0.06,0.4); K.aviso("💔 ¡Se cayó!",'#ff5050',1); hud(); if(vidas<=0) terminar(); else setTimeout(()=>lanzar(p),600); } }
+      p.m.position.set(p.x,p.y,p.z); p.m.rotation.x+=dt*4; });
+    /* manos animadas suben al agarrar */
+    manoI.position.y=ALTO_MANO+Math.sin(t*6)*0.05; manoD.position.y=ALTO_MANO+Math.cos(t*6)*0.05;
+    cam.position.set(0,3.5,11); cam.lookAt(0,2.6,0);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,4,Math.cos(a)*12); cam.lookAt(0,2.5,0); pelotas.forEach((p,i)=>{ p.m.position.set(Math.sin(t*2+i*2)*1.2,2.5+Math.cos(t*3+i)*0.6,0.5); }); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=agarres*10+(nivel-1)*50; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🤹 ¡FIN DEL SHOW!", "Hiciste "+agarres+" malabares · nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🤹 MALABARES 3D",texto:"¡Sé el <b>malabarista</b> del circo! 🎪 Las pelotas vuelan por el aire. Haz <b>clic (o ESPACIO) justo cuando una pelota cae a tu mano</b> para atraparla y relanzarla. Si aciertas en el momento <b>PERFECTO</b> ganas doble. Cada 15 malabares aparece <b>una pelota más</b> ¡hasta 5! No dejes caer ninguna.",
+  teclas:"Clic o ESPACIO: atrapar en el momento justo · en el celu: 🙌",boton:"🤹 ¡AL CIRCO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
