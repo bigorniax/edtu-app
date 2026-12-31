@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Boomerang 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb84d");
+const CLAVE="edtu_boomerang3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xffd9a0,niebla:[60,220],fov:60,lejos:400,amb:0.95,sol:0.9,suelo:0xe0b060});
+K.hud(["tiroT","tiempoT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* desierto */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0xe6b968)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(10,18,12),new THREE.MeshBasicMaterial({color:0xfff0b0,fog:false})); sol.position.set(40,60,-120); escena.add(sol);
+for(let i=0;i<8;i++){ const c=new THREE.Mesh(new THREE.ConeGeometry(2+Math.random()*2,4,7),L(0x3a8a4a)); c.position.set(-40+i*12+Math.random()*6,2,-30-Math.random()*40); escena.add(c); }
+
+/* el lanzador (jugador) al centro-frente */
+const BASE=new V(0,2,14);
+const mano=new THREE.Mesh(new THREE.SphereGeometry(0.6,12,8),L(0xf0c8a0)); mano.position.copy(BASE); escena.add(mano);
+
+/* el boomerang */
+const boom=new THREE.Group();
+const a1=new THREE.Mesh(new THREE.BoxGeometry(2,0.25,0.6),L(0xffb84d)); a1.position.x=0.7; boom.add(a1);
+const a2=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.25,2),L(0xffd28a)); a2.position.z=0.7; boom.add(a2);
+boom.visible=false; escena.add(boom);
+
+/* blancos (globos/latas flotando) y bombas */
+let blancos=[];
+function sembrar(){ blancos.forEach(b=>escena.remove(b.g)); blancos=[];
+  const n=5+Math.floor(Math.random()*3);
+  for(let i=0;i<n;i++){ const bomba=Math.random()<0.25; const g=new THREE.Group();
+    if(bomba){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.8,14,10),L(0x222)); g.add(b); const m=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.5,8),K.neon(0xff3b3b,0.7)); m.position.y=1; g.add(m); }
+    else { const col=[0xff5c7c,0x5cd0ff,0x7ad45c,0xffd12e][i%4]; const b=new THREE.Mesh(new THREE.SphereGeometry(0.9,16,12),K.neon(col,0.3)); g.add(b); const nudo=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.3,6),L(col)); nudo.position.y=-1; g.add(nudo); }
+    const x=(Math.random()-0.5)*26, y=2+Math.random()*7, z=-10-Math.random()*25; g.position.set(x,y,z); escena.add(g);
+    blancos.push({g,x,y,z,bomba,vivo:true,fase:Math.random()*6}); } }
+
+/* estado */
+let estado="menu", t=0, tiros=5, puntos=0, enVuelo=false, boomT=0, salida=new V(), curva=0;
+function vivos(){ return blancos.filter(b=>!b.bomba&&b.vivo).length; }
+function hud(){ K.pon("tiroT","🪃".repeat(Math.max(0,tiros))); K.pon("tiempoT","🎈 "+vivos()); K.pon("ptsT","⭐ "+puntos); }
+function empezar(){ sembrar(); estado="jugando"; t=0; tiros=5; puntos=0; enVuelo=false; hud(); }
+
+/* apuntar con el ratón/dedo (dirección y curva); clic lanza */
+let apX=0, apY=0.3;
+function lanzar(dirX,dirY){ if(enVuelo||estado!=="jugando"||tiros<=0) return; enVuelo=true; boomT=0; tiros--;
+  salida.set(dirX,dirY); curva=dirX*0.8; boom.visible=true; boom.position.copy(BASE); K.tono(400,0.2,"triangle",0.05,1.3); hud(); }
+render.domElement.addEventListener("mousedown",e=>{ const nx=(e.clientX/innerWidth*2-1), ny=(e.clientY/innerHeight*2-1); lanzar(nx*1.4,0.3-ny*0.4); });
+K.botonTactil("🪃",()=>lanzar(apX,apY),null,30,30);
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; if(e.key==="ArrowLeft") apX=Math.max(-1.4,apX-0.2); if(e.key==="ArrowRight") apX=Math.min(1.4,apX+0.2); if(e.key==="ArrowUp") apY=Math.min(0.9,apY+0.1); if(e.key==="ArrowDown") apY=Math.max(0,apY-0.1); if(e.key===" "){ e.preventDefault(); lanzar(apX,apY); } });
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    blancos.forEach(b=>{ if(b.vivo){ b.g.position.y=b.y+Math.sin(t*1.5+b.fase)*0.5; b.g.rotation.y+=dt; } });
+    if(enVuelo){
+      boomT+=dt; boom.rotation.y+=dt*20;
+      /* trayectoria tipo boomerang: va, curva y vuelve (parábola en t) */
+      const T=boomT, dur=2.4; const frac=T/dur;
+      const alcance=22;
+      /* adelante y de vuelta */
+      const fwd=Math.sin(frac*Math.PI)*alcance;      /* 0 → alcance → 0 */
+      const lat=Math.sin(frac*Math.PI*2)*curva*8;    /* curva lateral */
+      const up =Math.sin(frac*Math.PI)*salida.y*6;
+      boom.position.set(BASE.x+salida.x*fwd*0.4+lat, BASE.y+up, BASE.z-fwd);
+      /* golpear blancos */
+      blancos.forEach(b=>{ if(!b.vivo) return; if(boom.position.distanceTo(b.g.position)<1.6){ b.vivo=false; escena.remove(b.g);
+        if(b.bomba){ puntos=Math.max(0,puntos-10); K.tono(90,0.3,"sawtooth",0.07,0.4); K.explota(escena,b.g.position,0xff3b3b,10,5); }
+        else { puntos+=10; K.tono(800,0.12,"square",0.05,1.4); K.explota(escena,b.g.position,0x7ad45c,10,5); } hud(); } });
+      if(frac>=1){ enVuelo=false; boom.visible=false;
+        if(vivos()===0){ puntos+=30+tiros*10; K.aviso("🎉 ¡TODOS! +ronda",'#7ad45c',1.6); K.fanfarria(); setTimeout(()=>{ if(estado==="jugando"){ tiros+=3; sembrar(); hud(); } },1500); }
+        else if(tiros<=0){ terminar(); } }
+    }
+    /* flecha de mira */
+    cam.position.set(0,7,26); cam.lookAt(0,4,-6);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*10,7,24); cam.lookAt(0,4,-6); boom.visible=true; boom.position.set(Math.sin(t*2)*3,4,6); boom.rotation.y+=0.1; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🪃 ¡SE ACABARON LOS TIROS!",puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🪃 BOOMERANG 3D",texto:"¡Lanza el <b>boomerang</b> y revienta todos los <b>globos</b> 🎈! El boomerang va, hace <b>curva</b> y vuelve, así que puedes pegarle a globos de varios lados con un solo tiro. Apunta hacia donde quieras (más a un lado = más curva) y lanza. ¡Cuidado con las <b>bombas</b> 💣! Revienta todos para ganar tiros extra.",
+  teclas:"←/→: dirección y curva · ↑/↓: altura · ESPACIO: lanzar · o clic hacia donde apuntas · en el celu: 🪃",boton:"🪃 ¡A LANZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tornado 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#b0c4de");
+const CLAVE="edtu_tornado3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x6a7585,niebla:[40,150],fov:60,lejos:300,amb:0.7,sol:0.6,suelo:0x4a6a3a});
+K.hud(["tiempoT","tamanoT","ptsT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* campo con pueblo */
+const ARENA=45;
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(ARENA*2,ARENA*2),L(0x5a8a3a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+/* carreteras grises */
+for(let i=-1;i<=1;i++){ const r=new THREE.Mesh(new THREE.PlaneGeometry(4,ARENA*2),L(0x555)); r.rotation.x=-Math.PI/2; r.position.set(i*18,0.02,0); escena.add(r); }
+
+/* el tornado */
+const torn=new THREE.Group(); escena.add(torn);
+const conos=[];
+for(let i=0;i<6;i++){ const r=0.6+i*0.5; const c=new THREE.Mesh(new THREE.CylinderGeometry(r*0.7,r,2.2,16,1,true),new THREE.MeshStandardMaterial({color:0xbcc6d4,transparent:true,opacity:0.5,side:THREE.DoubleSide})); c.position.y=1+i*1.9; torn.add(c); conos.push(c); }
+let tx=0, tz=0, tam=1;
+
+/* cosas destruibles */
+let cosas=[];
+function casa(x,z){ const g=new THREE.Group(); const col=[0xdd8855,0xcccccc,0xaaccdd,0xddcc88][Math.floor(Math.random()*4)];
+  const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(3,2.4,3),L(col)); cuerpo.position.y=1.2; g.add(cuerpo);
+  const techo=new THREE.Mesh(new THREE.ConeGeometry(2.4,1.4,4),L(0x993322)); techo.position.y=3.1; techo.rotation.y=Math.PI/4; g.add(techo);
+  g.position.set(x,0,z); escena.add(g); cosas.push({g,x,z,r:2,tipo:"casa",puntos:10,vuela:false,y:0,vy:0,ang:0}); }
+function auto(x,z){ const g=new THREE.Group(); const col=[0xff3b3b,0x3b8bff,0xffd12e,0x33cc66][Math.floor(Math.random()*4)];
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2,0.7,1.1),L(col))); const t=new THREE.Mesh(new THREE.BoxGeometry(1,0.6,1),L(col)); t.position.y=0.6; g.add(t);
+  g.position.set(x,0.5,z); escena.add(g); cosas.push({g,x,z,r:1.2,tipo:"auto",puntos:5,vuela:false,y:0.5,vy:0,ang:0}); }
+function arbol(x,z){ const g=new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.3,1.4,8).translate(0,0.7,0),L(0x7a5a2a))); const h=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),L(0x3a8a3a)); h.position.y=1.8; g.add(h);
+  g.position.set(x,0,z); escena.add(g); cosas.push({g,x,z,r:1,tipo:"arbol",puntos:3,vuela:false,y:0,vy:0,ang:0}); }
+function sembrar(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[];
+  for(let i=0;i<14;i++) casa((Math.random()-0.5)*ARENA*1.6,(Math.random()-0.5)*ARENA*1.6);
+  for(let i=0;i<14;i++) auto((Math.random()-0.5)*ARENA*1.6,(Math.random()-0.5)*ARENA*1.6);
+  for(let i=0;i<20;i++) arbol((Math.random()-0.5)*ARENA*1.8,(Math.random()-0.5)*ARENA*1.8); }
+
+/* estado */
+let estado="menu", t=0, tiempo=60, puntos=0, destru=0;
+function hud(){ K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("tamanoT","🌪️ x"+tam.toFixed(1)); K.pon("ptsT","💥 "+destru+" · ⭐"+puntos); }
+function empezar(){ sembrar(); estado="jugando"; t=0; tiempo=60; puntos=0; destru=0; tx=0; tz=0; tam=1; torn.scale.set(1,1,1); hud(); }
+
+K.bucle(dt=>{ t+=dt;
+  /* girar el tornado siempre */
+  conos.forEach((c,i)=>{ c.rotation.y+=dt*(6-i*0.5); });
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes(); const v=12+tam*2; tx+=e.x*v*dt; tz-=e.y*v*dt;
+    tx=Math.max(-ARENA,Math.min(ARENA,tx)); tz=Math.max(-ARENA,Math.min(ARENA,tz));
+    torn.position.set(tx,0,tz);
+    /* aspirar/destruir */
+    const radio=2+tam*1.2;
+    cosas.forEach(c=>{ if(c.vuela) return; const d=Math.hypot(c.x-tx,c.z-tz); if(d<radio){ c.vuela=true; c.vy=8+Math.random()*6; c.ang=Math.random()*6;
+      destru++; puntos+=c.puntos; tam=Math.min(4,tam+0.05); torn.scale.set(tam,tam,tam);
+      K.tono(120+Math.random()*100,0.15,"sawtooth",0.05,0.6); hud();
+    } });
+    /* cosas volando en espiral y desapareciendo */
+    cosas.forEach(c=>{ if(!c.vuela) return; c.ang+=dt*8; c.y+=c.vy*dt; c.vy-=2*dt; const rr=Math.max(0,3-c.y*0.1);
+      c.g.position.set(tx+Math.cos(c.ang)*rr, c.y, tz+Math.sin(c.ang)*rr); c.g.rotation.x+=dt*5; c.g.rotation.z+=dt*4; c.g.scale.multiplyScalar(1-dt*0.3);
+      if(c.y>14){ escena.remove(c.g); c.quitar=true; } });
+    cosas=cosas.filter(c=>!c.quitar);
+    if(cosas.filter(c=>!c.vuela).length<6) sembrar2();
+    /* cámara siguiendo */
+    cam.position.set(tx-12,14,tz+16); cam.lookAt(tx,4,tz);
+    hud();
+  } else { const a=t*0.25; cam.position.set(Math.sin(a)*22,14,Math.cos(a)*22); cam.lookAt(0,4,0); }
+  render.render(escena,cam);
+});
+function sembrar2(){ /* añadir algunas cosas nuevas sin borrar las que vuelan */
+  for(let i=0;i<4;i++) casa((Math.random()-0.5)*ARENA*1.8,(Math.random()-0.5)*ARENA*1.8);
+  for(let i=0;i<4;i++) auto((Math.random()-0.5)*ARENA*1.8,(Math.random()-0.5)*ARENA*1.8); }
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🌪️ ¡EL TORNADO SE DISIPÓ!","Destruiste "+destru+" cosas 💥 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🌪️ TORNADO 3D",texto:"¡Eres un <b>tornado</b> gigante! 🌪️ Muévete por el pueblo y <b>arrasa con todo</b>: casas 🏠 (+10), autos 🚗 (+5) y árboles 🌳 (+3). Mientras más destruyes, ¡<b>más grande y poderoso</b> te haces! ¿Cuánto destruyes en 60 segundos?",
+  teclas:"WASD / flechas / palanca: mover el tornado · en el celu: palanca",boton:"🌪️ ¡A ARRASAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

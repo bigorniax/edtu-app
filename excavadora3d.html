@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Excavadora 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffc021");
+const CLAVE="edtu_excavadora3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9ac7e8,niebla:[50,160],fov:58,lejos:300,amb:0.85,sol:0.9,suelo:0x9a7a4a});
+K.hud(["tiempoT","cargaT","ptsT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* obra: suelo de tierra */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(120,120),L(0xa98a5a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(8,18,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-40,60,-70); escena.add(sol);
+
+/* montón de tierra/rocas para cavar (zona a la derecha) */
+let monton=[];
+function sembrarMonton(){ monton.forEach(m=>escena.remove(m.g)); monton=[];
+  for(let i=0;i<24;i++){ const c=[0x8a6a3a,0x9a7a4a,0x6a6a6a,0x7a5a3a][i%4]; const s=0.6+Math.random()*0.5;
+    const b=new THREE.Mesh(new THREE.DodecahedronGeometry(s),L(c));
+    const x=7+Math.random()*5, z=-2+Math.random()*4, y=s; b.position.set(x,y,z); b.rotation.set(Math.random()*3,Math.random()*3,0); escena.add(b);
+    monton.push({g:b,x,y,z,s,tomada:false}); } }
+
+/* camión (zona a la izquierda) donde descargar */
+const camion=new THREE.Group(); camion.position.set(-9,0,0); escena.add(camion);
+camion.add(new THREE.Mesh(new THREE.BoxGeometry(3,1.4,2.4),L(0xdd3b3b)));  /* cabina */
+const tolva=new THREE.Mesh(new THREE.BoxGeometry(4.5,1.6,2.8),L(0x3b5bdd)); tolva.position.set(-3.5,0.3,0); camion.add(tolva);
+[[1.2,-0.7,1.3],[1.2,-0.7,-1.3],[-3,-0.7,1.3],[-3,-0.7,-1.3],[-5,-0.7,1.3],[-5,-0.7,-1.3]].forEach(p=>{ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,0.5,14),L(0x222)); r.rotation.x=Math.PI/2; r.position.set(p[0],p[1],p[2]); camion.add(r); });
+camion.position.y=0.8;
+const ZONA_CAMION=new V(-9-3.5,2,0);
+
+/* la excavadora: base + torreta que gira + brazo articulado + pala */
+const base=new THREE.Group(); base.position.set(0,0,6); escena.add(base);
+base.add(new THREE.Mesh(new THREE.BoxGeometry(3.6,0.8,5),L(0x333))); /* orugas */
+const torre=new THREE.Group(); torre.position.y=0.9; base.add(torre);
+torre.add(new THREE.Mesh(new THREE.BoxGeometry(2.6,1.6,3),L(0xffc021)));  /* cuerpo amarillo */
+const cabina=new THREE.Mesh(new THREE.BoxGeometry(1.4,1.4,1.4),new THREE.MeshStandardMaterial({color:0x224,transparent:true,opacity:0.6})); cabina.position.set(0.4,1.4,0.8); torre.add(cabina);
+/* brazo 1 (sube/baja) desde el frente de la torreta */
+const brazo1=new THREE.Group(); brazo1.position.set(0,1,-1.4); torre.add(brazo1);
+brazo1.add(new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,4).translate(0,0,-2),L(0xffb020)));
+/* brazo 2 (antebrazo) */
+const brazo2=new THREE.Group(); brazo2.position.set(0,0,-4); brazo1.add(brazo2);
+brazo2.add(new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,3).translate(0,0,-1.5),L(0xffc93a)));
+/* pala */
+const pala=new THREE.Group(); pala.position.set(0,0,-3); brazo2.add(pala);
+pala.add(new THREE.Mesh(new THREE.BoxGeometry(1.4,1,0.2).translate(0,-0.4,0),L(0x555)));
+pala.add(new THREE.Mesh(new THREE.BoxGeometry(1.4,0.2,1).translate(0,-0.9,-0.4),L(0x555)));
+/* carga visible dentro de la pala */
+const carga=new THREE.Mesh(new THREE.BoxGeometry(1,0.4,0.7),L(0x8a6a3a)); carga.position.set(0,-0.7,-0.3); carga.visible=false; pala.add(carga);
+
+/* estado */
+let estado="menu", t=0, tiempo=70, puntos=0, cavadas=0;
+let giro=0, alturaBrazo=0.5, cerrada=false, lleno=false;
+function hud(){ K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("cargaT",lleno?"🪨 LLENA":"⛏️ vacía"); K.pon("ptsT","🚚 "+cavadas+" · ⭐"+puntos); }
+function empezar(){ sembrarMonton(); estado="jugando"; t=0; tiempo=70; puntos=0; cavadas=0; giro=0; alturaBrazo=0.5; cerrada=false; lleno=false; carga.visible=false; hud(); }
+
+/* control: izq/der gira la torreta, arriba/abajo sube/baja el brazo, espacio = cavar/soltar */
+function accion(){ if(estado!=="jugando") return;
+  if(!lleno){ /* intentar cavar: la pala debe estar sobre el montón y bajada */
+    if(alturaBrazo<0.35){ /* bajada */ const pm=new V(); pala.getWorldPosition(pm);
+      let agarro=false; monton.forEach(m=>{ if(m.tomada) return; if(Math.hypot(m.x-pm.x,m.z-pm.z)<2.2){ m.tomada=true; m.g.visible=false; agarro=true; } });
+      if(agarro){ lleno=true; carga.visible=true; K.tono(200,0.25,"sawtooth",0.06,0.5); K.aviso("⛏️ ¡Cavaste!",'#ffc021',0.9); }
+      else K.tono(130,0.2,"sawtooth",0.05,0.6);
+      hud();
+    } else K.aviso("Baja el brazo sobre la tierra",'#ffb020',1);
+  } else { /* soltar: debe estar sobre el camión */ const pm=new V(); pala.getWorldPosition(pm);
+    if(Math.hypot(pm.x-ZONA_CAMION.x,pm.z-ZONA_CAMION.z)<3.5){ lleno=false; carga.visible=false; cavadas++; puntos+=10; K.tono(600,0.15,"square",0.05,1.3); K.explota(escena,ZONA_CAMION.clone(),0x8a6a3a,6,3); K.aviso("🚚 +10",'#7ad45c',0.9);
+      if(cavadas%6===0){ /* repone el montón */ sembrarMonton(); }
+      if(monton.every(m=>m.tomada)) sembrarMonton();
+      hud();
+    } else { K.aviso("Lleva la pala al camión 🚚",'#ffb020',1.1); }
+  }
+}
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); accion(); } });
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===0) accion(); });
+K.botonTactil("⛏️",accion,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes(); giro-=e.x*1.4*dt; alturaBrazo=Math.max(0.15,Math.min(1,alturaBrazo+e.y*0.9*dt));
+    torre.rotation.y=giro;
+    brazo1.rotation.x=0.3+alturaBrazo*0.9;     /* sube/baja */
+    brazo2.rotation.x=-0.8-alturaBrazo*0.5;
+    pala.rotation.x=0.5+(lleno?0.3:0);
+    cam.position.set(0,12,22); cam.lookAt(0,1,0);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*16,10,18); cam.lookAt(0,1,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN DE LA JORNADA!","Cargaste "+cavadas+" palas 🚚 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🚜 EXCAVADORA 3D",texto:"¡Maneja la <b>excavadora</b>! 🚜 Gira la torreta y <b>baja la pala</b> sobre el montón de tierra 🪨 para cavar. Cuando la pala esté <b>llena</b>, gírala hacia el <b>camión</b> 🚚 y suéltala ahí para cargarlo. ¡Haz las más cargas posibles en 70 segundos!",
+  teclas:"←/→ o palanca X: girar la torreta · ↑/↓ o palanca Y: subir/bajar el brazo · ESPACIO, clic o ⛏️: cavar / soltar",boton:"🚜 ¡A CAVAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

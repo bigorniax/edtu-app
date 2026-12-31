@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Trampolín 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5ca8");
+const CLAVE="edtu_trampolin3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1030,niebla:[40,160],fov:62,lejos:300,amb:0.75,sol:0.7,suelo:0x2a2040});
+K.hud(["alturaT","vidaT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* columna infinita de trampolines que subimos; el mundo baja al rebotar */
+const trampos=[], estrellas=[];
+const colsT=[0xff5ca8,0x5cd0ff,0xffd12e,0x7ad45c,0xc06ae8];
+function nuevoTrampo(y){ const g=new THREE.Group(); const x=(Math.random()-0.5)*10, z=(Math.random()-0.5)*4;
+  const lona=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,0.3,20),K.neon(colsT[Math.floor(Math.random()*colsT.length)],0.4)); g.add(lona);
+  const aro=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.18,10,24),L(0x444)); aro.rotation.x=Math.PI/2; g.add(aro);
+  [[-1.5,-1.5],[1.5,-1.5],[-1.5,1.5],[1.5,1.5]].forEach(p=>{ const pa=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,1.4,6),L(0x666)); pa.position.set(p[0]*0.7,-0.8,p[1]*0.7); g.add(pa); });
+  g.position.set(x,y,z); escena.add(g); trampos.push({g,x,y,z,r:1.6,toco:0}); return {x,y,z}; }
+function nuevaEstrella(y){ const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.5),K.neon(0xffd12e,0.7)); const x=(Math.random()-0.5)*10;
+  m.position.set(x,y,(Math.random()-0.5)*4); escena.add(m); estrellas.push({g:m,x,y,vivo:true}); }
+
+/* el saltarín */
+const heroe=K.persona({ropa:0xff5ca8,piel:0xf0c8a0,pantalon:0x3355cc}); escena.add(heroe);
+let hx=0, hz=0, hy=4, vy=0, world=0;   /* world = cuánto ha subido el mundo (para medir altura) */
+
+/* estado */
+let estado="menu", t=0, vida=3, puntos=0, maxAlt=0, giro=0;
+function hud(){ K.pon("alturaT","🔼 "+Math.floor(maxAlt)+" m"); K.pon("vidaT","❤️".repeat(Math.max(0,vida))); K.pon("ptsT","⭐ "+puntos); }
+function limpiar(){ trampos.forEach(t=>escena.remove(t.g)); estrellas.forEach(e=>escena.remove(e.g)); trampos.length=0; estrellas.length=0; }
+function empezar(){ limpiar(); estado="jugando"; t=0; vida=3; puntos=0; maxAlt=0; world=0; hx=0; hz=0; hy=4; vy=9; giro=0;
+  nuevoTrampo(0); for(let y=5;y<70;y+=5+Math.random()*3){ nuevoTrampo(y); if(Math.random()<0.5) nuevaEstrella(y+2); } hud(); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    /* control lateral en el aire */
+    const e=K.ejes(); hx+=e.x*9*dt; hz-=e.y*6*dt; hx=Math.max(-6,Math.min(6,hx)); hz=Math.max(-3,Math.min(3,hz));
+    /* gravedad */
+    vy-=20*dt; hy+=vy*dt;
+    /* piruetas al subir */
+    if(vy>0){ giro+=dt*6; } heroe.rotation.x=giro*(vy>0?1:0.3);
+    /* rebote en trampolines (cuando bajas y tocas uno) */
+    if(vy<0){ trampos.forEach(tr=>{ if(Math.abs(hy-(tr.y))<0.8 && Math.hypot(hx-tr.x,hz-tr.z)<tr.r){
+      vy=15+Math.min(8,maxAlt*0.03); /* rebota más fuerte mientras más alto */ tr.toco=1; giro=0; heroe.rotation.x=0;
+      K.tono(500,0.12,"square",0.05,1.4); puntos+=2; hud();
+    } }); }
+    trampos.forEach(tr=>{ if(tr.toco>0){ tr.toco-=dt*3; tr.g.scale.y=1-Math.max(0,tr.toco)*0.4; } });
+    /* subir el "mundo" para seguir al héroe (cámara fija en altura, el mundo baja) */
+    const objetivo=hy-4; if(objetivo>world){ const sube=objetivo-world; world=objetivo;
+      trampos.forEach(tr=>{ tr.y-=sube; tr.g.position.y=tr.y; }); estrellas.forEach(es=>{ es.y-=sube; es.g.position.y=es.y; }); hy-=sube; }
+    maxAlt=Math.max(maxAlt, world+hy);
+    /* generar más arriba */
+    const masAlto=trampos.reduce((a,tr)=>Math.max(a,tr.y),0);
+    if(masAlto<60){ const ny=masAlto+5+Math.random()*3; nuevoTrampo(ny); if(Math.random()<0.5) nuevaEstrella(ny+2); }
+    /* reciclar los que quedaron muy abajo */
+    for(let i=trampos.length-1;i>=0;i--){ if(trampos[i].y<-15){ escena.remove(trampos[i].g); trampos.splice(i,1); } }
+    /* estrellas */
+    estrellas.forEach(es=>{ if(!es.vivo) return; es.g.rotation.y+=dt*3; if(Math.abs(es.y-hy)<1.1 && Math.hypot(es.x-hx,0)<1.3){ es.vivo=false; escena.remove(es.g); puntos+=15; K.tono(1000,0.12,"square",0.05,1.4); K.explota(escena,new V(es.x,es.y,0),0xffd12e,8,4); hud(); } });
+    for(let i=estrellas.length-1;i>=0;i--){ if(!estrellas[i].vivo||estrellas[i].y<-15){ if(estrellas[i].g.parent) escena.remove(estrellas[i].g); estrellas.splice(i,1); } }
+    /* caíste por debajo de todos los trampolines */
+    if(hy<-6){ vida--; K.tono(100,0.4,"sawtooth",0.07,0.4); if(vida<=0) terminar(); else { hy=4; vy=10; /* rebote de gracia */ const cerca=trampos.reduce((a,tr)=>tr.y>a.y?tr:a,{y:-99,x:0,z:0}); hx=cerca.x; hz=cerca.z; } hud(); }
+    heroe.position.set(hx,hy,hz);
+    /* cámara */
+    cam.position.set(hx*0.5,4,13); cam.lookAt(hx*0.3,3,0);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*8,4,12); cam.lookAt(0,3,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const m=Math.floor(maxAlt); const nuevo=m>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,m);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🤸 ¡TE CAÍSTE!","Saltaste "+m+" m de alto 🔼 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)+" m"),600); }
+
+K.pantallas({titulo:"🤸 TRAMPOLÍN 3D",texto:"¡<b>Rebota</b> en los trampolines y sube lo más <b>alto</b> que puedas! 🔼 Muévete en el aire para caer en el siguiente trampolín 🟣 y <b>recoge estrellas</b> ⭐. ¡Mientras más alto, más fuerte rebotas y más piruetas haces! No te caigas al vacío. Tienes 3 vidas ❤️.",
+  teclas:"A/D o ←/→ o palanca: moverte en el aire · W/S: adelante/atrás · en el celu: palanca",boton:"🤸 ¡A SALTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>
