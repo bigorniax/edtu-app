@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Ratón y Queso 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_raton3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1420,niebla:[40,150],fov:60,lejos:200,amb:0.9,sol:1,suelo:0x3a2f28});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["quesosT","totalT","vidasT"],["acento","","rojo"]);
+
+/* cocina: piso de baldosas y muebles */
+const R=26;
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(R*2,R*2),L(0x5a4a3a)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const grid=new THREE.GridHelper(R*2,16,0x6a5a4a,0x4a3a2a); grid.position.y=0.02; escena.add(grid);
+/* muebles como cajas (obstáculos) */
+let muebles=[]; for(let i=0;i<8;i++){ const w=3+Math.random()*4, d=3+Math.random()*4; const m=new THREE.Mesh(new THREE.BoxGeometry(w,3,d),L([0x8a6a4a,0x6a8a9a,0xaa5a5a][i%3])); m.position.set((Math.random()-0.5)*R*1.5,1.5,(Math.random()-0.5)*R*1.5); escena.add(m); muebles.push({m,w,d}); }
+
+/* el ratón */
+const raton=new THREE.Group();
+const cuerpoR=new THREE.Mesh(new THREE.SphereGeometry(0.6,12,8),L(0x9a9aaa)); cuerpoR.scale.set(1,0.8,1.3); cuerpoR.position.y=0.5; raton.add(cuerpoR);
+const cabR=new THREE.Mesh(new THREE.SphereGeometry(0.4,10,8),L(0xaaaaba)); cabR.position.set(0,0.6,0.7); raton.add(cabR);
+[-0.25,0.25].forEach(x=>{ const or=new THREE.Mesh(new THREE.CircleGeometry(0.3,12),L(0xffb0c0)); or.position.set(x,1,0.7); raton.add(or); });
+const colaR=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.03,1.2,5).rotateX(1.2),L(0xffb0c0)); colaR.position.set(0,0.4,-1); raton.add(colaR);
+escena.add(raton); let rx=0,rz=0, rdir=0;
+
+/* el gato (persigue) */
+const gato=new THREE.Group();
+const cuerpoG=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),L(0xffa040)); cuerpoG.scale.set(1,0.9,1.4); cuerpoG.position.y=0.9; gato.add(cuerpoG);
+const cabG=new THREE.Mesh(new THREE.SphereGeometry(0.7,10,8),L(0xffa040)); cabG.position.set(0,1.2,1.1); gato.add(cabG);
+[-0.4,0.4].forEach(x=>{ const or=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.5,4),L(0xffa040)); or.position.set(x,1.9,1.1); gato.add(or); const oj=new THREE.Mesh(new THREE.SphereGeometry(0.12,6,6),L(0x6aff40)); oj.position.set(x*0.4,1.3,1.6); gato.add(oj); });
+escena.add(gato); let gx=R-4,gz=R-4;
+
+/* quesos */
+let quesos=[];
+function ponQuesos(){ quesos.forEach(q=>escena.remove(q.g)); quesos=[]; for(let i=0;i<8;i++){ const g=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,0.5,3),L(0xffd040)); for(let k=0;k<3;k++){ const h=new THREE.Mesh(new THREE.SphereGeometry(0.1,6,5),L(0xd0a020)); h.position.set((Math.random()-0.5)*0.6,0,(Math.random()-0.5)*0.4); g.add(h); } g.position.set((Math.random()-0.5)*R*1.7,0.5,(Math.random()-0.5)*R*1.7); g.rotation.y=Math.random()*3; escena.add(g); quesos.push({g,tomado:false}); } }
+
+let estado="menu", t=0, comidos=0, total=8, vidas=3, fase=0;
+function hud(){ K.pon("quesosT","🧀 "+comidos); K.pon("totalT","faltan "+(quesos.filter(q=>!q.tomado).length)); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; comidos=0; vidas=3; rx=0;rz=0; gx=R-4;gz=R-4; ponQuesos(); hud(); K.aviso("🐭 ¡Roba todos los quesos antes de que el gato te atrape! WASD/flechas",'#ffd24d',3.5); }
+
+function noChoca(x,z){ for(const mu of muebles){ if(Math.abs(x-mu.m.position.x)<mu.w/2+0.6 && Math.abs(z-mu.m.position.z)<mu.d/2+0.6) return false; } return true; }
+
+K.bucle(dt=>{ t+=dt; fase+=dt;
+  if(estado==="jugando"){
+    const e=K.ejes(); const nx=rx+e.x*12*dt, nz=rz-e.y*12*dt; const lim=R-1;
+    if(noChoca(nx,rz) && Math.abs(nx)<lim) rx=nx; if(noChoca(rx,nz) && Math.abs(nz)<lim) rz=nz;
+    raton.position.set(rx,0,rz); if(Math.abs(e.x)+Math.abs(e.y)>0.1){ rdir=Math.atan2(e.x,-e.y); raton.rotation.y=rdir; raton.position.y=Math.abs(Math.sin(fase*12))*0.1; }
+    /* gato persigue (un poco más lento, pero acelera) */
+    const dx=rx-gx, dz=rz-gz, d=Math.hypot(dx,dz)||1; const vg=7.5+comidos*0.4; let ngx=gx+dx/d*vg*dt, ngz=gz+dz/d*vg*dt;
+    if(!noChoca(ngx,gz)) ngx=gx; if(!noChoca(gx,ngz)) ngz=gz; gx=ngx; gz=ngz;
+    gato.position.set(gx,0,gz); gato.rotation.y=Math.atan2(dx,dz); gato.position.y=Math.abs(Math.sin(t*8))*0.15;
+    /* ¿el gato te atrapa? */
+    if(Math.hypot(rx-gx,rz-gz)<1.6){ vidas--; K.tono(150,0.3,"sawtooth",0.06,0.4); K.explota(escena,new V(rx,1,rz),0xffa040,12,5); K.aviso("😼 ¡Te pilló! Corre",'#ff5050',1.2); rx=0;rz=0; gx=R-4;gz=R-4; hud(); if(vidas<=0) terminar(); }
+    /* comer quesos */
+    quesos.forEach(q=>{ if(!q.tomado){ q.g.rotation.y+=dt; if(Math.hypot(rx-q.g.position.x,rz-q.g.position.z)<1.2){ q.tomado=true; q.g.visible=false; comidos++; K.tono(700,0.1,"square",0.05,1.3); K.explota(escena,q.g.position,0xffd040,6,3); K.aviso("🧀 ¡Ñam! +1",'#6aff9b',0.6); hud(); if(comidos>=total) terminar(true); } } });
+    /* cámara aérea siguiendo al ratón */
+    cam.position.set(rx,20,rz+14); cam.lookAt(rx,0,rz);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*28,22,Math.cos(a)*28); cam.lookAt(0,0,0); raton.position.set(Math.sin(t*2)*4,0,Math.cos(t*2)*4); raton.rotation.y=-t*2+Math.PI/2; gato.position.set(Math.sin(t*2-1)*6,0,Math.cos(t*2-1)*6); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const puntos=comidos*20+(gano?100:0)+vidas*20; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡RATÓN GANADOR!":"😼 ¡EL GATO GANÓ!", "Robaste "+comidos+" quesos 🧀 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐭 RATÓN Y QUESO 3D",texto:"¡Eres un <b>ratón</b> hambriento en la cocina! 🧀 <b>Roba todos los quesos</b> que están repartidos por el suelo... ¡pero un <b>gato</b> 😼 te persigue sin parar! Corre, escóndete detrás de los <b>muebles</b> y sé más rápido que él. Cada queso que robas hace al gato un poco más veloz. ¡Junta los 8 quesos sin que te atrape (3 vidas)!",
+  teclas:"WASD o flechas (o joystick): correr · usa los muebles para esquivar · en el celu: palanca",boton:"🐭 ¡A ROBAR QUESO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
