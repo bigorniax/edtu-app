@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Estaciona el Auto 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_estacionar3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1e2a,niebla:[60,250],fov:60,lejos:300,amb:0.95,sol:1,suelo:0x33363e});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["nivelT","golpesT","tiempoT"],["acento","rojo",""]);
+
+/* estacionamiento */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(120,120),L(0x3a3d46)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+
+function auto(c){ const g=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(2.2,1,4.4),L(c)); cuerpo.position.y=0.7; g.add(cuerpo); const techo=new THREE.Mesh(new THREE.BoxGeometry(2,0.8,2.2),L(c)); techo.position.set(0,1.5,-0.2); g.add(techo); const vid=new THREE.Mesh(new THREE.BoxGeometry(2.02,0.6,2),L(0x90c0e0)); vid.position.set(0,1.5,-0.2); g.add(vid);
+  [[-1.1,1.4],[1.1,1.4],[-1.1,-1.4],[1.1,-1.4]].forEach(p=>{ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.4,12).rotateZ(Math.PI/2),L(0x111)); r.position.set(p[0],0.5,p[1]); g.add(r); }); return g; }
+
+/* el auto del jugador */
+const miAuto=auto(0x5bd0ff); escena.add(miAuto);
+/* faros */
+[[-0.6,2.2],[0.6,2.2]].forEach(p=>{ const f=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),new THREE.MeshBasicMaterial({color:0xffffee})); f.position.set(p[0],0.7,p[1]); miAuto.add(f); });
+
+let obstaculos=[], hueco=null, conos=[];
+function armaNivel(n){ obstaculos.forEach(o=>escena.remove(o.g)); obstaculos=[]; conos.forEach(c=>escena.remove(c)); conos=[];
+  /* fila de autos estacionados con un hueco */
+  const total=6, huecoIdx=2+Math.floor(Math.random()*2); const z=-10;
+  for(let i=0;i<total;i++){ const x=-((total-1)*3)/2+i*3; if(i===huecoIdx){ hueco={x,z,ancho:2.6,largo:4.6};
+      /* marcas del hueco */ const marca=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.02,4.6),new THREE.MeshBasicMaterial({color:0x6aff9b,transparent:true,opacity:0.35})); marca.position.set(x,0.02,z); escena.add(marca); conos.push(marca); continue; }
+    const g=auto([0xff5050,0xffd24d,0xff8a5b,0x9aa0a8,0x6a6a8a][i%5]); g.position.set(x,0,z); g.rotation.y=0; escena.add(g); obstaculos.push({g,x,z,w:2.4,l:4.6}); }
+  /* en niveles altos, hueco más apretado y en paralelo */
+  if(n>=3){ hueco.ancho=2.4; }
+}
+
+let estado="menu", t=0, nivel=1, golpes=0, tiempo=0, cx=0,cz=14, ang=0, vel=0, giro=0;
+function hud(){ K.pon("nivelT","🅿️ Nivel "+nivel); K.pon("golpesT","💥 "+golpes); K.pon("tiempoT","⏱️ "+tiempo.toFixed(1)); }
+function empezar(){ estado="jugando"; t=0; nivel=1; golpes=0; tiempo=0; cx=0;cz=14; ang=Math.PI; vel=0; armaNivel(1); hud(); K.aviso("🅿️ Estaciona en el hueco VERDE. ↑↓ marcha, ←→ volante",'#6aff9b',3.5); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo+=dt;
+    const e=K.ejes();
+    vel+=e.y*8*dt; vel*=0.9; vel=Math.max(-6,Math.min(8,vel));
+    if(Math.abs(vel)>0.2) ang-=e.x*1.6*dt*(vel>0?1:-1);
+    const nx=cx+Math.sin(ang)*vel*dt, nz=cz+Math.cos(ang)*vel*dt;
+    /* colisión con otros autos */
+    let choco=false; obstaculos.forEach(o=>{ if(Math.abs(nx-o.x)<(1.1+1.2) && Math.abs(nz-o.z)<(2.2+1.2)){ choco=true; } });
+    /* límites */
+    if(Math.abs(nx)>55||Math.abs(nz)>55) choco=true;
+    if(choco){ if(Math.abs(vel)>2){ golpes++; K.tono(140,0.2,"sawtooth",0.06,0.4); K.aviso("💥 ¡Cuidado!",'#ff5050',1); hud(); } vel=-vel*0.3; }
+    else { cx=nx; cz=nz; }
+    miAuto.position.set(cx,0,cz); miAuto.rotation.y=ang;
+    /* luces de freno / marcha atrás */
+    /* ¿estacionado bien? dentro del hueco, lento y bien alineado */
+    if(hueco){ const dentro=Math.abs(cx-hueco.x)<0.8 && Math.abs(cz-hueco.z)<1.2; const alineado=Math.abs(((ang%Math.PI)+Math.PI)%Math.PI)<0.3 || Math.abs(((ang%Math.PI)+Math.PI)%Math.PI-Math.PI)<0.3; const lento=Math.abs(vel)<0.5;
+      if(dentro&&alineado&&lento){ nivel++; K.fanfarria(); K.explota(escena,new V(cx,1,cz),0x6aff9b,16,5); if(nivel>5){ terminar(true); } else { K.aviso("🎉 ¡Bien estacionado! Nivel "+nivel,'#6aff9b',1.5); cx=0;cz=14;ang=Math.PI;vel=0; armaNivel(nivel); hud(); } } }
+    hud();
+    /* cámara aérea inclinada */
+    cam.position.set(cx*0.2,22,cz+16); cam.lookAt(cx*0.3,0,cz-6);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*22,18,Math.cos(a)*22); cam.lookAt(0,0,-4); miAuto.position.set(Math.sin(t)*2,0,10); miAuto.rotation.y=Math.PI+Math.sin(t*0.5)*0.3; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const puntos=gano?Math.max(100,1000-golpes*50-Math.floor(tiempo*5)):(nivel-1)*100; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡MAESTRO DEL VOLANTE!":"🅿️ ¡FIN!", gano?("¡5 niveles con "+golpes+" golpes! "+puntos+" puntos · récord "+K.leer(CLAVE)):("Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE))),700); }
+
+K.pantallas({titulo:"🅿️ ESTACIONA EL AUTO 3D",texto:"¡Demuestra que sabes <b>estacionar</b>! Maneja tu auto celeste 🚗 con <b>↑ para avanzar</b>, <b>↓ para retroceder</b> y <b>← → para el volante</b>. Mete el auto en el <b>hueco verde</b> entre los otros autos, bien <b>derecho y despacio</b>. ¡Cuidado con chocar! 5 niveles cada vez con el hueco más apretado.",
+  teclas:"↑ avanzar · ↓ retroceder · ← → volante (o joystick) · despacio y derecho · en el celu: palanca",boton:"🅿️ ¡A ESTACIONAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
