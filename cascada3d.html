@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Rápidos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#3cd0ff");
+const CLAVE="edtu_cascada3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9fd0ff,niebla:[40,160],fov:66,lejos:300,amb:0.9,sol:0.85,suelo:0x2a6a8a});
+K.hud(["distT","vidaT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* río que serpentea (hacia -z), rodeado de orillas verdes */
+const RIO=6;
+function curvaX(z){ return Math.sin(z*0.02)*6; }
+const matAgua=new THREE.MeshStandardMaterial({color:0x3aa8d8,roughness:0.2,transparent:true,opacity:0.92});
+const tramos=[];
+for(let i=0;i<40;i++){ const z=-i*8; const x=curvaX(z);
+  const agua=new THREE.Mesh(new THREE.BoxGeometry(RIO*2,0.3,8),matAgua); agua.position.set(x,0,z); escena.add(agua);
+  [-1,1].forEach(s=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(8,1.5,8),L(0x4a8a3a)); o.position.set(x+s*(RIO+4),0.4,z); escena.add(o); tramos.push(o); });
+  tramos.push(agua); }
+const sol=new THREE.Mesh(new THREE.SphereGeometry(7,16,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-30,40,-80); escena.add(sol);
+
+/* kayak */
+const kayak=new THREE.Group();
+const casco=new THREE.Mesh(new THREE.SphereGeometry(0.8,12,8),L(0xffd12e)); casco.scale.set(0.7,0.4,1.8); kayak.add(casco);
+const rem=K.persona({ropa:0xff5c3c,piel:0xf0c8a0}); rem.scale.set(0.5,0.5,0.5); rem.position.y=0.3; rem.rotation.y=Math.PI; kayak.add(rem);
+const remo=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.1,0.15),L(0x8a5a2a)); remo.position.y=0.6; kayak.add(remo);
+escena.add(kayak);
+let kx=0, ky=0;
+
+/* obstáculos: rocas, remolinos (slow), estrellas/burbujas (puntos) */
+let cosas=[];
+function nueva(z){ const carril=(Math.random()-0.5)*(RIO*1.5); const cx=curvaX(z); const r=Math.random();
+  if(r<0.45){ const m=new THREE.Mesh(new THREE.DodecahedronGeometry(0.9),L(0x888)); m.position.set(cx+carril,0.5,z); escena.add(m); cosas.push({g:m,x:cx+carril,z,tipo:"roca",r:1.2,vivo:true}); }
+  else if(r<0.75){ const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.5),K.neon(0xffd12e,0.6)); m.position.set(cx+carril,1,z); escena.add(m); cosas.push({g:m,x:cx+carril,z,tipo:"oro",r:0.8,vivo:true}); }
+  else { const m=new THREE.Mesh(new THREE.TorusGeometry(1,0.3,8,16),new THREE.MeshStandardMaterial({color:0x7fd0ff,transparent:true,opacity:0.6})); m.rotation.x=Math.PI/2; m.position.set(cx+carril,0.3,z); escena.add(m); cosas.push({g:m,x:cx+carril,z,tipo:"remolino",r:1.3,vivo:true}); } }
+
+/* estado */
+let estado="menu", t=0, dist=0, vel=16, vida=3, puntos=0, parp=0, lento=0;
+function hud(){ K.pon("distT","🏁 "+Math.floor(dist)+" m"); K.pon("vidaT","❤️".repeat(Math.max(0,vida))); K.pon("ptsT","✨ "+puntos); }
+function limpiar(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[]; }
+function empezar(){ limpiar(); estado="jugando"; t=0; dist=0; vel=16; vida=3; puntos=0; kx=0; parp=0; lento=0; for(let z=-30;z>-200;z-=10) nueva(z); hud(); }
+function golpe(){ vida--; parp=1; K.tono(120,0.3,"sawtooth",0.07,0.4); hud(); if(vida<=0) terminar(); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    const velReal=vel*(lento>0?0.4:1); lento=Math.max(0,lento-dt);
+    vel=Math.min(30,vel+dt*0.5); const dz=velReal*dt; dist+=velReal*dt;
+    const e=K.ejes(); kx+=e.x*10*dt;
+    const cx=curvaX(0); const lim=RIO-0.8; kx=Math.max(cx-lim,Math.min(cx+lim,kx));
+    /* mover mundo */
+    tramos.forEach(tr=>{ tr.position.z+=dz; if(tr.position.z>10){ tr.position.z-=40*8; tr.position.x=curvaX(tr.position.z)+(tr.geometry.parameters.width>10?0:0); } });
+    cosas.forEach(c=>{ c.z+=dz; c.g.position.z=c.z; if(c.tipo==="oro") c.g.rotation.y+=dt*3; if(c.tipo==="remolino") c.g.rotation.z+=dt*4; });
+    cosas=cosas.filter(c=>{ if(c.z>10){ escena.remove(c.g); return false; } return true; });
+    if(cosas.length<16) nueva(-200-Math.random()*20);
+    /* kayak */
+    kayak.position.set(kx,0.2+Math.sin(t*4)*0.08,0); kayak.rotation.z=-e.x*0.3; kayak.rotation.y=(curvaX(-6)-curvaX(0))*0.05;
+    remo.rotation.z=Math.sin(t*8)*0.5;
+    /* colisiones */
+    cosas.forEach(c=>{ if(!c.vivo) return; if(Math.abs(c.z)<1.2 && Math.abs(c.x-kx)<c.r+0.7){
+      if(c.tipo==="oro"){ c.vivo=false; escena.remove(c.g); puntos+=5; K.tono(900,0.08,"square",0.05,1.3); hud(); }
+      else if(c.tipo==="remolino"){ c.vivo=false; escena.remove(c.g); lento=1.2; K.tono(200,0.3,"sawtooth",0.05,0.6); K.aviso("🌀 ¡Remolino!",'#7fd0ff',0.9); }
+      else { c.vivo=false; escena.remove(c.g); golpe(); } } });
+    if(parp>0){ parp-=dt; kayak.visible=Math.floor(t*20)%2===0; } else kayak.visible=true;
+    cam.position.set(curvaX(8)*0.4+kx*0.3,5,10); cam.lookAt(kx*0.4,0.5,-8);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*8,5,10); cam.lookAt(0,0.5,-6); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; kayak.visible=true; const m=Math.floor(dist); const nuevo=m>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,m);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🛶 ¡VOLCASTE!","Bajaste "+m+" m 🏁 · "+puntos+" ✨ · récord "+K.leer(CLAVE)+" m"),600); }
+
+K.pantallas({titulo:"🛶 RÁPIDOS 3D",texto:"¡Baja los <b>rápidos del río</b> en tu kayak! 🛶 Muévete de lado para <b>esquivar las rocas</b> 🪨 y los <b>remolinos</b> 🌀 (te frenan), y recoge las <b>joyas</b> ✨ del agua. ¡El río serpentea y vas cada vez más rápido! Tienes 3 vidas ❤️.",
+  teclas:"A/D o flechas o palanca: remar de lado · en el celu: palanca o arrastra",boton:"🛶 ¡AL RÍO!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>

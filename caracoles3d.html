@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Carrera de Caracoles 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#9bff6a");
+const CLAVE="edtu_caracoles3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xbfe8ff,niebla:[50,200],fov:58,lejos:300,amb:0.95,sol:0.9,suelo:0x6abf4a});
+K.hud(["posT","turboT","ptsT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* jardín: pista de tierra con 4 carriles, hojas */
+const META=120;
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(30,META+60),L(0x74c452)); piso.rotation.x=-Math.PI/2; piso.position.z=-META/2; escena.add(piso);
+for(let c=0;c<4;c++){ const carr=new THREE.Mesh(new THREE.PlaneGeometry(4,META+40),L(0xb08a5a)); carr.rotation.x=-Math.PI/2; carr.position.set((c-1.5)*5,0.02,-META/2); escena.add(carr); }
+/* línea de meta */
+const meta=new THREE.Mesh(new THREE.PlaneGeometry(22,2),L(0xffffff)); meta.rotation.x=-Math.PI/2; meta.position.set(0,0.05,-META); escena.add(meta);
+for(let i=0;i<11;i++){ const q=new THREE.Mesh(new THREE.PlaneGeometry(1,1),L(i%2?0x111:0xfff)); q.rotation.x=-Math.PI/2; q.position.set(-10+i*2,0.06,-META); escena.add(q); }
+const sol=new THREE.Mesh(new THREE.SphereGeometry(7,16,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-30,40,-60); escena.add(sol);
+
+/* 4 caracoles (0 = jugador) */
+const cols=[0xff5c7c,0x5c9cff,0xffd12e,0xb06aff];
+const caracoles=[];
+function hacerCaracol(c){ const g=new THREE.Group();
+  const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(0.7,14,10),L(0xd0b090)); cuerpo.scale.set(1.6,0.6,0.9); cuerpo.position.z=0.4; g.add(cuerpo);
+  const concha=new THREE.Mesh(new THREE.SphereGeometry(0.85,16,12),K.neon(c,0.25)); g.add(concha);
+  const esp=new THREE.Mesh(new THREE.TorusGeometry(0.5,0.18,8,16),L(c)); esp.position.x=0.05; g.add(esp);
+  [-0.2,0.2].forEach(x=>{ const t=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.6,6),L(0xd0b090)); t.position.set(x,0.5,1); t.rotation.x=0.3; g.add(t); const o=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,6),new THREE.MeshBasicMaterial({color:0x111})); o.position.set(x,0.75,1.15); g.add(o); });
+  return g; }
+function colocar(){ caracoles.length=0; for(let i=0;i<4;i++){ const g=hacerCaracol(cols[i]); g.position.set((i-1.5)*5,0.5,0); escena.add(g); caracoles.push({g,z:0,vel:0,base:1.3+Math.random()*0.6,boost:0,x:(i-1.5)*5,metio:false}); } }
+
+/* estado */
+let estado="menu", t=0, turbo=0, puntos=0, ritmo=0;
+function hud(){ const orden=[...caracoles].sort((a,b)=>b.z-a.z); const pos=orden.indexOf(caracoles[0])+1;
+  K.pon("posT","🏁 "+pos+"º/4"); K.pon("turboT","⚡ "+Math.floor(turbo)); K.pon("ptsT","🐌 "+Math.floor(-caracoles[0].z)+"/"+META+"m"); }
+function empezar(){ colocar(); estado="jugando"; t=0; turbo=0; puntos=0; ritmo=0; hud(); }
+
+/* el jugador acelera alternando / dando clics rítmicos */
+function acelera(){ if(estado!=="jugando") return; turbo=Math.min(100,turbo+9); caracoles[0].boost=Math.min(3,caracoles[0].boost+0.6); K.tono(400+turbo*4,0.06,"square",0.04); }
+addEventListener("keydown",e=>{ if((e.key===" "||e.key==="ArrowUp"||e.key==="w"||e.key==="d")&&estado==="jugando"){ e.preventDefault(); acelera(); } });
+render.domElement.addEventListener("mousedown",acelera);
+K.botonTactil("⚡",acelera,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    caracoles.forEach((c,i)=>{
+      if(i===0){ c.boost=Math.max(0,c.boost-dt*1.2); turbo=Math.max(0,turbo-dt*18); c.vel=1.2+c.boost*2.4; }
+      else { /* IA: velocidad base con pequeñas ráfagas */ c.vel=c.base+Math.sin(t*2+i)*0.5+Math.random()*0.3; }
+      c.z-=c.vel*dt*3; c.g.position.z=c.z; c.g.position.y=0.5+Math.abs(Math.sin(t*5+i))*0.05;
+      if(c.z<=-META && !c.metio){ c.metio=true;
+        if(i===0){ /* ganaste o posición */ const orden=[...caracoles].filter(x=>x.metio).length; terminar(orden); }
+      }
+    });
+    /* cámara detrás del jugador */
+    const j=caracoles[0]; cam.position.set(j.x*0.3,5,j.z+10); cam.lookAt(j.x*0.2,0.5,j.z-6);
+    hud();
+    /* ¿todos llegaron o el jugador llegó? ya manejado */
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*8,5,10); cam.lookAt(0,0.5,-4); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(pos){ if(estado!=="jugando") return; estado="fin";
+  /* calcular puesto real por z */
+  const orden=[...caracoles].sort((a,b)=>a.z-b.z); const puesto=orden.indexOf(caracoles[0])+1;
+  puntos=Math.max(0,(5-puesto))*25+Math.floor(turbo);
+  const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  const msg=puesto===1?"🥇 ¡GANASTE LA CARRERA!":puesto===2?"🥈 ¡2º lugar!":puesto===3?"🥉 ¡3º lugar!":"🐌 4º lugar";
+  setTimeout(()=>K.finJuego(nuevo&&puesto===1?"🏆 ¡RÉCORD Y VICTORIA!":msg,"Puesto "+puesto+"/4 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐌 CARRERA DE CARACOLES 3D",texto:"¡Gana la <b>carrera de caracoles</b>! 🐌 Tu caracol (el rosado) acelera cada vez que <b>aprietas</b>: dale golpecitos rápidos y rítmicos para llenar el <b>turbo</b> ⚡ y adelantar a los otros 3 caracoles. ¡El primero en cruzar la meta 🏁 gana!",
+  teclas:"ESPACIO / W / ↑ / D / clic / botón A: acelerar (apretar rápido) · en el celu: ⚡",boton:"🐌 ¡A CORRER!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

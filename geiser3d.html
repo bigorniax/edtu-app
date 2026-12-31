@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Géiser 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#45e0ff");
+const CLAVE="edtu_geiser3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x2a3550,niebla:[30,120],fov:62,lejos:250,amb:0.75,sol:0.7,suelo:0x3a4a2a});
+K.hud(["alturaT","vidaT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* paredes de un cañón que subimos con los géiseres */
+const PARED=7;
+const matRoca=new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1});
+const rocas=[];
+for(let i=0;i<30;i++){ const y=i*6; [-1,1].forEach(s=>{ const r=new THREE.Mesh(new THREE.BoxGeometry(3,6,8),matRoca); r.position.set(s*PARED,y,0); escena.add(r); rocas.push(r); }); }
+
+/* la pelota del jugador (flota sobre el chorro) */
+const bola=new THREE.Mesh(new THREE.SphereGeometry(0.8,18,14),K.neon(0x45e0ff,0.4)); escena.add(bola);
+let bx=0, by=4, vx=0, vy=0, mundo=0;
+
+/* chorro de agua (partículas simples bajo la bola, solo cuando empujas) */
+const chorro=new THREE.Mesh(new THREE.ConeGeometry(0.6,4,10,1,true),new THREE.MeshStandardMaterial({color:0x8fe8ff,transparent:true,opacity:0.5,side:THREE.DoubleSide})); chorro.position.y=-2.5; chorro.rotation.x=Math.PI; escena.add(chorro);
+
+/* anillos para pasar (puntos) y picos (obstáculos) */
+let cosas=[];
+function nuevoAnillo(y){ const x=(Math.random()-0.5)*(PARED*2-4); const m=new THREE.Mesh(new THREE.TorusGeometry(1.3,0.18,10,20),K.neon(0xffd12e,0.6)); m.position.set(x,y,0); escena.add(m); cosas.push({g:m,x,y,tipo:"aro",vivo:true}); }
+function nuevoPico(y){ const lado=Math.random()<0.5?-1:1; const m=new THREE.Mesh(new THREE.ConeGeometry(0.9,3,7),matRoca); m.position.set(lado*(PARED-2),y,0); m.rotation.z=lado<0?-Math.PI/2:Math.PI/2; escena.add(m); cosas.push({g:m,x:lado*(PARED-2),y,tipo:"pico",lado,vivo:true}); }
+
+/* estado */
+let estado="menu", t=0, vida=3, puntos=0, maxAlt=0, empuja=false, parp=0;
+function hud(){ K.pon("alturaT","🔼 "+Math.floor(maxAlt)+" m"); K.pon("vidaT","❤️".repeat(Math.max(0,vida))); K.pon("ptsT","💍 "+puntos); }
+function limpiar(){ cosas.forEach(c=>escena.remove(c.g)); cosas=[]; }
+function empezar(){ limpiar(); estado="jugando"; t=0; vida=3; puntos=0; maxAlt=0; bx=0; by=4; vx=0; vy=0; mundo=0; parp=0;
+  for(let y=8;y<80;y+=7){ if(Math.random()<0.7) nuevoAnillo(y); else nuevoPico(y); } hud(); }
+
+let prende=()=>empuja=true, apaga=()=>empuja=false;
+addEventListener("keydown",e=>{ if((e.key===" "||e.key==="ArrowUp"||e.key==="w")&&estado==="jugando"){ e.preventDefault(); prende(); } });
+addEventListener("keyup",e=>{ if(e.key===" "||e.key==="ArrowUp"||e.key==="w") apaga(); });
+render.domElement.addEventListener("mousedown",prende); render.domElement.addEventListener("mouseup",apaga);
+K.botonTactil("💨",prende,apaga,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    const sube = empuja || K.apretado(0);
+    vy += (sube?22:-16)*dt; vy=Math.max(-16,Math.min(16,vy)); by+=vy*dt;
+    /* izquierda/derecha */
+    const e=K.ejes(); vx+=e.x*20*dt; vx*=0.92; bx+=vx*dt;
+    bx=Math.max(-(PARED-1.2),Math.min(PARED-1.2,bx));
+    /* chocar con las paredes rebota un poco */
+    if(Math.abs(bx)>=PARED-1.2){ vx*=-0.5; }
+    chorro.visible=sube; chorro.scale.y=0.6+Math.random()*0.8;
+    /* subir el mundo para seguir a la bola */
+    const obj=by-4; if(obj>mundo){ const s=obj-mundo; mundo=obj; rocas.forEach(r=>{ r.position.y-=s; if(r.position.y<-10) r.position.y+=30*6; }); cosas.forEach(c=>{ c.y-=s; c.g.position.y=c.y; }); by-=s; }
+    maxAlt=Math.max(maxAlt,mundo+by);
+    /* generar más arriba y reciclar */
+    const masAlta=cosas.reduce((a,c)=>Math.max(a,c.y),0);
+    if(masAlta<70){ const ny=masAlta+7; if(Math.random()<0.7) nuevoAnillo(ny); else nuevoPico(ny); }
+    for(let i=cosas.length-1;i>=0;i--){ if(cosas[i].y<-10){ escena.remove(cosas[i].g); cosas.splice(i,1); } }
+    /* colisiones */
+    cosas.forEach(c=>{ if(!c.vivo) return;
+      if(c.tipo==="aro"){ c.g.rotation.z+=dt*2; if(Math.abs(c.y-by)<0.8 && Math.abs(c.x-bx)<1.2){ c.vivo=false; escena.remove(c.g); puntos+=10; K.tono(900,0.1,"square",0.05,1.4); K.explota(escena,new V(c.x,c.y,0),0xffd12e,8,3); hud(); } }
+      else { if(Math.abs(c.y-by)<1.2 && Math.abs(c.x-bx)<1.4){ c.vivo=false; escena.remove(c.g); vida--; parp=1; K.tono(100,0.3,"sawtooth",0.07,0.4); if(vida<=0) terminar(); hud(); } }
+    });
+    /* caer hasta el fondo = perder vida */
+    if(by<-2){ vida--; parp=1; K.tono(90,0.4,"sawtooth",0.07); by=4; vy=6; if(vida<=0) terminar(); hud(); }
+    if(parp>0){ parp-=dt; bola.visible=Math.floor(t*20)%2===0; } else bola.visible=true;
+    bola.position.set(bx,by,0); chorro.position.set(bx,by-2.5,0);
+    /* cámara */
+    cam.position.set(bx*0.3,by+1,15); cam.lookAt(bx*0.2,by,0);
+    hud();
+  } else { cam.position.set(0,5+Math.sin(t*0.4)*2,15); cam.lookAt(0,5,0); bola.position.set(Math.sin(t*2)*2,4,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; bola.visible=true; const m=Math.floor(maxAlt); const nuevo=m>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,m);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"💦 ¡TE CAÍSTE!","Subiste "+m+" m 🔼 · "+puntos+" aros 💍 · récord "+K.leer(CLAVE)+" m"),600); }
+
+K.pantallas({titulo:"🌋 GÉISER 3D",texto:"¡Mantén la pelota <b>flotando</b> en el chorro de agua y sube por el cañón! 💦 <b>Mantén apretado</b> para que el chorro te empuje hacia arriba, suelta para bajar. Muévete de lado para <b>pasar por los aros</b> dorados 💍 y <b>esquivar los picos</b> de roca ⛰️. ¡Sube lo más alto que puedas! 3 vidas ❤️.",
+  teclas:"ESPACIO / W / ↑ / clic / botón A: subir (mantener) · A/D: moverte de lado · en el celu: mantén 💨 + palanca",boton:"🌋 ¡A SUBIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" m"});
+</script>
+</body></html>
