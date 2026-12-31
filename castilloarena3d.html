@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Castillo de Arena 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_castilloarena3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x9fe0ff,niebla:[60,250],fov:55,lejos:300,amb:1,sol:1,suelo:0xf0d890});
+K.hud(["piezasT","mareaT","puntosT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* playa */
+const arena=new THREE.Mesh(new THREE.PlaneGeometry(200,200),L(0xf0d48a)); arena.rotation.x=-Math.PI/2; escena.add(arena);
+/* el mar al fondo que sube */
+const mar=new THREE.Mesh(new THREE.PlaneGeometry(200,120),new THREE.MeshLambertMaterial({color:0x2a9ad0,transparent:true,opacity:0.85})); mar.rotation.x=-Math.PI/2; mar.position.set(0,0.1,-60); escena.add(mar);
+/* conchitas y detalles */
+for(let i=0;i<20;i++){ const c=new THREE.Mesh(new THREE.SphereGeometry(0.3,8,6,0,Math.PI),L([0xffb0c0,0xfff0a0,0xffffff][i%3])); c.position.set((Math.random()-0.5)*40,0.1,2+Math.random()*20); c.rotation.x=-Math.PI/2+Math.random(); escena.add(c); }
+
+/* zona de construcción: una rejilla donde pones piezas */
+const base=new THREE.Mesh(new THREE.CircleGeometry(10,32),L(0xe8c878)); base.rotation.x=-Math.PI/2; base.position.set(0,0.12,-6); escena.add(base);
+
+/* piezas disponibles: torre, muro, almena, bandera */
+const PIEZAS=[
+  {n:"Torre",ico:"🗼",v:3,build:()=>{ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,3,12),L(0xe0b870)); c.position.y=1.5; g.add(c); const top=new THREE.Mesh(new THREE.ConeGeometry(1.1,1.2,4),L(0xff5bd0)); top.position.y=3.6; g.add(top); return g; }},
+  {n:"Muro",ico:"🧱",v:1,build:()=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.6,1),L(0xd8b068)); m.position.y=0.8; return m; }},
+  {n:"Cúpula",ico:"🕌",v:4,build:()=>{ const g=new THREE.Group(); const c=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,1.6,12),L(0xe0b870)); c.position.y=0.8; g.add(c); const d=new THREE.Mesh(new THREE.SphereGeometry(1.2,12,8,0,Math.PI*2,0,Math.PI/2),L(0xffd24d)); d.position.y=1.6; g.add(d); return g; }},
+  {n:"Bandera",ico:"🚩",v:5,build:()=>{ const g=new THREE.Group(); const p=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,3,6),L(0x8a5a2a)); p.position.y=1.5; g.add(p); const f=new THREE.Mesh(new THREE.BoxGeometry(1,0.6,0.05),L(0xff5050)); f.position.set(0.5,2.6,0); g.add(f); return g; }},
+];
+let piezaSel=0;
+
+/* fantasma de previsualización */
+let fantasma=PIEZAS[0].build(); fantasma.traverse(o=>{ if(o.material){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=0.5; } }); escena.add(fantasma);
+
+let estado="menu", t=0, piezas=15, marea=0, puntos=0, puestas=[];
+function hud(){ K.pon("piezasT",PIEZAS[piezaSel].ico+" "+PIEZAS[piezaSel].n+" · quedan "+piezas); K.pon("mareaT","🌊 "+Math.floor(marea*100)+"%"); K.pon("puntosT","⭐ "+puntos); }
+function empezar(){ estado="jugando"; t=0; piezas=15; marea=0; puntos=0; puestas.forEach(p=>escena.remove(p.g)); puestas=[]; piezaSel=0; cambiaFantasma(); hud(); K.aviso("🏖️ Toca la arena para construir. ¡Antes de que suba la marea!",'#ffd24d',3.5); }
+function cambiaFantasma(){ escena.remove(fantasma); fantasma=PIEZAS[piezaSel].build(); fantasma.traverse(o=>{ if(o.material){ o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=0.5; } }); escena.add(fantasma); }
+
+/* seguir el mouse sobre la base */
+const PLANO=new THREE.Plane(new V(0,1,0),-0.12);
+let mp=new V(0,0,-6);
+render.domElement.addEventListener("mousemove",e=>{ const p=K.alPlano(e,cam,PLANO); if(p) mp.copy(p); });
+render.domElement.addEventListener("mousedown",e=>{ const p=K.alPlano(e,cam,PLANO); if(p) poner(p); });
+addEventListener("keydown",e=>{ if(e.key>="1"&&e.key<="4"){ piezaSel=(+e.key)-1; cambiaFantasma(); hud(); } if(e.key===" "){ e.preventDefault(); poner(mp); } });
+PIEZAS.forEach((pz,i)=>K.botonTactil(pz.ico,()=>{ piezaSel=i; cambiaFantasma(); hud(); },null,30+i*58,90));
+K.botonTactil("🏗️",()=>poner(mp),null,30,30);
+
+function poner(p){ if(estado!=="jugando"||piezas<=0) return; const d=Math.hypot(p.x-0,p.z-(-6)); if(d>10){ K.aviso("⚠️ Construye en el círculo de arena",'#ff8a5b',1); return; }
+  const g=PIEZAS[piezaSel].build(); g.position.set(p.x,0.12,p.z); escena.add(g); puestas.push({g,v:PIEZAS[piezaSel].v,y:p.z}); piezas--; puntos+=PIEZAS[piezaSel].v; K.tono(400+PIEZAS[piezaSel].v*60,0.1,"sine",0.05,1.3); K.explota(escena,new V(p.x,0.5,p.z),0xffd24d,5,2); hud();
+  if(piezas<=0){ K.aviso("🎉 ¡Castillo listo! Viene la marea...",'#6aff9b',2); } }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    /* la marea sube lentamente; más rápido cuando quedan pocas piezas */
+    marea+=dt*(piezas>0?0.02:0.08); if(marea>=1){ marea=1; terminar(); }
+    mar.position.z=-60+marea*66; /* el mar avanza hacia la base */
+    mar.position.y=0.1+Math.sin(t*2)*0.05;
+    /* las piezas tocadas por el mar se "derriten" (bajan) */
+    const frenteMar=mar.position.z;
+    puestas.forEach(pu=>{ if(pu.y < frenteMar+4 && pu.g.scale.y>0.1){ pu.g.scale.y-=dt*0.4; pu.g.position.y-=dt*0.3; if(pu.g.scale.y<0.5 && !pu.perdida){ pu.perdida=true; puntos=Math.max(0,puntos-pu.v); K.tono(160,0.15,"sine",0.04,0.5); hud(); } } });
+    /* fantasma sigue el mouse */
+    const dok=Math.hypot(mp.x-0,mp.z-(-6))<10; fantasma.visible=piezas>0&&dok; fantasma.position.set(mp.x,0.12,mp.z);
+    cam.position.set(0,12,14); cam.lookAt(0,1,-8);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*16,10,10+Math.cos(a)*6); cam.lookAt(0,1,-6); fantasma.visible=false; mar.position.z=-50+Math.sin(t)*3; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡MEJOR CASTILLO!":"🌊 ¡SUBIÓ LA MAREA!", "Tu castillo vale "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)+" · ¡usa piezas valiosas lejos del mar!"),700); }
+
+K.pantallas({titulo:"🏰 CASTILLO DE ARENA 3D",texto:"¡Construye el <b>castillo de arena</b> más bonito en la playa! 🏖️ Elige una pieza (torre, muro, cúpula o bandera) y <b>tócala en la arena</b> para colocarla. Cada pieza vale puntos: la <b>bandera vale 5</b>, la cúpula 4, la torre 3. Pero cuidado: ¡la <b>marea sube</b> y derrite lo que esté cerca del mar! Pon lo valioso <b>lejos del agua</b>. Tienes 15 piezas.",
+  teclas:"Mouse: mover · clic: colocar · teclas 1-4: elegir pieza · en el celu: íconos y 🏗️",boton:"🏰 ¡A CONSTRUIR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

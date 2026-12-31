@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Lanza Hachas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff8a5b");
+const CLAVE="edtu_hacha3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x2a1e16,niebla:[30,120],fov:55,lejos:200,amb:0.9,sol:0.9,suelo:0x3a2a1a});
+K.hud(["ptsT","hachasT","rondaT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* cabaña de troncos */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(60,60),L(0x4a3420)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(40,20),L(0x5a3e24)); pared.position.set(0,8,-14); escena.add(pared);
+for(let i=0;i<8;i++){ const tronco=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,40,10).rotateZ(Math.PI/2),L(0x6a4a28)); tronco.position.set(0,1+i*2.4,-13.8); escena.add(tronco); }
+
+/* la diana de madera con anillos */
+const diana=new THREE.Group();
+const base=new THREE.Mesh(new THREE.CylinderGeometry(4,4,0.5,30).rotateX(Math.PI/2),L(0xc89a5a)); diana.add(base);
+const anillos=[[4,0xffffff],[3.1,0x3a8ad0],[2.2,0xff5050],[1.3,0xffffff],[0.6,0xffd24d]];
+anillos.forEach(([r,c],i)=>{ const an=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.52+i*0.01,30).rotateX(Math.PI/2),L(c)); an.position.z=0.01*i; diana.add(an); });
+diana.position.set(0,7,-12); escena.add(diana);
+const PTS_ANILLO=[1,2,3,5,10]; /* de fuera a dentro, inverso a anillos[] */
+
+/* el hacha */
+function nuevaHacha(){ const g=new THREE.Group();
+  const mango=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,1.6,8),L(0x8a5a2a)); g.add(mango);
+  const hoja=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.5,0.12),L(0xcccccc)); hoja.position.y=0.8; g.add(hoja);
+  return g; }
+let hacha=nuevaHacha(); escena.add(hacha);
+
+let estado="menu", t=0, pts=0, hachas=6, ronda=1, enVuelo=false, hx=0,hy=5,hz=6, vx=0,vy=0,vz=0, spin=0, apX=0, apPot=0;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("hachasT","🪓 "+hachas); K.pon("rondaT","Ronda "+ronda); }
+function empezar(){ estado="jugando"; t=0; pts=0; hachas=6; ronda=1; enVuelo=false; resetHacha(); hud(); K.aviso("🎯 Apunta con el mouse y MANTÉN para cargar, suelta para lanzar",'#ffd24d',3.5); }
+function resetHacha(){ hx=0;hy=5;hz=6; hacha.position.set(hx,hy,hz); hacha.rotation.set(0,0,0); enVuelo=false; }
+
+/* cargar/soltar */
+let cargando=false, carga=0;
+render.domElement.addEventListener("mousemove",e=>{ apX=(e.clientX/innerWidth*2-1); });
+render.domElement.addEventListener("mousedown",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0; } });
+render.domElement.addEventListener("mouseup",()=>{ if(cargando) lanzar(); });
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); if(!cargando&&!enVuelo&&estado==="jugando"){ cargando=true; carga=0; } } });
+addEventListener("keyup",e=>{ if(e.key===" "&&cargando) lanzar(); });
+K.botonTactil("🪓",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0.6; } },()=>{ if(cargando) lanzar(); },30,30);
+
+function lanzar(){ cargando=false; if(enVuelo||estado!=="jugando") return; enVuelo=true; hachas--;
+  const pot=0.5+carga*0.9; vx=apX*6; vy=5+pot*4; vz=-(16+pot*14); spin=20; K.tono(300,0.15,"sawtooth",0.05,1.3); hud(); }
+
+let clavadas=[];
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(cargando){ carga=Math.min(1,carga+dt*1.1); }
+    if(enVuelo){ vy-=14*dt; hx+=vx*dt; hy+=vy*dt; hz+=vz*dt; hacha.position.set(hx,hy,hz); hacha.rotation.x-=spin*dt;
+      /* ¿llegó a la diana (z≈-12)? */
+      if(hz<=-11.5){ enVuelo=false;
+        const d=Math.hypot(hx-0,hy-7);
+        let gano=0; for(let i=anillos.length-1;i>=0;i--){ if(d<=anillos[i][0]){ gano=PTS_ANILLO[i]; break; } }
+        if(d<=4){ pts+=gano; K.tono(600+gano*60,0.15,"square",0.05,1.4); K.aviso((gano>=10?"🎯 ¡DIANA! +":"⭐ +")+gano,gano>=5?'#6aff9b':'#ffd24d',1.2);
+          /* hacha clavada */ const c=hacha.clone(); c.position.set(hx,hy,-11.6); c.rotation.set(-Math.PI/2+0.3,0,(Math.random()-0.5)*0.3); escena.add(c); clavadas.push(c);
+        } else { K.tono(150,0.2,"sine",0.04,0.5); K.aviso("❌ ¡Fallaste!",'#ff5050',1); }
+        hud();
+        if(hachas<=0){ ronda++; if(ronda>4){ terminar(); } else { setTimeout(()=>{ hachas=6; clavadas.forEach(c=>escena.remove(c)); clavadas=[]; K.aviso("🪓 ¡Ronda "+ronda+"! 6 hachas más",'#6aff9b',1.5); hud(); resetHacha(); },1200); } }
+        else setTimeout(resetHacha,700);
+      }
+      if(hy<0){ enVuelo=false; K.aviso("❌ ¡Corta!",'#ff5050',1); if(hachas<=0){ ronda++; if(ronda>4) terminar(); else setTimeout(()=>{hachas=6;clavadas.forEach(c=>escena.remove(c));clavadas=[];resetHacha();hud();},1200);} else setTimeout(resetHacha,700); }
+    } else if(!cargando){ /* hacha quieta en la mano, apunta con el mouse */ hacha.position.set(apX*3,5,6); hacha.rotation.z=-apX*0.3; }
+    else { hacha.position.set(apX*3,5-carga*0.6,6+carga*0.5); hacha.rotation.x=carga*0.5; } /* retrocede al cargar */
+    cam.position.set(0,6,13); cam.lookAt(0,6,-12);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,7,10+Math.cos(a)*5); cam.lookAt(0,7,-12); hacha.position.set(Math.sin(t*2)*2,5,6); hacha.rotation.x=t; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🪓 ¡FIN!", "Hiciste "+pts+" puntos ⭐ · récord "+K.leer(CLAVE)+" · el centro dorado vale 10"),700); }
+
+K.pantallas({titulo:"🪓 LANZA HACHAS 3D",texto:"¡Demuestra tu puntería en la cabaña! Apunta con el <b>mouse</b> (izquierda/derecha), <b>mantén apretado para cargar</b> la fuerza (barra que sube) y <b>suelta para lanzar</b> el hacha. El hacha vuela girando y se clava en la diana 🎯. El <b>centro dorado vale 10</b>, y vale menos hacia afuera. Tienes 6 hachas por ronda, ¡4 rondas!",
+  teclas:"Mouse: apuntar · mantener clic/ESPACIO: cargar · soltar: lanzar · en el celu: mantén 🪓",boton:"🪓 ¡A LANZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
