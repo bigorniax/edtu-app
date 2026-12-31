@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Imán 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff4d6a");
+const CLAVE="edtu_iman3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x101828,niebla:[30,110],fov:60,lejos:200,amb:0.8,sol:0.7,suelo:0x202a3a});
+K.hud(["tiempoT","imanT","ptsT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* arena circular (vista cenital inclinada) */
+const ARENA=16;
+const piso=new THREE.Mesh(new THREE.CircleGeometry(ARENA,40),L(0x2a3545)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const borde=new THREE.Mesh(new THREE.TorusGeometry(ARENA,0.3,10,48),K.neon(0xff4d6a,0.4)); borde.rotation.x=Math.PI/2; escena.add(borde);
+
+/* el imán (herradura) del jugador */
+const iman=new THREE.Group();
+const u=new THREE.Mesh(new THREE.TorusGeometry(0.7,0.28,10,20,Math.PI),new THREE.MeshStandardMaterial({color:0xff4d6a,metalness:0.4,roughness:0.4})); u.rotation.z=Math.PI; iman.add(u);
+[-0.7,0.7].forEach(x=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.5,0.28),L(0xcccccc)); p.position.set(x,0.25,0); iman.add(p); });
+iman.position.y=0.6; escena.add(iman);
+let mx=0, mz=0, atrae=true;
+
+/* objetos: tuercas (buenas, metálicas, +), monedas (+), bombas (malas) */
+let objs=[];
+function nuevo(){ const r=Math.random(); const a=Math.random()*Math.PI*2, d=Math.random()*(ARENA-2); const x=Math.cos(a)*d, z=Math.sin(a)*d;
+  let g,tipo,metal;
+  if(r<0.5){ g=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.3,6),new THREE.MeshStandardMaterial({color:0xbbbbbb,metalness:0.7,roughness:0.3})); tipo="tuerca"; metal=true; }
+  else if(r<0.8){ g=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.1,16),K.neon(0xffd12e,0.5)); g.rotation.x=Math.PI/2; tipo="oro"; metal=true; }
+  else { g=new THREE.Group(); const b=new THREE.Mesh(new THREE.SphereGeometry(0.45,12,8),L(0x222)); g.add(b); const m=new THREE.Mesh(new THREE.ConeGeometry(0.12,0.3,8),K.neon(0xff3b3b,0.7)); m.position.y=0.5; g.add(m); tipo="bomba"; metal=true; }
+  g.position.set(x,0.4,z); escena.add(g); objs.push({g,x,z,tipo,metal,vivo:true,vx:0,vz:0}); }
+
+/* estado */
+let estado="menu", t=0, tiempo=45, puntos=0, gen=0;
+function hud(){ K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("imanT",atrae?"🧲 ATRAE":"💨 REPELE"); K.pon("ptsT","⭐ "+puntos); }
+function limpiar(){ objs.forEach(o=>escena.remove(o.g)); objs=[]; }
+function empezar(){ limpiar(); estado="jugando"; t=0; tiempo=45; puntos=0; mx=0; mz=0; atrae=true; gen=0; for(let i=0;i<10;i++) nuevo(); hud(); }
+
+function cambiar(){ atrae=!atrae; K.tono(atrae?600:300,0.12,"square",0.05); hud(); }
+addEventListener("keydown",e=>{ if(e.key===" "&&estado==="jugando"){ e.preventDefault(); cambiar(); } });
+render.domElement.addEventListener("mousedown",e=>{ if(e.button===0) cambiar(); });
+K.botonTactil("🧲",cambiar,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes(); mx+=e.x*12*dt; mz-=e.y*12*dt; const d0=Math.hypot(mx,mz); if(d0>ARENA-1){ mx*=(ARENA-1)/d0; mz*=(ARENA-1)/d0; }
+    iman.position.set(mx,0.6,mz); iman.rotation.y=Math.atan2(e.x,-e.y)||iman.rotation.y;
+    gen-=dt; if(gen<=0 && objs.length<16){ nuevo(); gen=0.7; }
+    /* fuerza magnética sobre objetos metálicos */
+    objs.forEach(o=>{ if(!o.vivo) return;
+      if(o.metal){ const dx=mx-o.x, dz=mz-o.z, d=Math.hypot(dx,dz)||1;
+        if(d<9){ const fuerza=(atrae?1:-1)*(28/(d*d+1)); o.vx+=dx/d*fuerza*dt; o.vz+=dz/d*fuerza*dt; } }
+      o.vx*=0.9; o.vz*=0.9; o.x+=o.vx*dt; o.z+=o.vz*dt; o.g.position.set(o.x,0.4,o.z); o.g.rotation.y+=dt*2;
+      /* mantener dentro */ const dd=Math.hypot(o.x,o.z); if(dd>ARENA-0.5){ o.x*=(ARENA-0.5)/dd; o.z*=(ARENA-0.5)/dd; o.vx*=-0.4; o.vz*=-0.4; }
+      /* recoger si toca el imán */
+      if(Math.hypot(mx-o.x,mz-o.z)<1.2){ o.vivo=false; escena.remove(o.g);
+        if(o.tipo==="bomba"){ puntos=Math.max(0,puntos-15); tiempo=Math.max(0,tiempo-2); K.tono(90,0.3,"sawtooth",0.07,0.4); K.explota(escena,new V(o.x,0.5,o.z),0xff3b3b,10,5); K.aviso("💣 -15",'#ff3b5c',0.9); }
+        else { const p=o.tipo==="oro"?10:5; puntos+=p; K.tono(900,0.1,"square",0.05,1.3); K.explota(escena,new V(o.x,0.5,o.z),o.tipo==="oro"?0xffd12e:0xcccccc,6,3); }
+        hud();
+      }
+    });
+    objs=objs.filter(o=>o.vivo);
+    cam.position.set(0,20,18); cam.lookAt(0,0,0);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*14,16,Math.cos(a)*14); cam.lookAt(0,0,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡SE ACABÓ EL TIEMPO!",puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🧲 IMÁN 3D",texto:"¡Maneja el <b>imán gigante</b>! 🧲 Muévelo por la arena para <b>atraer las tuercas</b> 🔩 y <b>monedas</b> 🪙 metálicas y recogerlas. Toca para <b>cambiar entre ATRAER y REPELER</b>: ¡usa REPELER para alejar las <b>bombas</b> 💣 que no quieres tocar! Junta los más puntos en 45 segundos.",
+  teclas:"WASD / flechas / palanca: mover el imán · ESPACIO, clic o 🧲: cambiar atraer/repeler",boton:"🧲 ¡A ATRAER!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

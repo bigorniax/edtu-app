@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Frisbee 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#6aff9b");
+const CLAVE="edtu_plato3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xaee4ff,niebla:[70,250],fov:60,lejos:400,amb:0.95,sol:0.9,suelo:0x6abf4a});
+K.hud(["tiroT","tiempoT","ptsT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* parque */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0x74c452)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+const sol=new THREE.Mesh(new THREE.SphereGeometry(8,16,12),new THREE.MeshBasicMaterial({color:0xfff2a0,fog:false})); sol.position.set(-40,50,-90); escena.add(sol);
+for(let i=0;i<7;i++){ const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.5,3,8).translate(0,1.5,0),L(0x7a5a2a)); const h=new THREE.Mesh(new THREE.SphereGeometry(2,10,8),L(0x3a8a3a)); h.position.y=3.6; const g=new THREE.Group(); g.add(tr,h); g.position.set(-45+i*15,0,-40-Math.random()*20); escena.add(g); }
+
+/* el perro que atrapa el frisbee */
+const perro=new THREE.Group();
+const cuerpoP=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.9,0.8),L(0xc98a4a)); cuerpoP.position.y=0.8; perro.add(cuerpoP);
+const cabezaP=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.7,0.7),L(0xd89a5a)); cabezaP.position.set(0.9,1.1,0); perro.add(cabezaP);
+[-0.3,0.3].forEach(z=>{ const or=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.4,0.2),L(0x8a5a2a)); or.position.set(0.85,1.5,z); perro.add(or); });
+const cola=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.15,0.15),L(0xc98a4a)); cola.position.set(-0.9,1,0); perro.add(cola);
+[[-0.5,0.3],[0.5,0.3],[-0.5,-0.3],[0.5,-0.3]].forEach(p=>{ const pa=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.8,0.2),L(0x8a5a2a)); pa.position.set(p[0],0.4,p[1]); perro.add(pa); });
+perro.position.set(0,0,-18); escena.add(perro);
+let perX=0, perZ=-18;
+
+/* el frisbee */
+const fris=new THREE.Group();
+const disco=new THREE.Mesh(new THREE.CylinderGeometry(0.9,0.9,0.12,24),K.neon(0x6aff9b,0.4)); fris.add(disco);
+fris.visible=false; escena.add(fris);
+const BASE=new V(0,2,16);
+
+/* estado */
+let estado="menu", t=0, tiros=0, tiempo=50, puntos=0, enVuelo=false, fx=0,fy=0,fz=0,fvx=0,fvy=0,fvz=0, curva=0, fT=0;
+function hud(){ K.pon("tiroT","🥏 "+(puntos/10|0)+" atrapadas"); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("ptsT","⭐ "+puntos); }
+function empezar(){ estado="jugando"; t=0; tiempo=50; puntos=0; enVuelo=false; fris.visible=false; perX=0; perZ=-18; hud(); }
+
+/* apuntar con ratón/teclas; soltar lanza con curva */
+let apX=0, apPot=0.7;
+function lanzar(dx,pot,cv){ if(enVuelo||estado!=="jugando") return; enVuelo=true; fT=0; fris.visible=true;
+  fx=BASE.x; fy=BASE.y; fz=BASE.z; const p=22+pot*14; fvx=dx*8; fvy=5; fvz=-p; curva=cv; K.tono(500,0.2,"triangle",0.05,1.2); }
+render.domElement.addEventListener("mousedown",e=>{ const nx=(e.clientX/innerWidth*2-1); lanzar(nx*1.2,0.7,nx*0.9); });
+addEventListener("keydown",e=>{ if(estado!=="jugando") return; if(e.key==="ArrowLeft") apX=Math.max(-1.2,apX-0.15); if(e.key==="ArrowRight") apX=Math.min(1.2,apX+0.15); if(e.key===" "){ e.preventDefault(); lanzar(apX,apPot,apX*0.9); } });
+K.botonTactil("🥏",()=>lanzar(apX,apPot,apX*0.9),null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    if(enVuelo){
+      fT+=dt; fvy-=9*dt; fvx+=curva*12*dt; /* curva lateral */
+      fx+=fvx*dt; fy+=fvy*dt; fz+=fvz*dt; fris.position.set(fx,fy,fz); fris.rotation.y+=dt*20; fris.rotation.x=0.3;
+      /* el perro corre hacia donde caerá el frisbee */
+      const dx=fx-perX, dz=fz-perZ, d=Math.hypot(dx,dz)||1; const vp=11; perX+=dx/d*vp*dt; perZ+=dz/d*vp*dt;
+      perro.position.set(perX,0,perZ); perro.rotation.y=Math.atan2(dx,dz);
+      /* ¿el perro atrapa? (frisbee bajo y cerca del perro) */
+      if(fy<1.8 && Math.hypot(fx-perX,fz-perZ)<1.6){ enVuelo=false; fris.visible=false; puntos+=10; K.tono(900,0.15,"square",0.05,1.4); K.explota(escena,new V(perX,1.5,perZ),0x6aff9b,8,4); K.aviso("🐕 ¡Buen perro! +10",'#6aff9b',1); perro.scale.y=1.2; setTimeout(()=>perro.scale.y=1,200); hud(); }
+      /* cayó al suelo sin que el perro llegue */
+      else if(fy<0.3){ enVuelo=false; fris.visible=false; K.tono(200,0.2,"sawtooth",0.05,0.6); K.aviso("😕 No llegó...",'#ffb020',1); }
+    } else {
+      /* el perro vuelve al centro trotando */
+      const dx=0-perX, dz=-18-perZ, d=Math.hypot(dx,dz); if(d>0.5){ perX+=dx/d*5*dt; perZ+=dz/d*5*dt; perro.position.set(perX,0,perZ); perro.rotation.y=Math.atan2(dx,dz); }
+      cola.rotation.y=Math.sin(t*10)*0.5;
+    }
+    cam.position.set(0,6,24); cam.lookAt(0,2,-10);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*10,6,22); cam.lookAt(0,2,-8); fris.visible=true; fris.position.set(Math.sin(t*2)*3,3,8); fris.rotation.y+=0.15; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ estado="fin"; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN DEL JUEGO!","El perro atrapó "+(puntos/10|0)+" frisbees 🥏 · "+puntos+" puntos ⭐ · récord "+K.leer(CLAVE)),600); }
+
+K.pantallas({titulo:"🥏 FRISBEE 3D",texto:"¡Juega a lanzar el <b>frisbee</b> a tu perro! 🐕 Lanza el disco al parque y el perro <b>correrá a atraparlo</b> en el aire. Lánzalo <b>hacia los lados</b> para hacer <b>curva</b> y dárselo justo. ¡Cada atrapada son 10 puntos! Lanza todos los que puedas en 50 segundos.",
+  teclas:"←/→: dirección/curva · ESPACIO: lanzar · o clic hacia donde apuntas · en el celu: 🥏",boton:"🥏 ¡A LANZAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
