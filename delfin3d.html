@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Delfín Saltarín 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_delfin3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x8fd0ff,niebla:[80,300],fov:60,lejos:400,amb:1,sol:1,suelo:0x1a6ab0});
+K.hud(["arosT","tiempoT","comboT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* mar */
+const mar=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshLambertMaterial({color:0x1a8ad0,transparent:true,opacity:0.92})); mar.rotation.x=-Math.PI/2; escena.add(mar);
+/* olas */
+let olas=[]; for(let i=0;i<20;i++){ const o=new THREE.Mesh(new THREE.TorusGeometry(2+Math.random()*3,0.2,6,16),new THREE.MeshBasicMaterial({color:0x6ab8f0,transparent:true,opacity:0.5})); o.rotation.x=Math.PI/2; o.position.set((Math.random()-0.5)*120,0.05,(Math.random()-0.5)*120); escena.add(o); olas.push(o); }
+
+/* el delfín */
+const delf=new THREE.Group();
+const cuerpo=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),L(0x7aa8c8)); cuerpo.scale.set(1,0.8,2.4); delf.add(cuerpo);
+const morro=new THREE.Mesh(new THREE.ConeGeometry(0.4,1.2,8).rotateX(Math.PI/2),L(0x7aa8c8)); morro.position.set(0,0,2.4); delf.add(morro);
+const aleta=new THREE.Mesh(new THREE.ConeGeometry(0.5,1.2,4).rotateX(-0.6),L(0x6a98b8)); aleta.position.set(0,0.8,0); delf.add(aleta);
+const colaV=new THREE.Mesh(new THREE.BoxGeometry(2,0.2,0.6),L(0x6a98b8)); colaV.position.set(0,0,-2.5); delf.add(colaV);
+const panza=new THREE.Mesh(new THREE.SphereGeometry(0.9,12,8),L(0xe8f0f8)); panza.scale.set(0.9,0.5,2.2); panza.position.y=-0.3; delf.add(panza);
+[-0.3,0.3].forEach(x=>{ const oj=new THREE.Mesh(new THREE.SphereGeometry(0.1,6,6),L(0x111)); oj.position.set(x,0.2,1.6); delf.add(oj); });
+escena.add(delf);
+
+/* aros flotantes para cruzar en el salto */
+let aros=[];
+function ponAros(){ aros.forEach(a=>escena.remove(a.g)); aros=[]; for(let i=0;i<5;i++){ const g=new THREE.Mesh(new THREE.TorusGeometry(2.2,0.25,10,24),L([0xffd24d,0xff5bd0,0x6aff9b][i%3])); const x=(Math.random()-0.5)*20; const y=5+Math.random()*7; const z=-6-i*6; g.position.set(x,y,z); g.rotation.y=Math.random()*0.6-0.3; escena.add(g); aros.push({g,x,y,z,cruzado:false}); } }
+
+let estado="menu", t=0, arosCruz=0, tiempo=60, combo=0, dx=0,dy=-1,dz=0, vx=0,vy=0,vz=0, enAgua=true, giro=0, velGiro=0;
+function hud(){ K.pon("arosT","⭕ "+arosCruz); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("comboT",combo>1?("🔥 x"+combo):""); }
+function empezar(){ estado="jugando"; t=0; arosCruz=0; tiempo=60; combo=0; dx=0;dy=-1;dz=0; vx=0;vy=0;vz=0; enAgua=true; giro=0; ponAros(); hud(); K.aviso("🐬 Apreta para saltar del agua y cruza los aros",'#ffd24d',3); }
+
+/* al apretar: si está en el agua, salta; da impulso/pirueta */
+function accion(){ if(estado!=="jugando") return;
+  if(enAgua){ enAgua=false; vy=15+Math.random()*2; vz=-8; vx=(Math.random()-0.5)*4; velGiro=7; K.tono(400,0.15,"sine",0.05,1.6); }
+}
+render.domElement.addEventListener("mousedown",accion);
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); accion(); } });
+K.botonTactil("🐬",accion,null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    const e=K.ejes();
+    if(enAgua){ /* nadar en superficie, moverse para alinearse con aros */
+      dx+=e.x*12*dt; dx=Math.max(-14,Math.min(14,dx)); dz=0; dy=-0.3; giro+=dt*0.5;
+      delf.position.set(dx,-0.3+Math.sin(t*2)*0.2,dz); delf.rotation.set(0,giro*0+Math.PI,0);
+      delf.rotation.z=0; delf.rotation.x=0.1;
+    } else { /* en el aire: física + pirueta + control lateral leve */
+      vy-=18*dt; vx+=e.x*8*dt; dx+=vx*dt; dy+=vy*dt; dz+=vz*dt;
+      giro+=velGiro*dt; delf.position.set(dx,dy,dz); delf.rotation.set(giro,0,0);
+      /* cruzar aros */
+      aros.forEach(a=>{ if(!a.cruzado){ const d=Math.hypot(dx-a.x,dy-a.y); if(d<1.8 && Math.abs(dz-a.z)<1.2){ a.cruzado=true; arosCruz++; combo++; const pts=combo; K.tono(700+combo*80,0.12,"square",0.05,1.5); K.explota(escena,new V(a.x,a.y,a.z),a.g.material.color.getHex(),10,5); a.g.material=L(0x888); K.aviso("⭕ ¡Aro! "+(combo>1?("x"+combo):""),'#6aff9b',0.9); hud(); } } });
+      /* vuelve al agua */
+      if(dy<=-0.3 && vy<0){ enAgua=true; vy=0; dz=0; K.explota(escena,new V(dx,0,dz),0x9fd8ff,14,4); K.tono(200,0.2,"sine",0.04,0.5);
+        if(combo===0){ /* no cruzó nada */ } else if(aros.every(a=>a.cruzado)){ K.fanfarria(); K.aviso("🎉 ¡Todos los aros! +"+(combo*5),'#6aff9b',1.5); arosCruz+=combo; setTimeout(ponAros,400); }
+        combo=0; giro=0; setTimeout(()=>{ if(aros.every(a=>a.cruzado)) ponAros(); },300); hud(); }
+    }
+    cam.position.set(dx*0.3,8,16); cam.lookAt(dx*0.3,4,-10);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*18,8,Math.cos(a)*18); cam.lookAt(0,3,-8); delf.position.set(Math.sin(t)*3,3+Math.sin(t*2)*1.5,-4); delf.rotation.x=t; }
+  olas.forEach((o,i)=>{ o.scale.setScalar(1+Math.sin(t*2+i)*0.3); o.material.opacity=0.3+Math.sin(t*2+i)*0.2; });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=arosCruz>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,arosCruz);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🐬 ¡FIN DEL SHOW!", "Cruzaste "+arosCruz+" aros ⭕ · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐬 DELFÍN SALTARÍN 3D",texto:"¡Haz el mejor <b>show acuático</b>! 🌊 Nada por la superficie y muévete con ← → para <b>alinearte con los aros</b>. Luego <b>apreta para saltar</b> del agua: el delfín da una <b>pirueta</b> y vuela. ¡Cruza todos los aros de colores en un solo salto para ganar <b>combo</b> y más puntos! Cuantos más aros seguidos, más vale.",
+  teclas:"← → o palanca: nadar/girar en el aire · ESPACIO o clic: SALTAR · en el celu: 🐬 y palanca",boton:"🐬 ¡AL SHOW!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" aros"});
+</script>
+</body></html>

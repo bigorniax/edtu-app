@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Escarabajo Pelotero 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffb84d");
+const CLAVE="edtu_escarabajo3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xffe0a0,niebla:[50,200],fov:60,lejos:300,amb:1,sol:1,suelo:0xd9a85a});
+K.hud(["metaT","bolaT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* desierto */
+const arena=new THREE.Mesh(new THREE.PlaneGeometry(400,400),L(0xe0b060)); arena.rotation.x=-Math.PI/2; escena.add(arena);
+for(let i=0;i<40;i++){ const p=new THREE.Mesh(new THREE.SphereGeometry(0.2+Math.random()*0.3,6,5),L(0xc89a50)); p.position.set((Math.random()-0.5)*120,0.1,(Math.random()-0.5)*120); escena.add(p); }
+/* nido (meta) */
+const nido=new THREE.Mesh(new THREE.TorusGeometry(3,0.6,8,20),L(0x8a5a2a)); nido.rotation.x=Math.PI/2; nido.position.set(0,0.3,-40); escena.add(nido);
+const banderaMeta=new THREE.Mesh(new THREE.ConeGeometry(0.6,1.2,4),L(0x6aff9b)); banderaMeta.position.set(0,2,-40); escena.add(banderaMeta);
+
+/* obstáculos: piedras y hoyos */
+let piedras=[]; function ponPiedras(){ piedras.forEach(p=>escena.remove(p)); piedras=[]; for(let i=0;i<10;i++){ const r=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()*1.5),L(0x9a8a70)); r.position.set((Math.random()-0.5)*40,0.8,-5-Math.random()*30); escena.add(r); piedras.push(r); } }
+
+/* la bola de barro que empuja el escarabajo */
+const bola=new THREE.Mesh(new THREE.SphereGeometry(1.4,16,12),L(0x6a4a2a)); escena.add(bola);
+/* grumitos en la bola para ver que gira */
+for(let i=0;i<8;i++){ const g=new THREE.Mesh(new THREE.SphereGeometry(0.25,6,5),L(0x5a3a1a)); const a=i/8*Math.PI*2; g.position.set(Math.cos(a)*1.2,Math.sin(a)*0.5,Math.sin(a)*1.2); bola.add(g); }
+
+/* el escarabajo (empuja por detrás) */
+const esc=new THREE.Group();
+const cuerpoE=new THREE.Mesh(new THREE.SphereGeometry(0.8,12,8),L(0x2a2a3a)); cuerpoE.scale.set(1,0.7,1.3); esc.add(cuerpoE);
+const cabE=new THREE.Mesh(new THREE.SphereGeometry(0.45,8,6),L(0x1a1a2a)); cabE.position.set(0,0.1,0.9); esc.add(cabE);
+[-0.5,0.5].forEach(x=>{ [0.3,-0.3,-0.8].forEach(z=>{ const pa=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.8,5).rotateZ(x>0?0.8:-0.8),L(0x111)); pa.position.set(x,-0.3,z); esc.add(pa); }); });
+escena.add(esc);
+
+let estado="menu", t=0, bx=0,bz=10, vbx=0,vbz=0, vidas=3, nivel=1, meta=1, giroBola=0;
+function hud(){ const d=Math.hypot(bx-0,bz-(-40)); K.pon("metaT","🏁 "+Math.max(0,d-3).toFixed(0)+" m al nido"); K.pon("bolaT","Nivel "+nivel); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; nivel=1; vidas=3; bx=0;bz=18; vbx=0;vbz=0; ponPiedras(); hud(); K.aviso("🪲 Empuja la bola hasta el nido verde (↑↓←→)",'#ffb84d',3); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    const e=K.ejes();
+    /* el escarabajo empuja: acelera la bola en la dirección del input */
+    vbx+=e.x*10*dt; vbz-=e.y*10*dt; vbx*=0.92; vbz*=0.92;
+    const sp=Math.hypot(vbx,vbz);
+    bx+=vbx*dt; bz+=vbz*dt;
+    /* límites */
+    bx=Math.max(-50,Math.min(50,bx)); bz=Math.max(-50,Math.min(60,bz));
+    bola.position.set(bx,1.4,bz);
+    /* la bola rueda */
+    if(sp>0.1){ const eje=new V(-vbz,0,vbx).normalize(); giroBola+=sp*dt; bola.rotateOnWorldAxis(eje, sp*dt*0.8); }
+    /* el escarabajo va detrás de la bola */
+    const dir= sp>0.3? Math.atan2(vbx,vbz) : esc.rotation.y;
+    esc.position.set(bx-Math.sin(dir)*2.1, 0.6, bz-Math.cos(dir)*2.1); esc.rotation.y=dir;
+    /* choque con piedras: rebota y pierde vida si va rápido */
+    piedras.forEach(p=>{ const d=Math.hypot(bx-p.position.x,bz-p.position.z); if(d<2.4){ const nx=(bx-p.position.x)/d, nz=(bz-p.position.z)/d; bx=p.position.x+nx*2.4; bz=p.position.z+nz*2.4; vbx=nx*Math.abs(sp)*0.6; vbz=nz*Math.abs(sp)*0.6; if(sp>6){ vidas--; K.tono(160,0.2,"sawtooth",0.06,0.5); K.aviso("💥 ¡Chocaste!",'#ff5050',1); hud(); if(vidas<=0) terminar(false); } else K.tono(260,0.08,"sine",0.04,0.7); } });
+    /* ¿llegó al nido? */
+    if(Math.hypot(bx-0,bz-(-40))<3){ nivel++; K.fanfarria(); K.explota(escena,new V(0,1.4,-40),0x6aff9b,20,6);
+      if(nivel>5){ terminar(true); } else { K.aviso("🎉 ¡Nivel "+nivel+"! Otra bola",'#6aff9b',1.5); bx=0;bz=18; vbx=0;vbz=0; ponPiedras(); hud(); } }
+    hud();
+    /* cámara detrás del escarabajo */
+    cam.position.set(bx-Math.sin(dir)*10, 9, bz-Math.cos(dir)*10); cam.lookAt(bx,1,bz);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*16,9,10+Math.cos(a)*8); cam.lookAt(0,1,0); bola.position.set(Math.sin(t)*2,1.4,8); bola.rotation.x+=dt; esc.position.set(Math.sin(t)*2,0.6,10.5); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const puntos=(nivel-1)*100+vidas*30; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡ESCARABAJO CAMPEÓN!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"🪲 ¡FIN!"), gano?("¡Llevaste 5 bolas al nido! "+puntos+" puntos"):("Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE)),),700); }
+
+K.pantallas({titulo:"🪲 ESCARABAJO PELOTERO 3D",texto:"¡Eres un <b>escarabajo pelotero</b> en el desierto! Empuja tu enorme <b>bola de barro</b> hasta el <b>nido verde</b> 🏁. Cuidado: hay <b>piedras</b> por todas partes y si chocas muy fuerte pierdes una vida. Ve con cuidado, controla la velocidad y <b>lleva 5 bolas al nido</b> para ganar. ¡Rueda, rueda!",
+  teclas:"↑↓←→ o WASD (o joystick): empujar la bola · en el celu: palanca",boton:"🪲 ¡A EMPUJAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
