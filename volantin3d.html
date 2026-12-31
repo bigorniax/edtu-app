@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Volantín 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_volantin3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x8fd0ff,niebla:[120,500],fov:60,lejos:600,amb:1,sol:1,suelo:0x6fbf4a});
+K.hud(["altoT","cintasT","vidasT"],["acento","","rojo"]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* suelo lejano */
+const pasto=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),L(0x6fbf4a)); pasto.rotation.x=-Math.PI/2; pasto.position.y=-60; escena.add(pasto);
+/* el niño con el carrete abajo */
+const nino=K.persona({ropa:0xff5bd0,piel:0xf0c080,pantalon:0x3a4a8a}); nino.position.set(0,-60,30); nino.scale.set(3,3,3); escena.add(nino);
+/* nubes decorativas */
+let nubes=[]; for(let i=0;i<16;i++){ const g=new THREE.Group(); for(let k=0;k<4;k++){ const b=new THREE.Mesh(new THREE.SphereGeometry(4+Math.random()*3,8,6),L(0xffffff)); b.position.set(k*4-6,Math.random()*2,Math.random()*2); g.add(b); } g.position.set((Math.random()-0.5)*160,Math.random()*60-10,-40-Math.random()*120); escena.add(g); nubes.push(g); }
+
+/* el volantín (cometa rómbica con cola) */
+const vol=new THREE.Group();
+const rombo=new THREE.Mesh(new THREE.CircleGeometry(2.4,4),new THREE.MeshLambertMaterial({color:0xffd24d,side:THREE.DoubleSide})); vol.add(rombo);
+const cruz1=new THREE.Mesh(new THREE.BoxGeometry(0.1,4.6,0.1),L(0x8a5a2a)); vol.add(cruz1);
+const cruz2=new THREE.Mesh(new THREE.BoxGeometry(4.6,0.1,0.1),L(0x8a5a2a)); vol.add(cruz2);
+/* triángulos de colores */
+[[0,1.2,0xff5bd0],[0,-1.2,0x6aff9b],[1.2,0,0x5bd0ff],[-1.2,0,0xff8a5b]].forEach(([x,y,c])=>{ const tr=new THREE.Mesh(new THREE.CircleGeometry(1.2,4),new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide})); tr.position.set(x,y,0.05); vol.add(tr); });
+/* cola */
+let colaSegs=[]; for(let i=0;i<8;i++){ const s=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,0.1),L([0xff5050,0xffd24d,0x6aff9b,0x5bd0ff][i%4])); vol.add(s); colaSegs.push(s); }
+vol.position.set(0,10,0); escena.add(vol);
+
+let estado="menu", t=0, vx=0,vy=10, velX=0,velY=0, alto=0, cintas=0, vidas=3, cintasArr=[], pajaros=[];
+function hud(){ K.pon("altoT","🪁 alto "+Math.floor(vy+60)+"m"); K.pon("cintasT","🎀 "+cintas); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; vx=0;vy=10; velX=0;velY=0; cintas=0; vidas=3;
+  cintasArr.forEach(c=>escena.remove(c.g)); cintasArr=[]; pajaros.forEach(p=>escena.remove(p.g)); pajaros=[];
+  hud(); K.aviso("🪁 Mueve el volantín con el mouse/flechas. ¡Agarra cintas, esquiva pájaros!",'#5bd0ff',3.5); }
+
+/* spawn de cintas y pájaros */
+let spawnT=0;
+function spawn(){ if(Math.random()<0.6){ const g=new THREE.Mesh(new THREE.TorusGeometry(1,0.2,8,16),L([0xff5bd0,0x6aff9b,0xffd24d][Math.floor(Math.random()*3)])); g.position.set((Math.random()-0.5)*50,(Math.random()-0.5)*40+10,-120); escena.add(g); cintasArr.push({g,tipo:"cinta"}); }
+  else { const g=new THREE.Group(); const cu=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),L(0x333)); g.add(cu); [-1,1].forEach(s=>{ const al=new THREE.Mesh(new THREE.BoxGeometry(2,0.2,1),L(0x222)); al.position.x=s*1.3; g.add(al); }); g.position.set((Math.random()-0.5)*50,(Math.random()-0.5)*40+10,-120); escena.add(g); pajaros.push({g,fase:Math.random()*6}); } }
+
+let mx=0,my=10;
+render.domElement.addEventListener("mousemove",e=>{ mx=(e.clientX/innerWidth*2-1)*28; my=(-(e.clientY/innerHeight)*2+1)*22+10; });
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    spawnT+=dt; if(spawnT>0.7){ spawnT=0; spawn(); }
+    /* control: mouse o teclas */
+    const e=K.ejes(); let tx=mx,ty=my; if(Math.abs(e.x)+Math.abs(e.y)>0.1){ tx=vx+e.x*30; ty=vy+e.y*22; }
+    velX+=(tx-vx)*dt*3; velY+=(ty-vy)*dt*3; velX*=0.9; velY*=0.9; vx+=velX*dt; vy+=velY*dt;
+    vx=Math.max(-30,Math.min(30,vx)); vy=Math.max(-8,Math.min(34,vy));
+    vol.position.set(vx,vy,0); vol.rotation.z=-velX*0.04; vol.rotation.y=velX*0.02;
+    /* cola ondeando detrás */
+    colaSegs.forEach((s,i)=>{ const d=i+1; s.position.set(Math.sin(t*4-i*0.5)*0.6*d*0.3,-2.4-d*0.7,-0.2-d*0.1); });
+    /* mover cintas/pájaros hacia la cámara (z+) */
+    cintasArr.forEach(c=>{ c.g.position.z+=60*dt; c.g.rotation.y+=dt*3;
+      if(Math.abs(c.g.position.z-0)<3 && Math.hypot(c.g.position.x-vx,c.g.position.y-vy)<3){ c.agarrada=true; } });
+    cintasArr=cintasArr.filter(c=>{ if(c.agarrada){ cintas++; K.tono(700,0.12,"square",0.05,1.4); K.explota(escena,new V(vx,vy,0),0xffd24d,6,3); hud(); escena.remove(c.g); return false; } if(c.g.position.z>40){ escena.remove(c.g); return false; } return true; });
+    pajaros.forEach(p=>{ p.g.position.z+=50*dt; p.g.position.y+=Math.sin(t*3+p.fase)*0.1; p.g.children.forEach((al,i)=>{ if(i>0) al.rotation.z=Math.sin(t*12)*0.5; });
+      if(Math.abs(p.g.position.z-0)<3 && Math.hypot(p.g.position.x-vx,p.g.position.y-vy)<3 && !p.golpeo){ p.golpeo=true; vidas--; K.tono(150,0.2,"sawtooth",0.06,0.5); K.explota(escena,new V(vx,vy,0),0x333,8,4); K.aviso("💥 ¡Un pájaro!",'#ff5050',1); hud(); if(vidas<=0) terminar(); } });
+    pajaros=pajaros.filter(p=>{ if(p.g.position.z>40){ escena.remove(p.g); return false; } return true; });
+    alto=Math.max(alto,vy);
+    cam.position.set(0,12,34); cam.lookAt(0,10,-10);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*24,14,30); cam.lookAt(0,10,0); vol.position.set(Math.sin(t)*6,12+Math.cos(t*1.5)*3,0); vol.rotation.z=Math.sin(t)*0.2; colaSegs.forEach((s,i)=>{ const d=i+1; s.position.set(Math.sin(t*4-i*0.5)*0.6,-2.4-d*0.7,-0.2); }); }
+  nubes.forEach(n=>{ n.position.x+=dt*2; if(n.position.x>90) n.position.x=-90; });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=cintas*20; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🪁 ¡SE CORTÓ EL HILO!", "Agarraste "+cintas+" cintas 🎀 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🪁 VOLANTÍN 3D",texto:"¡Vuela tu <b>volantín</b> bien alto en el cielo! 🌤️ Muévelo con el <b>mouse</b> (o las flechas) para <b>agarrar las cintas</b> de colores 🎀 que vienen volando y ganar puntos. ¡Pero esquiva los <b>pájaros</b> 🐦 que te pueden cortar el hilo! Tienes 3 vidas. ¿Cuántas cintas juntas?",
+  teclas:"Mouse o flechas (o joystick): mover el volantín · en el celu: palanca",boton:"🪁 ¡A VOLAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

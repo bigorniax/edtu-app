@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Cortacésped 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#6aff9b");
+const CLAVE="edtu_cortacesped3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0xbfe8ff,niebla:[60,220],fov:60,lejos:300,amb:1,sol:1,suelo:0x3a7a2a});
+K.hud(["cortadoT","tiempoT","nivelT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* jardín: una rejilla de parches de pasto alto que hay que cortar */
+const N=20, CELDA=2, OFF=-(N*CELDA)/2+CELDA/2;
+const tierra=new THREE.Mesh(new THREE.PlaneGeometry(N*CELDA+4,N*CELDA+4),L(0x5a3a1a)); tierra.rotation.x=-Math.PI/2; tierra.position.y=-0.1; escena.add(tierra);
+let celdas=[], porCortar=0;
+const matAlto=L(0x4aa030), matCorto=L(0x7ad050);
+function armaJardin(){
+  celdas.forEach(c=>escena.remove(c.m)); celdas=[]; porCortar=0;
+  for(let i=0;i<N;i++) for(let j=0;j<N;j++){
+    const alto=Math.random()>0.12; /* algunos ya cortados, algunos obstáculos */
+    const m=new THREE.Mesh(new THREE.BoxGeometry(CELDA*0.95,alto?1:0.1,CELDA*0.95),alto?matAlto:matCorto);
+    m.position.set(OFF+i*CELDA, alto?0.5:0.05, OFF+j*CELDA); escena.add(m);
+    celdas.push({m,cortado:!alto,i,j,obst:false}); if(alto) porCortar++;
+  }
+  /* obstáculos: árboles y flores (no cortar) */
+  for(let k=0;k<6;k++){ const idx=Math.floor(Math.random()*celdas.length); const c=celdas[idx]; if(c.cortado||c.obst) continue; escena.remove(c.m);
+    const g=new THREE.Group(); const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,2,6).translate(0,1,0),L(0x7a5a2a)); const h=new THREE.Mesh(new THREE.SphereGeometry(1.2,10,8),L(0x2a7a2a)); h.position.y=2.5; g.add(tr,h); g.position.set(c.m.position.x,0,c.m.position.z); escena.add(g);
+    c.obst=true; c.g=g; if(!c.cortado){ porCortar--; c.cortado=true; } }
+}
+
+/* el cortacésped */
+const mower=new THREE.Group();
+const chasis=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.8,2.2),L(0xff5050)); chasis.position.y=0.7; mower.add(chasis);
+const motor=new THREE.Mesh(new THREE.BoxGeometry(1,0.6,0.8),L(0x333)); motor.position.set(0,1.3,-0.5); mower.add(motor);
+const mango=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,2,6).rotateX(0.7),L(0x888)); mango.position.set(0,1.4,-1.4); mower.add(mango);
+[[-0.8,0.9],[0.8,0.9],[-0.8,-0.9],[0.8,-0.9]].forEach(p=>{ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.3,12).rotateZ(Math.PI/2),L(0x222)); r.position.set(p[0],0.4,p[1]); mower.add(r); });
+escena.add(mower);
+
+let estado="menu", t=0, mx=0,mz=0, dir=0, cortado=0, total=0, tiempo=60, nivel=1;
+function hud(){ const pct=total?Math.floor(cortado/total*100):0; K.pon("cortadoT","🌱 "+pct+"%"); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("nivelT","Jardín "+nivel); }
+function empezar(){ estado="jugando"; t=0; nivel=1; mx=OFF;mz=OFF; dir=0; tiempo=60; armaJardin(); total=porCortar; cortado=0; hud(); K.aviso("🌱 ¡Corta TODO el pasto alto! Esquiva los árboles",'#6aff9b',3); }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(false); }
+    const e=K.ejes();
+    /* conducir: girar con X, avanzar con Y */
+    dir-=e.x*2.2*dt; const sp=e.y*10; mx+=Math.sin(dir)*sp*dt; mz+=Math.cos(dir)*sp*dt;
+    const lim=(N*CELDA)/2; mx=Math.max(-lim,Math.min(lim,mx)); mz=Math.max(-lim,Math.min(lim,mz));
+    mower.position.set(mx,0,mz); mower.rotation.y=dir;
+    /* cortar la celda sobre la que pasa */
+    const ci=Math.round((mx-OFF)/CELDA), cj=Math.round((mz-OFF)/CELDA);
+    if(ci>=0&&ci<N&&cj>=0&&cj<N){ const c=celdas[ci*N+cj]; if(c && !c.cortado && !c.obst){ c.cortado=true; c.m.geometry.dispose(); c.m.geometry=new THREE.BoxGeometry(CELDA*0.95,0.1,CELDA*0.95); c.m.material=matCorto; c.m.position.y=0.05; cortado++; K.tono(300+Math.random()*100,0.05,"sawtooth",0.03,0.7); hud(); if(cortado>=total){ nivel++; if(nivel>3){ terminar(true); } else { K.fanfarria(); K.aviso("🎉 ¡Jardín "+nivel+"!",'#6aff9b',1.5); setTimeout(()=>{ mx=OFF;mz=OFF; armaJardin(); total=porCortar; cortado=0; hud(); },1200); } } }
+      if(c && c.obst){ /* chocar árbol: rebota */ mx-=Math.sin(dir)*sp*dt*2; mz-=Math.cos(dir)*sp*dt*2; } }
+    /* partículas de pasto al cortar */
+    if(Math.abs(sp)>1 && Math.random()<0.3) K.explota(escena,new V(mx,0.3,mz),0x6ad040,2,1.5);
+    cam.position.set(mx-Math.sin(dir)*10,11,mz-Math.cos(dir)*10); cam.lookAt(mx,0,mz);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*28,20,Math.cos(a)*28); cam.lookAt(0,0,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const pct=total?Math.floor(cortado/total*100):0; const puntos=(nivel-1)*100+pct+Math.ceil(tiempo)*2; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡JARDÍN PERFECTO!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN!"), gano?("¡Cortaste 3 jardines! "+puntos+" puntos"):("Cortaste el "+pct+"% · "+puntos+" puntos · récord "+K.leer(CLAVE))),700); }
+
+K.pantallas({titulo:"🌱 CORTACÉSPED 3D",texto:"¡Hazte cargo del <b>jardín</b>! Maneja el <b>cortacésped</b> rojo por todo el pasto. Pasa por encima de cada parche de <b>pasto alto</b> para cortarlo (se pone verde clarito). Tienes que cortar <b>todo</b> antes de que acabe el tiempo. ¡Esquiva los <b>árboles</b> que no se pueden cortar! 3 jardines cada vez más grandes.",
+  teclas:"↑ avanzar · ↓ retroceder · ← → girar (o joystick) · en el celu: palanca",boton:"🌱 ¡A CORTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
