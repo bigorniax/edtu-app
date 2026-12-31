@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Dóminos 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5bd0");
+const CLAVE="edtu_dominos3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1026,niebla:[40,160],fov:60,lejos:300,amb:0.8,sol:0.9,suelo:0x241a33});
+K.hud(["fichasT","metaT","nivelT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* mesa */
+const mesa=new THREE.Mesh(new THREE.PlaneGeometry(120,120),L(0x3a2a52)); mesa.rotation.x=-Math.PI/2; escena.add(mesa);
+const rejilla=new THREE.GridHelper(120,30,0x6a4a9a,0x4a3272); rejilla.position.y=0.02; escena.add(rejilla);
+
+/* una ficha de dominó = caja parada; guardamos su física simple de caída */
+const COLORES=[0xff5bd0,0x5bd0ff,0x6aff9b,0xffd24d,0xff8a5b,0xc06bff];
+let fichas=[], colIdx=0;
+const AN=0.7, AL=2.4, GR=0.35; /* ancho, alto, grosor */
+function nuevaFicha(x,z,angY){
+  const col=COLORES[colIdx%COLORES.length]; colIdx++;
+  const m=new THREE.Mesh(new THREE.BoxGeometry(AN,AL,GR),L(col));
+  const pivote=new THREE.Group(); /* el pivote está en el pie de la ficha */
+  pivote.position.set(x,0,z); pivote.rotation.y=angY;
+  m.position.y=AL/2; /* la ficha se apoya en el pivote */
+  /* puntos blancos tipo dominó */
+  for(let i=0;i<3;i++){ const p=new THREE.Mesh(new THREE.CircleGeometry(0.09,10),new THREE.MeshBasicMaterial({color:0xffffff})); p.position.set(0,AL*0.2+i*AL*0.28,GR/2+0.01); m.add(p); }
+  pivote.add(m);
+  escena.add(pivote);
+  const f={pivote, cayendo:false, ang:0, vel:0, dir:1, caida:false, x, z, angY};
+  fichas.push(f); return f;
+}
+
+/* crea una fila/curva de fichas segun el nivel */
+let nivel=1, derribadas=0, meta=0, estado="menu", t=0, empujada=false;
+function arma(){
+  fichas.forEach(f=>escena.remove(f.pivote)); fichas=[]; colIdx=0; derribadas=0; empujada=false;
+  const n=8+nivel*4;
+  if(nivel%3===1){ /* fila recta */
+    for(let i=0;i<n;i++) nuevaFicha(-((n-1)*1.3)/2 + i*1.3, 0, 0);
+  } else if(nivel%3===2){ /* curva en S */
+    for(let i=0;i<n;i++){ const tt=i/(n-1); const x=(tt-0.5)*n*1.1; const z=Math.sin(tt*Math.PI*2)*6; const a=Math.atan2(Math.cos(tt*Math.PI*2)*6*(Math.PI*2)/n, n*1.1/n); nuevaFicha(x, z, -a+Math.PI/2); }
+  } else { /* espiral */
+    let r=3, a=0; for(let i=0;i<n;i++){ const x=Math.cos(a)*r, z=Math.sin(a)*r; nuevaFicha(x, z, a); a+=0.55; r+=0.45; }
+  }
+  meta=Math.ceil(n*0.8);
+}
+function empezar(){ estado="jugando"; nivel=1; t=0; arma(); hud(); K.aviso("👆 Clic en la PRIMERA ficha para empujarla",'#ffd24d',2.5); }
+function hud(){ K.pon("fichasT","🁢 "+derribadas+" / "+fichas.length); K.pon("metaT","🎯 meta "+meta); K.pon("nivelT","Nivel "+nivel); }
+
+/* empujar: clic sobre una ficha la tumba */
+const PLANO_SUELO=new THREE.Plane(new V(0,1,0),0); /* y=0 */
+render.domElement.addEventListener("mousedown",e=>{ if(estado!=="jugando"||empujada) return;
+  const p=K.alPlano(e,cam,PLANO_SUELO); if(!p) return;
+  /* busca la ficha más cercana al clic */
+  let mejor=null, dm=4; fichas.forEach(f=>{ const d=Math.hypot(f.x-p.x,f.z-p.z); if(d<dm){ dm=d; mejor=f; } });
+  if(mejor){ mejor.cayendo=true; mejor.vel=2.2; empujada=true; K.tono(300,0.1,"square",0.05,0.8); K.aviso("💥 ¡Va cayendo!",'#6aff9b',1.2); }
+});
+K.botonTactil("💥",()=>{ if(estado==="jugando"&&!empujada&&fichas[0]){ fichas[0].cayendo=true; fichas[0].vel=2.2; empujada=true; K.tono(300,0.1,"square",0.05,0.8); } },null,30,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    let activas=0;
+    fichas.forEach(f=>{
+      if(f.cayendo && !f.caida){
+        activas++;
+        f.vel+=6*dt; f.ang+=f.vel*dt;
+        if(f.ang>=Math.PI/2){ f.ang=Math.PI/2; f.caida=true; derribadas++; K.tono(180+Math.random()*60,0.08,"sine",0.04,0.6);
+          /* al caer empuja a las fichas vecinas en la dirección de caída */
+          const dirX=Math.sin(f.angY), dirZ=Math.cos(f.angY);
+          const px=f.x+dirX*AL*0.6, pz=f.z+dirZ*AL*0.6;
+          fichas.forEach(o=>{ if(!o.cayendo){ const d=Math.hypot(o.x-px,o.z-pz); if(d<1.6){ o.cayendo=true; o.vel=1.5; } } });
+          hud();
+        }
+        f.pivote.rotation.x=f.ang; /* cae hacia adelante (eje local) */
+      }
+    });
+    /* cámara orbita lenta mirando el centro de las fichas */
+    let cx=0,cz=0; fichas.forEach(f=>{cx+=f.x;cz+=f.z;}); cx/=fichas.length; cz/=fichas.length;
+    const a=t*0.2; cam.position.set(cx+Math.sin(a)*18, 14, cz+Math.cos(a)*18); cam.lookAt(cx,2,cz);
+    /* fin de ronda: ya nadie cae y hubo empuje */
+    if(empujada && activas===0){
+      if(derribadas>=meta){ nivel++; if(nivel>6){ terminar(true); } else { K.aviso("🎉 ¡Nivel "+nivel+"!",'#6aff9b',1.5); K.fanfarria(); setTimeout(()=>{arma();hud();K.aviso("👆 Empuja la primera ficha",'#ffd24d',2);},1200); empujada=true; /* evita re-entrar */ setTimeout(()=>empujada=false,1300); } }
+      else { terminar(false); }
+    }
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*20,12,Math.cos(a)*20); cam.lookAt(0,2,0); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado!=="jugando") return; estado="fin";
+  const puntos=(nivel-1)*100+derribadas*5; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡CAMPEÓN DEL DOMINÓ!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"🁢 ¡FIN!"), gano?("¡Pasaste los 6 niveles! "+puntos+" puntos"):("Derribaste "+derribadas+" fichas · llegaste al nivel "+nivel+" · "+puntos+" pts · récord "+K.leer(CLAVE))),700); }
+
+K.pantallas({titulo:"🁢 DÓMINOS 3D",texto:"¡Arma la <b>reacción en cadena</b> más larga! Verás una fila, una curva o una <b>espiral</b> de fichas de dominó. Dale un <b>empujón a la primera</b> y mira cómo se van tumbando una tras otra 🀫➡️🀫➡️🀫. Si tumbas suficientes, <b>subes de nivel</b>. ¡6 niveles cada vez más grandes!",
+  teclas:"Clic en la primera ficha para empujarla · en el celu: 💥",boton:"🁢 ¡A TUMBAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

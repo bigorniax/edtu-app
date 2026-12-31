@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Piñata 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_pinata3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x201433,niebla:[40,150],fov:60,lejos:300,amb:0.95,sol:0.9,suelo:0x2a1d44});
+K.hud(["golpesT","tiempoT","dulcesT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* patio de fiesta */
+const piso=new THREE.Mesh(new THREE.PlaneGeometry(120,120),L(0x3a2a55)); piso.rotation.x=-Math.PI/2; escena.add(piso);
+/* guirnaldas de luces */
+for(let i=0;i<22;i++){ const c=[0xff5bd0,0x5bd0ff,0x6aff9b,0xffd24d,0xff8a5b][i%5]; const b=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,6),new THREE.MeshBasicMaterial({color:c})); const x=-22+i*2; b.position.set(x,9-Math.sin(i*0.5)*0.8,-14); escena.add(b); }
+
+/* la cuerda y la piñata (un burrito colorido) */
+const cuerda=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,6,6),L(0xdddddd)); cuerda.position.set(0,11,0); escena.add(cuerda);
+const pinata=new THREE.Group();
+const cuerpo=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.5,1.2),L(0xff5bd0)); pinata.add(cuerpo);
+const cabeza=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,1),L(0x5bd0ff)); cabeza.position.set(1.4,0.6,0); pinata.add(cabeza);
+[-0.3,0.3].forEach(z=>{ const or=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.6,0.25),L(0x6aff9b)); or.position.set(1.4,1.3,z); pinata.add(or); });
+[[-0.8,0.5],[0.8,0.5],[-0.8,-0.5],[0.8,-0.5]].forEach(p=>{ const pa=new THREE.Mesh(new THREE.BoxGeometry(0.3,1,0.3),L(0xffd24d)); pa.position.set(p[0],-1.1,p[1]); pinata.add(pa); });
+/* flecos de colores */
+for(let i=0;i<30;i++){ const c=[0xffd24d,0xff8a5b,0x6aff9b,0x5bd0ff][i%4]; const fl=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.4,0.15),L(c)); fl.position.set(-1+(i%6)*0.4,-0.8,-0.6+((i/6|0)*0.25)); pinata.add(fl); }
+pinata.position.set(0,8,0); escena.add(pinata);
+
+/* el palo del jugador */
+const palo=new THREE.Group();
+const vara=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,4,8),L(0x9a6a3a)); vara.rotation.z=Math.PI/2; vara.position.x=-2; palo.add(vara);
+palo.position.set(0,7.5,6); escena.add(palo);
+
+let estado="menu", t=0, golpes=0, tiempo=40, vida=100, dulces=0, swing=0, pegando=false, fase=0, vel=1.3;
+function hud(){ K.pon("golpesT","🪵 "+golpes+" golpes"); K.pon("tiempoT","⏱️ "+Math.ceil(tiempo)); K.pon("dulcesT","🍬 "+dulces); }
+function empezar(){ estado="jugando"; t=0; golpes=0; tiempo=40; vida=100; dulces=0; fase=0; vel=1.3; pinata.visible=true; hud(); K.aviso("👆 ¡Pégale cuando pase por el centro!",'#ffd24d',2.5); }
+
+function golpear(){ if(estado!=="jugando"||pegando) return; pegando=true; swing=0;
+  /* la piñata está "en el centro" cuando |x| pequeño → golpe bueno */
+  const px=pinata.position.x; const centrada=Math.abs(px)<1.2;
+  setTimeout(()=>pegando=false,250);
+  if(centrada){ golpes++; const dano=14+Math.random()*8; vida-=dano; K.tono(400,0.1,"square",0.06,0.6); K.explota(escena,new V(px,8,0),0xffd24d,10,5); pinata.scale.set(1.15,0.85,1.15); setTimeout(()=>pinata.scale.set(1,1,1),120);
+    const salen=2+Math.floor(dano/6); dulces+=salen; soltarDulces(salen);
+    if(vida<=0){ romper(); } else K.aviso("💥 ¡TOMA! +"+salen+" 🍬",'#6aff9b',1); hud(); }
+  else { K.tono(150,0.12,"sine",0.05,0.5); K.aviso("💨 ¡Fallaste! espera al centro",'#ff8a5b',1); }
+}
+render.domElement.addEventListener("mousedown",golpear);
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); golpear(); } });
+K.botonTactil("🪵",golpear,null,30,30);
+
+/* dulces que caen */
+let caramelos=[];
+function soltarDulces(n){ for(let i=0;i<n;i++){ const c=[0xff5bd0,0x6aff9b,0xffd24d,0x5bd0ff,0xff8a5b][i%5]; const d=new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6),L(c)); d.position.set(pinata.position.x+(Math.random()-0.5),7.5,(Math.random()-0.5)); escena.add(d); caramelos.push({m:d,vy:-1-Math.random()*2,vx:(Math.random()-0.5)*4,vz:(Math.random()-0.5)*4,vida:3}); } }
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo-=dt; if(tiempo<=0){ tiempo=0; terminar(); }
+    fase+=vel*dt; const px=Math.sin(fase)*5; pinata.position.x=px; pinata.rotation.z=-Math.sin(fase)*0.3; pinata.rotation.y=Math.sin(fase)*0.2;
+    cuerda.position.x=px*0.3;
+    /* el palo sigue al mouse? no: el palo da un swing al golpear */
+    if(pegando){ swing+=dt*8; palo.rotation.z=-Math.sin(Math.min(swing,Math.PI))*1.2; } else palo.rotation.z*=0.8;
+    palo.position.x=px; /* el palo se alinea con la piñata para que se vea el "intento" */
+    cam.position.set(0,8,15); cam.lookAt(0,8,0);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*14,8,Math.cos(a)*14); cam.lookAt(0,8,0); pinata.rotation.z=Math.sin(t)*0.2; }
+  /* dulces */
+  caramelos.forEach(c=>{ c.vy-=9*dt; c.vida-=dt; c.m.position.x+=c.vx*dt; c.m.position.y+=c.vy*dt; c.m.position.z+=c.vz*dt; if(c.m.position.y<0.2){ c.m.position.y=0.2; c.vy*=-0.4; c.vx*=0.6; c.vz*=0.6; } });
+  caramelos=caramelos.filter(c=>{ if(c.vida<=0){ escena.remove(c.m); return false; } return true; });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function romper(){ estado="rompiendo"; pinata.visible=false; K.fanfarria(); K.explota(escena,new V(pinata.position.x,8,0),0xff5bd0,30,8); soltarDulces(20); K.aviso("🎉 ¡¡ROMPISTE LA PIÑATA!!",'#6aff9b',2);
+  setTimeout(()=>terminar(true),1800); }
+
+function terminar(rompio){ if(estado==="fin") return; estado="fin";
+  const puntos=dulces*10+(rompio?200:0); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(rompio?"🪅 ¡PIÑATA ROTA!":(nuevo?"🏆 ¡NUEVO RÉCORD!":"⏰ ¡FIN!"), (rompio?"¡La reventaste! ":"")+"Juntaste "+dulces+" dulces 🍬 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🪅 PIÑATA 3D",texto:"¡Rompe la <b>piñata</b> de la fiesta! 🎉 El burrito de colores se <b>balancea</b> de un lado a otro. Dale con el palo <b>justo cuando pase por el centro</b> para pegarle de verdad. Cada golpe suelta <b>dulces</b> 🍬 y le baja la vida. ¡Reviéntala antes de que se acabe el tiempo!",
+  teclas:"Clic o ESPACIO: pegar con el palo · en el celu: 🪵 · ¡pega en el centro!",boton:"🪅 ¡A ROMPERLA!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
