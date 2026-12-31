@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Plinko 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#5bd0ff");
+const CLAVE="edtu_plinko3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x14182e,niebla:[40,150],fov:50,lejos:200,amb:1,sol:1,suelo:0x1a2038});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["ptsT","bolasT","ultimoT"],["acento","rojo",""]);
+
+/* tablero vertical de pinchos (plano X-Y, bolas caen en -Y) */
+const tablero=new THREE.Mesh(new THREE.BoxGeometry(22,30,0.5),L(0x242a44)); tablero.position.set(0,0,-1); escena.add(tablero);
+/* bordes */
+[[-11,0],[11,0]].forEach(p=>{ const w=new THREE.Mesh(new THREE.BoxGeometry(0.6,30,1.5),L(0x3a4466)); w.position.set(p[0],0,0); escena.add(w); });
+
+/* pinchos (clavos) */
+let pinchos=[]; const filas=10;
+for(let f=0;f<filas;f++){ const n=(f%2===0)?6:5; const y=11-f*2.2; const off=(f%2===0)?0:1.9; for(let i=0;i<n;i++){ const x=-9.5+off+i*3.8; const c=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,1,8).rotateX(Math.PI/2),L(0xcdd4e8)); c.position.set(x,y,0); escena.add(c); pinchos.push({x,y,r:0.5}); } }
+
+/* ranuras abajo con puntos */
+const PUNTOS=[5,10,20,50,100,50,20,10,5]; const nRan=PUNTOS.length;
+let ranuras=[];
+for(let i=0;i<nRan;i++){ const x=-9.5+i*(19/(nRan-1)); const col= PUNTOS[i]>=100?0xffd24d:PUNTOS[i]>=50?0xff5bd0:PUNTOS[i]>=20?0x6aff9b:0x5bd0ff; const r=new THREE.Mesh(new THREE.BoxGeometry(19/nRan-0.2,2,1),L(col)); r.position.set(x,-11,0); escena.add(r); ranuras.push({x,p:PUNTOS[i],w:19/nRan/2}); if(i>0){ const div=new THREE.Mesh(new THREE.BoxGeometry(0.3,3,1.2),L(0x3a4466)); div.position.set(x-(19/nRan)/2,-10.5,0); escena.add(div); } }
+
+/* la bola */
+let bolas=[], soltador=0;
+const marcador=new THREE.Mesh(new THREE.ConeGeometry(0.6,1,4).rotateX(Math.PI),L(0xffd24d)); marcador.position.set(0,13,0); escena.add(marcador);
+
+let estado="menu", t=0, pts=0, bolasN=15, ultimo=0;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("bolasT","🔴 "+bolasN); K.pon("ultimoT",ultimo?("+"+ultimo):""); }
+function empezar(){ estado="jugando"; t=0; pts=0; bolasN=15; soltador=0; bolas.forEach(b=>escena.remove(b.m)); bolas=[]; hud(); K.aviso("🔴 Mueve con ← → y suelta la bola (ESPACIO). ¡Apunta al 100!",'#5bd0ff',3.5); }
+
+function soltar(){ if(estado!=="jugando"||bolasN<=0) return; bolasN--; const m=new THREE.Mesh(new THREE.SphereGeometry(0.7,14,10),L([0xff5050,0x6aff9b,0xffd24d,0xff8a5b][bolasN%4])); m.position.set(soltador,12,0); escena.add(m); bolas.push({m,x:soltador,y:12,vx:(Math.random()-0.5)*0.5,vy:0}); K.tono(400,0.1,"sine",0.04,1.2); hud(); }
+addEventListener("keydown",e=>{ if(e.key==="ArrowLeft") soltador=Math.max(-9,soltador-1); if(e.key==="ArrowRight") soltador=Math.min(9,soltador+1); if(e.key===" "){ e.preventDefault(); soltar(); } });
+render.domElement.addEventListener("mousemove",e=>{ soltador=(e.clientX/innerWidth*2-1)*9; });
+render.domElement.addEventListener("mousedown",soltar);
+K.botonTactil("🔴",soltar,null,30,30);
+K.botonTactil("◀",()=>soltador=Math.max(-9,soltador-1.5),null,110,30);
+K.botonTactil("▶",()=>soltador=Math.min(9,soltador+1.5),null,170,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    const e=K.ejes(); if(Math.abs(e.x)>0.1) soltador=Math.max(-9,Math.min(9,soltador+e.x*12*dt));
+    marcador.position.x=soltador; marcador.position.y=13+Math.sin(t*4)*0.2;
+    bolas.forEach(b=>{ b.vy-=18*dt; b.vx*=0.99; b.y+=b.vy*dt; b.x+=b.vx*dt;
+      /* rebote en pinchos */
+      pinchos.forEach(p=>{ const dx=b.x-p.x, dy=b.y-p.y, d=Math.hypot(dx,dy); if(d<p.r+0.7){ const nx=dx/d, ny=dy/d; b.x=p.x+nx*(p.r+0.7); b.y=p.y+ny*(p.r+0.7); const dot=b.vx*nx+b.vy*ny; b.vx-=2*dot*nx*0.7; b.vy-=2*dot*ny*0.7; b.vx+=(Math.random()-0.5)*2; if(Math.random()<0.3) K.tono(500+Math.random()*300,0.04,"sine",0.02,1); } });
+      /* bordes */
+      if(b.x>10){b.x=10;b.vx*=-0.6;} if(b.x<-10){b.x=-10;b.vx*=-0.6;}
+      b.m.position.set(b.x,b.y,0); b.m.rotation.z-=b.vx*dt;
+      /* ¿cayó en ranura? */
+      if(b.y<-10 && !b.anotada){ b.anotada=true; let r=ranuras[0]; ranuras.forEach(ra=>{ if(Math.abs(b.x-ra.x)<ra.w+0.3) r=ra; }); pts+=r.p; ultimo=r.p; K.tono(300+r.p,0.15,"square",0.05,1.3); K.explota(escena,new V(b.x,-11,0),0xffd24d,8,4); K.aviso((r.p>=100?"🎉 ¡JACKPOT! +":"⭐ +")+r.p,r.p>=50?'#6aff9b':'#ffd24d',1); hud(); setTimeout(()=>{ escena.remove(b.m); bolas=bolas.filter(x=>x!==b); },300);
+        if(bolasN<=0 && bolas.length<=1){ setTimeout(()=>{ if(bolas.length===0) terminar(); },800); } }
+    });
+    cam.position.set(0,0,30); cam.lookAt(0,0,0);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*10,2,28); cam.lookAt(0,0,0); marcador.position.x=Math.sin(t)*6; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🔴 ¡FIN!", "Conseguiste "+pts+" puntos ⭐ · récord "+K.leer(CLAVE)+" · ¡el centro vale 100!"),700); }
+
+K.pantallas({titulo:"🔴 PLINKO 3D",texto:"¡El juego de las <b>bolas que rebotan</b>! Mueve el soltador arriba con <b>← →</b> (o el mouse) y <b>suelta la bola</b> con ESPACIO. La bola <b>rebota entre los pinchos</b> y cae en una ranura de abajo. ¡Apunta para que caiga en el <b>100 del centro</b>! Las orillas valen poco. Tienes 15 bolas, ¡saca el máximo puntaje!",
+  teclas:"← → o mouse: mover soltador · ESPACIO o clic: soltar bola · en el celu: ◀ ▶ y 🔴",boton:"🔴 ¡A SOLTAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
