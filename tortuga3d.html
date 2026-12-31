@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Tortuga Marina 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#40d0c0");
+const CLAVE="edtu_tortuga3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x0a4a6a,niebla:[30,120],fov:70,lejos:300,amb:0.9,sol:0.8,suelo:0x0a3a5a});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["algasT","distT","vidasT"],["acento","","rojo"]);
+
+/* fondo marino */
+const arena=new THREE.Mesh(new THREE.PlaneGeometry(120,2000),L(0x1a6a8a)); arena.rotation.x=-Math.PI/2; arena.position.set(0,-14,-900); escena.add(arena);
+/* rayos de luz / burbujas */
+let burbus=[]; for(let i=0;i<50;i++){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.2+Math.random()*0.3,6,5),new THREE.MeshBasicMaterial({color:0x90d8f0,transparent:true,opacity:0.5})); b.position.set((Math.random()-0.5)*50,-10+Math.random()*24,-Math.random()*120); escena.add(b); burbus.push(b); }
+/* corales decorativos */
+for(let i=0;i<20;i++){ const c=new THREE.Mesh(new THREE.ConeGeometry(1,3,6),L([0xff6a9a,0xffa040,0xa060ff][i%3])); c.position.set((Math.random()-0.5)*60,-13,-10-Math.random()*100); escena.add(c); }
+
+/* la tortuga */
+const tort=new THREE.Group();
+const caparazon=new THREE.Mesh(new THREE.SphereGeometry(1.4,14,10),L(0x3a7a4a)); caparazon.scale.set(1.2,0.7,1.4); tort.add(caparazon);
+/* patrón del caparazón */
+for(let i=0;i<6;i++){ const a=i/6*Math.PI*2; const h=new THREE.Mesh(new THREE.SphereGeometry(0.35,6,5),L(0x2a6a3a)); h.position.set(Math.cos(a)*0.8,0.6,Math.sin(a)*0.9); tort.add(h); }
+const cabezaT=new THREE.Mesh(new THREE.SphereGeometry(0.6,10,8),L(0x5a9a5a)); cabezaT.position.set(0,0,1.8); tort.add(cabezaT);
+[[-0.9,0.8],[0.9,0.8],[-0.9,-0.8],[0.9,-0.8]].forEach(p=>{ const al=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.15,1.2),L(0x5a9a5a)); al.position.set(p[0],0,p[1]); al.rotation.y=p[0]<0?0.5:-0.5; tort.add(al); });
+escena.add(tort);
+
+let items=[];
+function spawn(z){ const r=Math.random(); const g=new THREE.Group(); let tipo,rad;
+  if(r<0.45){ /* medusa (obstáculo) */ const campana=new THREE.Mesh(new THREE.SphereGeometry(1,10,8,0,Math.PI*2,0,Math.PI/2),L(0xff8ad0)); const t1=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,1.5,5),L(0xffb0e0)); t1.position.y=-0.75; g.add(campana,t1); tipo="medusa"; rad=1; g.userData.flota=true; }
+  else { /* alga/estrella (recoger) */ const e=new THREE.Mesh(new THREE.OctahedronGeometry(0.7),L(0x6aff9b)); g.add(e); tipo="alga"; rad=0.8; g.userData.spin=true; }
+  g.position.set((Math.random()-0.5)*34,-8+Math.random()*16,z); escena.add(g); items.push({g,tipo,rad,by:g.position.y}); }
+
+let estado="menu", t=0, tx=0,ty=0, vel=22, algas=0, dist=0, vidas=3;
+function hud(){ K.pon("algasT","🌿 "+algas); K.pon("distT","🐢 "+Math.floor(dist)+"m"); K.pon("vidasT","❤️ "+vidas); }
+function empezar(){ estado="jugando"; t=0; tx=0;ty=0; vel=22; algas=0; dist=0; vidas=3; items.forEach(o=>escena.remove(o.g)); items=[]; for(let z=-30;z>-220;z-=14) spawn(z); hud(); K.aviso("🐢 ¡Nada esquivando medusas y comiendo algas! Mueve el mouse",'#40d0c0',3); }
+
+let mx=0,my=0;
+render.domElement.addEventListener("mousemove",e=>{ mx=(e.clientX/innerWidth*2-1)*18; my=-(e.clientY/innerHeight*2-1)*10; });
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    dist+=vel*dt; vel=Math.min(40,vel+dt*0.5);
+    const e=K.ejes(); let tgX=mx,tgY=my; if(Math.abs(e.x)+Math.abs(e.y)>0.1){ tgX=tx+e.x*20; tgY=ty+e.y*14; }
+    tx+=(tgX-tx)*0.1; ty+=(tgY-ty)*0.1; tx=Math.max(-17,Math.min(17,tx)); ty=Math.max(-10,Math.min(10,ty));
+    tort.position.set(tx,ty,0); tort.rotation.z=(tgX-tx)*-0.03; tort.rotation.x=(ty-tgY)*0.02;
+    tort.children.forEach(c=>{}); /* aletas ondean */ tort.rotation.y=Math.sin(t*4)*0.08;
+    items.forEach(o=>{ o.g.position.z+=vel*dt; if(o.g.userData.spin) o.g.rotation.y+=dt*3; if(o.g.userData.flota) o.g.position.y=o.by+Math.sin(t*2+o.g.position.x)*0.5;
+      if(o.g.position.z>-1 && o.g.position.z<2 && Math.hypot(o.g.position.x-tx,o.g.position.y-ty)<o.rad+1.2 && o.g.visible){
+        if(o.tipo==="alga"){ o.g.visible=false; algas++; K.tono(700,0.1,"square",0.05,1.4); K.explota(escena,new V(tx,ty,0),0x6aff9b,6,3); hud(); }
+        else { o.g.visible=false; vidas--; vel*=0.7; K.tono(150,0.3,"sine",0.06,0.4); K.explota(escena,new V(tx,ty,0),0xff8ad0,10,4); K.aviso("💥 ¡Una medusa!",'#ff5050',1); hud(); if(vidas<=0) terminar(); }
+      } });
+    items=items.filter(o=>{ if(o.g.position.z>8){ escena.remove(o.g); return false; } return true; });
+    if(Math.random()<dt*vel*0.09) spawn(-200-Math.random()*30);
+    cam.position.set(tx*0.4,ty*0.4+2,13); cam.lookAt(tx*0.5,ty*0.5,-14);
+    hud();
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,3,13); cam.lookAt(0,0,-8); tort.position.set(Math.sin(t)*3,Math.cos(t*1.5)*2,0); tort.rotation.y=Math.sin(t*2)*0.2; }
+  burbus.forEach(b=>{ b.position.y+=4*dt; b.position.z+=(estado==="jugando"?vel:8)*dt*0.3; if(b.position.y>14||b.position.z>10){ b.position.set((Math.random()-0.5)*50,-12,-80-Math.random()*40); } });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=algas*20+Math.floor(dist); const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🐢 ¡FIN!", "Nadaste "+Math.floor(dist)+"m y comiste "+algas+" algas 🌿 · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🐢 TORTUGA MARINA 3D",texto:"¡Nada por el <b>mar</b> como una tortuga! 🌊 Mueve el mouse (o el joystick) para <b>subir, bajar y moverte</b> por el agua. <b>Come las algas</b> 🌿 verdes para ganar puntos y <b>esquiva las medusas</b> rosadas 🪼 que te pican. ¡Mientras más nadas, más rápido vas! ¿Cuánta distancia aguantas con 3 vidas?",
+  teclas:"Mouse o flechas (o joystick): nadar en todas direcciones · en el celu: palanca",boton:"🐢 ¡A NADAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
