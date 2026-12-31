@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Fuegos Artificiales 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_fuegos3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x060818,niebla:[120,600],fov:65,lejos:800,amb:0.5,sol:0.3,suelo:0x101424});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["ptsT","cohetesT","comboT"],["acento","rojo",""]);
+
+/* ciudad de noche (silueta) */
+const agua=new THREE.Mesh(new THREE.PlaneGeometry(800,800),new THREE.MeshLambertMaterial({color:0x0a1030})); agua.rotation.x=-Math.PI/2; escena.add(agua);
+for(let i=0;i<40;i++){ const h=8+Math.random()*30; const e=new THREE.Mesh(new THREE.BoxGeometry(4+Math.random()*4,h,4),L(0x161c34)); e.position.set(-80+i*4,h/2,-70-Math.random()*20); escena.add(e);
+  for(let k=0;k<4;k++){ if(Math.random()<0.5){ const w=new THREE.Mesh(new THREE.PlaneGeometry(0.6,0.6),new THREE.MeshBasicMaterial({color:0xffe080})); w.position.set(e.position.x+(Math.random()-0.5)*3,2+Math.random()*(h-3),e.position.z+2.01); escena.add(w); } } }
+/* estrellas */
+for(let i=0;i<60;i++){ const s=new THREE.Mesh(new THREE.SphereGeometry(0.25,4,4),new THREE.MeshBasicMaterial({color:0xffffff})); s.position.set((Math.random()-0.5)*300,30+Math.random()*80,-120-Math.random()*100); escena.add(s); }
+
+/* cohetes en vuelo + partículas de explosión */
+let cohetes=[], chispas2=[];
+const COLS=[0xff4060,0x40a0ff,0x60ff80,0xffd040,0xff80ff,0x40ffff];
+
+let estado="menu", t=0, pts=0, cohetesN=20, combo=0, ultimaExp=0;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("cohetesT","🎆 "+cohetesN); K.pon("comboT",combo>1?("🔥 x"+combo):""); }
+function empezar(){ estado="jugando"; t=0; pts=0; cohetesN=20; combo=0; cohetes.forEach(c=>escena.remove(c.m)); cohetes=[]; chispas2.forEach(c=>escena.remove(c.m)); chispas2=[]; hud(); K.aviso("🎆 Clic abajo para lanzar un cohete. ¡Clic otra vez para explotarlo ARRIBA!",'#ffd24d',4); }
+
+/* clic: si no hay cohete subiendo, lanza uno hacia donde apuntas; si hay, lo explota */
+render.domElement.addEventListener("mousedown",e=>{ if(estado!=="jugando") return;
+  const subiendo=cohetes.find(c=>c.subiendo);
+  if(subiendo){ explotar(subiendo); }
+  else { if(cohetesN<=0) return; cohetesN--; const nx=(e.clientX/innerWidth*2-1)*40; lanzar(nx); hud(); }
+});
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); const subiendo=cohetes.find(c=>c.subiendo); if(subiendo) explotar(subiendo); else if(cohetesN>0){ cohetesN--; lanzar((Math.random()-0.5)*40); hud(); } } });
+K.botonTactil("🎆",()=>{ if(estado!=="jugando") return; const subiendo=cohetes.find(c=>c.subiendo); if(subiendo) explotar(subiendo); else if(cohetesN>0){ cohetesN--; lanzar((Math.random()-0.5)*40); hud(); } },null,30,30);
+
+function lanzar(x){ const m=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),new THREE.MeshBasicMaterial({color:0xffd24d})); m.position.set(x,0,-50); escena.add(m); const estela=new THREE.PointLight(0xffaa40,1,20); m.add(estela); cohetes.push({m,subiendo:true,vy:28+Math.random()*6,x,alturaObj:35+Math.random()*25}); K.tono(200,0.3,"sawtooth",0.04,2.5); }
+function explotar(c){ c.subiendo=false; const col=COLS[Math.floor(Math.random()*COLS.length)]; const y=c.m.position.y;
+  /* puntos: mejor cerca de la altura objetivo */
+  const dif=Math.abs(y-c.alturaObj); let gan= dif<4?50: dif<10?25: 10;
+  const ahora=t; if(ahora-ultimaExp<1.2){ combo++; } else combo=1; ultimaExp=ahora; gan*=combo;
+  pts+=gan; K.pon("ptsT","⭐ "+pts); hud();
+  K.tono(600,0.4,"sine",0.06,0.3); K.tono(120,0.5,"sine",0.05,0.2);
+  /* explosión de chispas */ const n=40; for(let i=0;i<n;i++){ const sp=new THREE.Mesh(new THREE.SphereGeometry(0.25,5,4),new THREE.MeshBasicMaterial({color:col})); sp.position.set(c.m.position.x,y,-50); escena.add(sp); const a=Math.random()*Math.PI*2, b=Math.acos(2*Math.random()-1), v=8+Math.random()*6; chispas2.push({m:sp,vx:Math.sin(b)*Math.cos(a)*v,vy:Math.cos(b)*v,vz:Math.sin(b)*Math.sin(a)*v,vida:1.6,col}); }
+  escena.remove(c.m); cohetes=cohetes.filter(x=>x!==c);
+  K.aviso((dif<4?"✨ ¡PERFECTO! +":"🎆 +")+gan+(combo>1?(" (x"+combo+")"):""), dif<4?'#6aff9b':'#ffd24d',1);
+  if(cohetesN<=0 && cohetes.length===0){ setTimeout(()=>{ if(chispas2.length<4) terminar(); },2000); }
+}
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    cohetes.forEach(c=>{ if(c.subiendo){ c.vy-=6*dt; c.m.position.y+=c.vy*dt; if(c.vy<=0.5){ explotar(c); } } });
+    cam.position.set(0,18,30); cam.lookAt(0,28,-50);
+    if(cohetesN<=0 && cohetes.length===0 && chispas2.length===0 && estado==="jugando") terminar();
+  } else { const a=t*0.15; cam.position.set(Math.sin(a)*30,18,30); cam.lookAt(0,25,-50);
+    if(Math.random()<dt*2){ const x=(Math.random()-0.5)*60; const col=COLS[Math.floor(Math.random()*COLS.length)]; for(let i=0;i<30;i++){ const sp=new THREE.Mesh(new THREE.SphereGeometry(0.25,5,4),new THREE.MeshBasicMaterial({color:col})); sp.position.set(x,30+Math.random()*20,-50); escena.add(sp); const an=Math.random()*Math.PI*2, b=Math.acos(2*Math.random()-1), v=8+Math.random()*5; chispas2.push({m:sp,vx:Math.sin(b)*Math.cos(an)*v,vy:Math.cos(b)*v,vz:Math.sin(b)*Math.sin(an)*v,vida:1.6,col}); } } }
+  chispas2.forEach(c=>{ c.vy-=5*dt; c.vida-=dt; c.m.position.x+=c.vx*dt; c.m.position.y+=c.vy*dt; c.m.position.z+=c.vz*dt; c.m.material.opacity=Math.max(0,c.vida/1.6); c.m.material.transparent=true; });
+  chispas2=chispas2.filter(c=>{ if(c.vida<=0){ escena.remove(c.m); return false; } return true; });
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡SHOW INOLVIDABLE!":"🎆 ¡FELIZ AÑO NUEVO!", "Tu show de fuegos vale "+pts+" puntos ⭐ · récord "+K.leer(CLAVE)+" · ¡explótalos bien alto para el máximo!"),900); }
+
+K.pantallas({titulo:"🎆 FUEGOS ARTIFICIALES 3D",texto:"¡Dirige el <b>show de fuegos artificiales</b> de Año Nuevo! 🎇 <b>Clic (o ESPACIO)</b> abajo para lanzar un cohete hacia arriba, y <b>clic otra vez</b> para hacerlo <b>explotar</b>. ¡Explótalo <b>bien alto</b>, cerca de su punto más alto, para una explosión PERFECTA y más puntos! Si lanzas varios seguidos haces <b>combo</b> 🔥. Tienes 20 cohetes. ¡Feliz 2027! 🎉",
+  teclas:"Clic / ESPACIO: lanzar cohete, y de nuevo para explotarlo · en el celu: 🎆",boton:"🎆 ¡QUE EMPIECE EL SHOW!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
