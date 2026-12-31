@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Lanza Argollas 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#6aff9b");
+const CLAVE="edtu_argollas3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x2a1a3a,niebla:[30,120],fov:55,lejos:200,amb:0.95,sol:0.9,suelo:0x3a2a4a});
+K.hud(["ptsT","argollasT","embocadasT"],["acento","rojo",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* puesto de feria */
+const mesa=new THREE.Mesh(new THREE.BoxGeometry(24,1,14),L(0x7a4a2a)); mesa.position.set(0,-0.5,-8); escena.add(mesa);
+const pared=new THREE.Mesh(new THREE.PlaneGeometry(30,16),L(0x4a2a5a)); pared.position.set(0,6,-16); escena.add(pared);
+for(let i=0;i<14;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.25,8,6),new THREE.MeshBasicMaterial({color:i%2?0xffd24d:0xff5bd0})); l.position.set(-13+i*2,13,-15.5); escena.add(l); }
+
+/* botellas en filas con valores */
+let botellas=[];
+function ponBotellas(){ botellas.forEach(b=>escena.remove(b.g)); botellas=[];
+  const filas=[{z:-12,n:7,v:1,c:0x6aff9b},{z:-9,n:5,v:3,c:0x5bd0ff},{z:-6,n:3,v:5,c:0xff5bd0}];
+  filas.forEach(f=>{ for(let i=0;i<f.n;i++){ const g=new THREE.Group(); const cuerpo=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.6,2,10),L(f.c)); cuerpo.position.y=1; g.add(cuerpo); const cuello=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.4,0.8,8),L(f.c)); cuello.position.y=2.3; g.add(cuello); const x=-(f.n-1)*1.6/2+i*1.6; g.position.set(x,0,f.z); escena.add(g); botellas.push({g,x,z:f.z,v:f.v,ganada:false}); } });
+}
+
+/* la argolla */
+function nuevaArg(){ return new THREE.Mesh(new THREE.TorusGeometry(0.55,0.12,10,20),L(0xffd24d)); }
+let arg=nuevaArg(); escena.add(arg);
+
+let estado="menu", t=0, pts=0, argollas=10, embocadas=0, enVuelo=false, ax=0,ay=3,az=6, vx=0,vy=0,vz=0, apX=0,apY=0;
+function hud(){ K.pon("ptsT","⭐ "+pts); K.pon("argollasT","⭕ "+argollas); K.pon("embocadasT","🎯 "+embocadas); }
+function empezar(){ estado="jugando"; t=0; pts=0; argollas=10; embocadas=0; enVuelo=false; ponBotellas(); reset(); hud(); K.aviso("🎯 Apunta con el mouse, mantén para cargar, suelta para lanzar",'#ffd24d',3.5); }
+function reset(){ ax=0;ay=3;az=6; arg.position.set(ax,ay,az); arg.rotation.set(Math.PI/2,0,0); enVuelo=false; }
+
+let cargando=false, carga=0;
+render.domElement.addEventListener("mousemove",e=>{ apX=(e.clientX/innerWidth*2-1); apY=-(e.clientY/innerHeight*2-1); });
+render.domElement.addEventListener("mousedown",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0; } });
+render.domElement.addEventListener("mouseup",()=>{ if(cargando) lanzar(); });
+addEventListener("keydown",e=>{ if(e.key===" "){ e.preventDefault(); if(!cargando&&!enVuelo&&estado==="jugando"){ cargando=true; carga=0; } } });
+addEventListener("keyup",e=>{ if(e.key===" "&&cargando) lanzar(); });
+K.botonTactil("⭕",()=>{ if(estado==="jugando"&&!enVuelo){ cargando=true; carga=0.6; } },()=>{ if(cargando) lanzar(); },30,30);
+
+function lanzar(){ cargando=false; if(enVuelo||estado!=="jugando") return; enVuelo=true; argollas--;
+  const pot=0.6+carga*0.8; vx=apX*5; vy=6+apY*3+pot*2; vz=-(13+pot*12); K.tono(400,0.12,"sine",0.05,1.3); hud(); }
+
+let caidas=[];
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    if(cargando) carga=Math.min(1,carga+dt*1.1);
+    if(enVuelo){ vy-=13*dt; ax+=vx*dt; ay+=vy*dt; az+=vz*dt; arg.position.set(ax,ay,az); arg.rotation.z+=dt*4; arg.rotation.y+=dt*3;
+      /* ¿emboca una botella? la argolla debe estar cayendo cerca del cuello (y~2.3) y centrada en una botella */
+      botellas.forEach(b=>{ if(b.ganada) return; const d=Math.hypot(ax-b.x,az-b.z); if(d<0.5 && ay<2.6 && ay>1.6 && vy<0){ b.ganada=true; embocadas++; pts+=b.v; K.tono(700+b.v*80,0.15,"square",0.05,1.5); K.explota(escena,new V(b.x,2.3,b.z),0x6aff9b,8,4); K.aviso("🎯 ¡Embocó! +"+b.v,'#6aff9b',1.2); b.g.children[0].material=L(0xffd24d); /* argolla queda en el cuello */ const a2=nuevaArg(); a2.position.set(b.x,2.6,b.z); a2.rotation.x=Math.PI/2; escena.add(a2); enVuelo=false; hud(); next(); } });
+      if(enVuelo && ay<0.2){ enVuelo=false; K.tono(200,0.15,"sine",0.04,0.6); K.aviso("❌ ¡Falló!",'#ff8a5b',1); const c=arg.clone(); c.position.set(ax,0.2,az); escena.add(c); caidas.push(c); next(); }
+    } else if(!cargando){ arg.position.set(apX*3,3+apY,6); arg.rotation.set(Math.PI/2,0,0); }
+    else { arg.position.set(apX*3,3+apY-carga*0.4,6+carga*0.6); }
+    cam.position.set(0,5,12); cam.lookAt(0,2,-9);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*12,6,10+Math.cos(a)*4); cam.lookAt(0,2,-9); arg.position.set(Math.sin(t*2)*2,3,6); arg.rotation.z+=dt*2; }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function next(){ if(argollas<=0){ terminar(); return; } setTimeout(()=>{ if(botellas.every(b=>b.ganada)){ K.fanfarria(); K.aviso("🎉 ¡Todas! Nuevas botellas",'#6aff9b',1.5); caidas.forEach(c=>escena.remove(c)); caidas=[]; ponBotellas(); } reset(); },700); }
+
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const nuevo=pts>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,pts);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"⭕ ¡FIN!", "Embocaste "+embocadas+" argollas 🎯 · "+pts+" puntos · récord "+K.leer(CLAVE)+" · las rosadas valen 5"),700); }
+
+K.pantallas({titulo:"🎯 LANZA ARGOLLAS 3D",texto:"¡El juego de <b>argollas</b> de la feria! 🎪 Lanza las <b>argollas</b> para <b>embocarlas en el cuello de las botellas</b>. Apunta con el <b>mouse</b> (izquierda/derecha y arriba/abajo), <b>mantén apretado para cargar</b> la fuerza y <b>suelta para lanzar</b>. Las botellas <b>verdes</b> valen 1, las <b>azules</b> 3 y las <b>rosadas</b> 5. ¡Tienes 10 argollas!",
+  teclas:"Mouse: apuntar · mantener clic/ESPACIO: cargar · soltar: lanzar · en el celu: mantén ⭕",boton:"🎯 ¡A EMBOCAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Montaña Rusa 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ff5bd0");
+const CLAVE="edtu_montanarusa3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a2a4a,niebla:[120,500],fov:72,lejos:800,amb:0.9,sol:1,suelo:0x2a6a3a});
+K.hud(["velT","estrellasT","vueltaT"],["acento","",""]);
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+
+/* parque abajo */
+const suelo=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),L(0x3a7a3a)); suelo.rotation.x=-Math.PI/2; suelo.position.y=-2; escena.add(suelo);
+for(let i=0;i<30;i++){ const g=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2,8,6),L(0x2a6a2a)); g.position.set((Math.random()-0.5)*300,0,(Math.random()-0.5)*300); escena.add(g); }
+
+/* la vía: curva cerrada 3D (loop con subidas y bajadas) */
+const pts=[]; const Rbig=70;
+for(let a=0;a<=Math.PI*2+0.01;a+=Math.PI/40){
+  const x=Math.cos(a)*Rbig*(1+0.3*Math.sin(a*3));
+  const z=Math.sin(a)*Rbig;
+  const y=22+Math.sin(a*2)*16+Math.sin(a*5)*8; /* colinas */
+  pts.push(new V(x,y,z));
+}
+const curva=new THREE.CatmullRomCurve3(pts,true);
+/* tubo de la vía */
+const tubo=new THREE.Mesh(new THREE.TubeGeometry(curva,300,0.6,8,true),L(0xff5bd0)); escena.add(tubo);
+/* durmientes/soportes */
+for(let i=0;i<40;i++){ const p=curva.getPoint(i/40); const sop=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,p.y+2,6),L(0x888)); sop.position.set(p.x,(p.y+2)/2-2,p.z); escena.add(sop); }
+/* rieles paralelos */
+[-0.9,0.9].forEach(off=>{ const geo=new THREE.BufferGeometry().setFromPoints(curva.getPoints(300).map(p=>p.clone().add(new V(0,off<0?-0.5:0.5,0)))); });
+
+/* el vagón */
+const vagon=new THREE.Group();
+const caja=new THREE.Mesh(new THREE.BoxGeometry(2,1.4,3),L(0xffd24d)); vagon.add(caja);
+const frente=new THREE.Mesh(new THREE.ConeGeometry(1,1.5,4).rotateX(Math.PI/2),L(0xff8a5b)); frente.position.z=2; frente.rotation.z=Math.PI/4; vagon.add(frente);
+[-0.7,0.7].forEach(x=>{ const asi=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,2),L(0x5bd0ff)); asi.position.set(x,0.5,0); vagon.add(asi); });
+escena.add(vagon);
+
+/* estrellas a recoger a lo largo de la vía */
+let estrellas=[];
+function ponEstrellas(){ estrellas.forEach(e=>escena.remove(e.g)); estrellas=[]; for(let i=0;i<20;i++){ const u=i/20+0.01; const p=curva.getPoint(u%1); const g=new THREE.Mesh(new THREE.OctahedronGeometry(0.8),L(0xffd24d)); g.position.copy(p).add(new V(0,1.5,0)); escena.add(g); estrellas.push({g,u:u%1,tomada:false}); } }
+
+let estado="menu", t=0, u=0, vel=0, estr=0, vueltas=0, frenando=false, acel=false;
+function hud(){ K.pon("velT","🚄 "+Math.floor(vel*300)+" km/h"); K.pon("estrellasT","⭐ "+estr); K.pon("vueltaT","🔄 "+vueltas); }
+function empezar(){ estado="jugando"; t=0; u=0; vel=0.02; estr=0; vueltas=0; ponEstrellas(); hud(); K.aviso("🎢 Acelera en las bajadas (↓/clic) para ir más rápido. ¡Agarra estrellas!",'#ffd24d',3.5); }
+
+addEventListener("keydown",e=>{ if(e.key===" "||e.key==="ArrowDown"){ acel=true; } if(e.key==="ArrowUp"){ frenando=true; } });
+addEventListener("keyup",e=>{ if(e.key===" "||e.key==="ArrowDown"){ acel=false; } if(e.key==="ArrowUp"){ frenando=false; } });
+render.domElement.addEventListener("mousedown",()=>acel=true); render.domElement.addEventListener("mouseup",()=>acel=false);
+K.botonTactil("⚡",()=>acel=true,()=>acel=false,30,30);
+K.botonTactil("🛑",()=>frenando=true,()=>frenando=false,110,30);
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    const p=curva.getPoint(u%1); const p2=curva.getPoint((u+0.01)%1);
+    const pendiente=(p2.y-p.y); /* + sube, - baja */
+    /* física: la gravedad acelera en bajada, frena en subida */
+    vel+=(-pendiente*0.004); if(acel) vel+=0.015*dt*60*dt; if(frenando) vel*=0.98;
+    vel=Math.max(0.004,Math.min(0.03,vel));
+    u+=vel*dt*2; if(u>=1){ u-=1; vueltas++; K.tono(600,0.15,"square",0.05,1.3); estrellas.forEach(e=>e.tomada=false); estrellas.forEach(e=>{ e.g.visible=true; }); hud(); }
+    const pos=curva.getPoint(u%1); const tan=curva.getTangent(u%1);
+    vagon.position.copy(pos); const mira=pos.clone().add(tan); vagon.lookAt(mira); vagon.rotation.z=Math.sin(u*Math.PI*6)*0.2;
+    /* estrellas */
+    estrellas.forEach(e=>{ if(!e.tomada){ e.g.rotation.y+=dt*3; if(e.g.position.distanceTo(pos)<2.5){ e.tomada=true; e.g.visible=false; estr++; K.tono(900,0.1,"square",0.05,1.4); K.explota(escena,e.g.position,0xffd24d,6,3); hud(); } } });
+    /* cámara: primera persona en el vagón mirando adelante */
+    const atras=pos.clone().sub(tan.clone().multiplyScalar(6)).add(new V(0,2.5,0));
+    cam.position.lerp(atras,0.2); cam.lookAt(pos.clone().add(tan.clone().multiplyScalar(8)));
+    hud();
+  } else { const a=t*0.2; cam.position.set(Math.sin(a)*120,70,Math.cos(a)*120); cam.lookAt(0,25,0); const pos=curva.getPoint((t*0.05)%1); vagon.position.copy(pos); const tan=curva.getTangent((t*0.05)%1); vagon.lookAt(pos.clone().add(tan)); }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+/* termina tras 3 vueltas */
+let fin=false;
+setInterval(()=>{ if(estado==="jugando"&&vueltas>=3&&!fin){ fin=true; terminar(); } },300);
+function terminar(){ if(estado==="fin") return; estado="fin";
+  const puntos=estr*15+vueltas*50; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(nuevo?"🏆 ¡NUEVO RÉCORD!":"🎢 ¡QUÉ VIAJE!", "Diste "+vueltas+" vueltas y agarraste "+estr+" estrellas ⭐ · "+puntos+" puntos · récord "+K.leer(CLAVE)),700); }
+
+K.pantallas({titulo:"🎢 MONTAÑA RUSA 3D",texto:"¡Súbete a la <b>montaña rusa</b>! 🎡 Vas en el vagón por una vía llena de <b>subidas, bajadas y curvas</b>. En las <b>bajadas acelera</b> (mantén ⚡ o clic) para tomar velocidad y en las subidas te frena la gravedad. <b>Agarra todas las estrellas</b> ⭐ del recorrido y completa <b>3 vueltas</b>. ¡Agárrate fuerte!",
+  teclas:"↓ / clic / mantener ⚡: acelerar · ↑ / 🛑: frenar · ¡disfruta el viaje!",boton:"🎢 ¡ARRANCAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
