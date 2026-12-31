@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>EDTU · Laberinto de Canica 3D</title></head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kit3d.js"></script>
+<script>
+K.estilo("#ffd24d");
+const CLAVE="edtu_bandeja3d_mejor", V=THREE.Vector3;
+const {render,escena,cam}=K.escena({fondo:0x1a1626,niebla:[40,160],fov:50,lejos:200,amb:0.95,sol:1,suelo:0x241c33});
+const L=c=>new THREE.MeshLambertMaterial({color:c});
+K.hud(["nivelT","hoyosT","tiempoT"],["acento","rojo",""]);
+
+/* la bandeja (tablero inclinable) */
+const bandeja=new THREE.Group(); escena.add(bandeja);
+const SIZE=16;
+const base=new THREE.Mesh(new THREE.BoxGeometry(SIZE,0.6,SIZE),L(0xc89a5a)); bandeja.add(base);
+/* bordes */
+[[0,SIZE/2],[0,-SIZE/2],[SIZE/2,0,1],[-SIZE/2,0,1]].forEach(b=>{ const w=new THREE.Mesh(b[2]?new THREE.BoxGeometry(0.6,1.2,SIZE):new THREE.BoxGeometry(SIZE,1.2,0.6),L(0x8a6a3a)); w.position.set(b[0],0.6,b[1]||0); bandeja.add(w); });
+
+let paredes=[], hoyos=[], meta=null, canica=null;
+const matPared=L(0x8a6a3a);
+function armaNivel(n){
+  paredes.forEach(p=>bandeja.remove(p.m)); paredes=[]; hoyos.forEach(h=>bandeja.remove(h.m)); hoyos=[]; if(meta) bandeja.remove(meta);
+  /* paredes internas aleatorias */
+  const nPar=4+n*2; for(let i=0;i<nPar;i++){ const horiz=Math.random()<0.5; const len=3+Math.random()*5; const m=new THREE.Mesh(horiz?new THREE.BoxGeometry(len,1,0.5):new THREE.BoxGeometry(0.5,1,len),matPared); m.position.set((Math.random()-0.5)*(SIZE-3),0.7,(Math.random()-0.5)*(SIZE-3)); bandeja.add(m); paredes.push({m,horiz,len}); }
+  /* hoyos */
+  const nHoy=3+n; for(let i=0;i<nHoy;i++){ const m=new THREE.Mesh(new THREE.CircleGeometry(0.9,16),L(0x000000)); m.rotation.x=-Math.PI/2; m.position.set((Math.random()-0.5)*(SIZE-3),0.32,(Math.random()-0.5)*(SIZE-3)); bandeja.add(m); hoyos.push({m,x:m.position.x,z:m.position.z}); }
+  /* meta */
+  meta=new THREE.Mesh(new THREE.CylinderGeometry(1,1,0.2,20),L(0x6aff9b)); meta.position.set(SIZE/2-2,0.42,SIZE/2-2); bandeja.add(meta);
+  /* canica en esquina opuesta */
+  if(canica) bandeja.remove(canica);
+  canica=new THREE.Mesh(new THREE.SphereGeometry(0.7,16,12),new THREE.MeshStandardMaterial({color:0xff5bd0,metalness:0.6,roughness:0.3})); canica.position.set(-SIZE/2+2,1.1,-SIZE/2+2); bandeja.add(canica);
+  cx=canica.position.x; cz=canica.position.z; vx=0; vz=0;
+}
+
+let estado="menu", t=0, nivel=1, caidas=0, tiempo=0, cx=0,cz=0,vx=0,vz=0, tiltX=0,tiltZ=0;
+function hud(){ K.pon("nivelT","🔮 Nivel "+nivel); K.pon("hoyosT","🕳️ "+caidas); K.pon("tiempoT","⏱️ "+tiempo.toFixed(1)); }
+function empezar(){ estado="jugando"; t=0; nivel=1; caidas=0; tiempo=0; armaNivel(1); hud(); K.aviso("🔮 Inclina la mesa con el mouse para llevar la canica a la meta VERDE",'#ffd24d',3.5); }
+
+let mx=0,my=0;
+render.domElement.addEventListener("mousemove",e=>{ mx=(e.clientX/innerWidth*2-1); my=-(e.clientY/innerHeight*2-1); });
+
+K.bucle(dt=>{ t+=dt;
+  if(estado==="jugando"){
+    tiempo+=dt;
+    const e=K.ejes(); let tgX=mx,tgZ=my; if(Math.abs(e.x)+Math.abs(e.y)>0.1){ tgX=e.x; tgZ=e.y; }
+    tiltZ+=(tgX*0.35-tiltZ)*0.1; tiltX+=(-tgZ*0.35-tiltX)*0.1;
+    bandeja.rotation.z=-tiltZ; bandeja.rotation.x=tiltX;
+    /* física de la canica: la inclinación la acelera */
+    vx+=Math.sin(tiltZ)*34*dt; vz+=Math.sin(tiltX)*34*dt; vx*=0.985; vz*=0.985;
+    cx+=vx*dt; cz+=vz*dt;
+    /* colisión con bordes */
+    const lim=SIZE/2-1; if(cx>lim){cx=lim;vx*=-0.4;} if(cx<-lim){cx=-lim;vx*=-0.4;} if(cz>lim){cz=lim;vz*=-0.4;} if(cz<-lim){cz=-lim;vz*=-0.4;}
+    /* colisión con paredes (AABB simple) */
+    paredes.forEach(p=>{ const w=p.horiz?p.len/2+0.7:0.25+0.7, h=p.horiz?0.25+0.7:p.len/2+0.7; const dx=cx-p.m.position.x, dz=cz-p.m.position.z; if(Math.abs(dx)<w && Math.abs(dz)<h){ if(Math.abs(dx)/w>Math.abs(dz)/h){ cx=p.m.position.x+Math.sign(dx)*w; vx*=-0.4; } else { cz=p.m.position.z+Math.sign(dz)*h; vz*=-0.4; } } });
+    canica.position.set(cx,1.1,cz); canica.rotation.x+=vz*dt; canica.rotation.z-=vx*dt;
+    /* ¿cae en hoyo? */
+    hoyos.forEach(h=>{ if(Math.hypot(cx-h.x,cz-h.z)<0.9){ caidas++; K.tono(150,0.3,"sine",0.05,0.3); K.aviso("🕳️ ¡A un hoyo! Vuelve al inicio",'#ff5050',1.2); cx=-SIZE/2+2; cz=-SIZE/2+2; vx=0; vz=0; hud(); } });
+    /* ¿llega a la meta? */
+    if(Math.hypot(cx-meta.position.x,cz-meta.position.z)<1.2){ nivel++; K.fanfarria(); K.explota(escena,canica.position.clone().applyMatrix4(bandeja.matrixWorld),0x6aff9b,14,5); if(nivel>5){ terminar(true); } else { K.aviso("🎉 ¡Nivel "+nivel+"!",'#6aff9b',1.5); armaNivel(nivel); hud(); } }
+    hud();
+    cam.position.set(0,22,16); cam.lookAt(0,0,0);
+  } else { const a=t*0.3; cam.position.set(Math.sin(a)*20,18,Math.cos(a)*20); cam.lookAt(0,0,0); bandeja.rotation.set(Math.sin(t*0.7)*0.15,0,Math.cos(t*0.9)*0.15); if(canica){ canica.position.x=Math.sin(t)*4; } }
+  K.moverChispas(dt);
+  render.render(escena,cam);
+});
+
+function terminar(gano){ if(estado==="fin") return; estado="fin";
+  const puntos=gano?Math.max(100,1000-caidas*40-Math.floor(tiempo*3)):(nivel-1)*100; const nuevo=puntos>K.leer(CLAVE); if(nuevo) K.guardar(CLAVE,puntos);
+  setTimeout(()=>K.finJuego(gano?"🏆 ¡MAESTRO DEL PULSO!":"🔮 ¡FIN!", gano?("¡5 laberintos con "+caidas+" caídas! "+puntos+" puntos · récord "+K.leer(CLAVE)):("Llegaste al nivel "+nivel+" · "+puntos+" puntos · récord "+K.leer(CLAVE))),700); }
+
+K.pantallas({titulo:"🔮 LABERINTO DE CANICA 3D",texto:"¡El clásico <b>laberinto de madera</b> con una canica! <b>Inclina la mesa</b> moviendo el mouse (o el joystick) para que la <b>canica rosa ruede</b> por el laberinto hasta la <b>meta verde</b>. ¡Cuidado con los <b>hoyos negros</b> 🕳️! Si caes, vuelves al inicio. 5 laberintos cada vez más difíciles. ¡Pulso firme!",
+  teclas:"Mueve el mouse (o joystick) para inclinar la mesa en esa dirección",boton:"🔮 ¡A RODAR!",alEmpezar:empezar,stats:()=>"Récord: "+K.leer(CLAVE)+" puntos"});
+</script>
+</body></html>
